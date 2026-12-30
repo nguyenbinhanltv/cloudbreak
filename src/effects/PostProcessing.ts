@@ -168,6 +168,15 @@ export class PostProcessing {
     this.renderer.toneMappingExposure = exposure;
   }
 
+  /** Has the card build the programs of `scene` side by side. Drawn without this, each would wait for the one before it. */
+  async prepare(scene: Scene, camera: PerspectiveCamera): Promise<void> {
+    const { renderer } = this;
+    renderer.setRenderTarget(this.target);
+    const built = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    await built;
+  }
+
   /** `fx.focus` is the point the road runs to: 0..1 from the lower left corner. Speed and boost are 0..1. */
   render(scene: Scene, camera: PerspectiveCamera, dt: number, fx: { speed: number; boost: number; focus: Vector2; reducedMotion: boolean }): void {
     const { renderer, target } = this;
