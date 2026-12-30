@@ -68,6 +68,9 @@ function play(who: Who, seed: number, kind?: SnowKind, hand = seed, special: Fin
     const usual = line.offsetAt(s + near);
     let best = usual;
     const ahead = !greed ? [] : hunt.piles.flatMap((p, i) => (p.burst >= 0 || p.s < s + 2 || p.s > s + far ? [] : [{ s: p.s, d: p.d, good: seen[i] ? WISH[p.kind] : 0.5 }]));
+    // Nobody misses the snowman.
+    const { man } = hunt;
+    if (greed && man.hit < 0 && man.s > s + 2 && man.s < s + far) ahead.push({ s: man.s, d: man.d, good: 2 });
     // Prints lead the eye as well, but nobody follows them through a stone.
     const trail = greed && eyes >= 0.3 && hunt.trails.find((t) => s > t.from - far && s < t.to);
     const print = trail ? (trail.prints.find((p) => p.s >= s + near) ?? trail.prints[trail.prints.length - 1]).d : null;
@@ -115,7 +118,7 @@ function play(who: Who, seed: number, kind?: SnowKind, hand = seed, special: Fin
       ideal += (car.physics.roadSpeed * DT) / line.speedAt(car.physics.s);
     }
   }
-  return { ...hunt.results(t), time: t, pace: ideal / chased, cut, high: high / t, woke, before, early, stirs: hunt.slides.filter((l) => l.early).length };
+  return { ...hunt.results(t), man: hunt.man.hit >= 0, time: t, pace: ideal / chased, cut, high: high / t, woke, before, early, stirs: hunt.slides.filter((l) => l.early).length };
 }
 
 if (process.argv[2] === 'days') {
@@ -194,7 +197,7 @@ for (const who of Object.keys(PLAYERS) as Who[]) {
     `| time ${at((r) => r.time).toFixed(1)} s | pace ${at((r) => r.pace).toFixed(2)}`,
   );
   console.log(
-    `  opened ${at((r) => r.opened)}/${runs[0].heaps}, trails ${mean((r) => r.trails).toFixed(1)}/6, saola ${share((r) => r.saola)}, best x${at((r) => r.multiplier)}, x4 or more ${Math.round(100 * mean((r) => r.high))}% of the time`,
+    `  opened ${at((r) => r.opened)}/${runs[0].heaps}, trails ${mean((r) => r.trails).toFixed(1)}/6, saola ${share((r) => r.saola)}, snowman ${share((r) => r.man)}, best x${at((r) => r.multiplier)}, x4 or more ${Math.round(100 * mean((r) => r.high))}% of the time`,
     `| chain cut by ${(['stone', 'ice', 'wall', 'slide'] as const).map((k) => `${k} ${mean((r) => r.cut[k]).toFixed(1)}`).join(', ')}`,
   );
   console.log(`  first slide after ${at((r) => r.early).toFixed(1)} s, early ones hit ${Math.round((100 * mean((r) => r.cut.early)) / mean((r) => r.stirs))}%`);

@@ -5,7 +5,9 @@ import { kindOfDay, SNOW_KINDS, type SnowKind } from './snowKinds';
  * Number of the rules that lay out the snow and count the points. A link says which it was made with, because another
  * layout under the same number would be another snow. tests/race/duel.test.ts notices a change and asks for the next one.
  */
-export const RULES = 1;
+export const RULES = 2;
+/** The first number under which the heaps, prints and slides lie as they do now. Since 2 a snowman stands among them as well. */
+const SAME = 1;
 /** More than anybody can reach. */
 const MOST = 100_000;
 const DAY = 864e5;
@@ -61,7 +63,7 @@ export function readDuel(code: string | null | undefined, now = new Date()): Due
   const points = parseInt(score, 36);
   if (sum(text.slice(0, -5)) !== check || points < 1 || points > MOST) return null;
   const marks = won ? unpack(won) : null;
-  if (Number(rules) !== RULES) return { points, marks, snow: null };
+  if (Number(rules) < SAME || Number(rules) > RULES) return { points, marks, snow: null };
   const n = parseInt(place.slice(1), 36);
   if (place[0] === 'd') {
     const at = (EPOCH + n) * DAY;

@@ -272,6 +272,15 @@ export const SOUNDS = {
     for (let k = 0; k < 12; k++) air(out, fs, n, 0.08 + 0.5 * n.unit() ** 1.5, 0.02, 0.5 * n.range(0.3, 1), () => n.range(700, 2600), 1, (x) => (1 - x) ** 2);
     return [out];
   },
+  /** The hat of the snowman lands on the roof: a cork, then the sheet metal under it. */
+  plop: (fs, n) => {
+    const out = sketch(fs, 0.5);
+    ring(out, fs, 0, 210, 0.05, 1, { to: 720, glide: 0.05, attack: 0.004 });
+    air(out, fs, n, 0.05, 0.03, 0.7, () => 1700, 0.8, (x) => (1 - x) ** 2);
+    ring(out, fs, 0.055, 318, 0.09, 0.55, { attack: 0.001 });
+    ring(out, fs, 0.055, 871, 0.05, 0.28, { attack: 0.001 });
+    return [out];
+  },
   gift: (fs, n) => {
     const out = sketch(fs, 0.95);
     for (const [t, k, g] of [[0, 13, 0.7], [0.07, 15, 0.85], [0.14, 18, 0.7]] as const) {

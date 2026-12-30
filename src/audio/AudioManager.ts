@@ -620,6 +620,14 @@ export class AudioManager {
       case 'snow:task':
         this.cue('escaped', -7, 3, 0.5, 1.12);
         break;
+      case 'snow:man':
+        if (e.phase === 'worn') {
+          this.hit('plop', -5, null);
+          break;
+        }
+        this.hit('heap', -3, null, 0.8);
+        this.cue('gift', -7, 2.5, 0.3, 0.84);
+        break;
       case 'snow:trail':
         if (e.found) this.cue('trail', -6, 3, 0.6);
         break;

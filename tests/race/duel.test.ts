@@ -26,7 +26,7 @@ describe('the link of a challenge', () => {
     for (let i = 0; i < code.length; i++) expect(read(code.slice(0, i) + (code[i] === '7' ? '8' : '7') + code.slice(i + 1)), `changed at ${i}`).toBeNull();
   });
 
-  it('still opens the links that were sent before there were marks', () => {
+  it('still opens the links that were sent before there were marks and before the snowman', () => {
     expect(readDuel('1-dt-4c7-egzk', new Date('2027-01-05T10:00:00Z'))).toEqual({ points: 5623, marks: null, snow: { day: '2026-12-30' } });
   });
 
@@ -76,6 +76,6 @@ describe('the link of a challenge', () => {
       POINTS, MOST, TRAILS_NEEDED, AVALANCHE, LUNGE, NARROW, SAOLA,
     ], (_, value) => (typeof value === 'number' ? Number(value.toFixed(2)) : value));
     const mark = [...text].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0;
-    expect([RULES, mark], 'the snow or its points have changed: raise RULES in src/racing/duel.ts by one and write the new mark here').toEqual([1, 3815688909]);
+    expect([RULES, mark], 'the snow or its points have changed: raise RULES in src/racing/duel.ts by one and write the new mark here').toEqual([2, 2245312987]);
   });
 });

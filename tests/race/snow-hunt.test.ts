@@ -6,7 +6,9 @@ import { en } from '../../src/i18n/en';
 import { vi } from '../../src/i18n/vi';
 import { ALBUM, DAY_FINDS, daysUntil, findOfDay, FINDS } from '../../src/racing/finds';
 import { readDuel, writeDuel } from '../../src/racing/duel';
-import { AVALANCHE, DIG, dayOf, drawOfDay, HUNT_MEDALS, layOut, MOST, NARROW, OMEN, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
+import { HATS, hatOfDay } from '../../src/racing/hats';
+import { SNOW_KINDS } from '../../src/racing/snowKinds';
+import { AVALANCHE, DIG, dayOf, drawOfDay, HUNT_MEDALS, layOut, MOST, NARROW, OMEN, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SNOWMAN, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
 import { Vehicle } from '../../src/vehicle/Vehicle';
 import { RoadPath } from '../../src/world/RoadPath';
 import { DT, NEUTRAL, Recorder } from '../../tools/sim-kit';
@@ -214,6 +216,54 @@ describe('the rules', () => {
     expect(slow.hunt.snapshot.buried).toBe(false);
     expect(slow.hunt.avalanche.phase).toBe('over');
     expect(slow.hunt.results(200)).toMatchObject({ avalanche: 'buried', timeBonus: 0 });
+  });
+
+  it('stand one snowman at the edge of the road, free of everything else, and not in the same place every day', () => {
+    const places = new Set<number>();
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const kind of SNOW_KINDS) {
+        const { man, piles, trails, slides } = layOut(path, seed, kind);
+        const where = `seed ${seed}, ${kind}, at ${man.s.toFixed(0)}`;
+        expect(man.hit).toBe(-1);
+        expect(man.s, where).toBeGreaterThanOrEqual(SNOWMAN.from);
+        expect(man.s, where).toBeLessThanOrEqual(SNOWMAN.to);
+        // On the road, and with room for whoever goes round him.
+        const edge = path.lookup(man.d < 0 ? path.halfLeft : path.halfRight, man.s);
+        expect(edge - Math.abs(man.d), where).toBeCloseTo(SNOWMAN.edge, 1);
+        for (const p of piles) expect(Math.hypot(p.s - man.s, p.d - man.d), where).toBeGreaterThan(2);
+        for (const t of trails) expect(man.s < t.from || man.s > t.to, where).toBe(true);
+        for (const l of slides) expect(Math.abs(l.s - man.s), where).toBeGreaterThan(SLIDE_HALF);
+        if (kind === 'first') places.add(Math.round(man.s / 50));
+      }
+    }
+    expect(places.size).toBeGreaterThan(8);
+  });
+
+  it('give points and a hat to whoever knocks the snowman over, once, and take nothing from the others', () => {
+    const at = layOut(path, 7).man.s;
+    const hit = run(7, at - 20);
+    hit.hunt.hat = 'pot';
+    hit.hunt.piles.forEach((p) => (p.burst = 0));
+    Object.assign(hit.hunt.snapshot, { chain: 5, multiplier: 2 });
+    hit.drive(at + 40, () => hit.hunt.man.d * 0.85, 30);
+    expect(hit.events.of('snow:man').map((e) => e.data)).toEqual([
+      { phase: 'hit', hat: 'pot', points: POINTS.man * 2, multiplier: 2 },
+      { phase: 'worn', hat: 'pot', points: 0, multiplier: 1 },
+    ]);
+    expect(hit.hunt.snapshot).toMatchObject({ chain: 6, multiplier: 2 });
+
+    const past = run(7, at - 20);
+    past.hunt.piles.forEach((p) => (p.burst = 0));
+    past.drive(at + 40, () => -past.hunt.man.d * 0.6, 30);
+    expect(past.events.of('snow:man')).toEqual([]);
+  });
+
+  it('put another hat on him every day of the week, the same for everybody', () => {
+    const week = Array.from({ length: 7 }, (_, i) => hatOfDay(`2027-01-${String(4 + i).padStart(2, '0')}`));
+    expect(new Set(week).size).toBe(HATS.length);
+    expect(hatOfDay('2027-01-11')).toBe(week[0]);
+    expect(Object.keys(en.snow.hats).sort()).toEqual([...HATS].sort());
+    expect(Object.keys(vi.snow.hats).sort()).toEqual([...HATS].sort());
   });
 
   it('dig the car out for whoever turns the wheel from side to side, and for the others after a while', () => {
