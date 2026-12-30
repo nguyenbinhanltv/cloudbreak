@@ -200,6 +200,8 @@ export interface HuntSnapshot {
   danger: number;
   /** The car is under the snow. */
   buried: boolean;
+  /** Metres to the next heap of a kind that shows what it is, and to the next trail; Infinity while none is in sight. */
+  ahead: Record<'gift' | 'rock' | 'ice' | 'trail', number>;
 }
 
 /** One run of the snow mode, counted up. */
@@ -306,6 +308,8 @@ export interface Settings {
   };
   /** null: as the operating system says. Everything that moves asks `motion.reduced` in src/ui/motion.ts. */
   reducedMotion: boolean | null;
+  /** Lines that explain something while driving, until it is known. */
+  lessons: boolean;
   controls: {
     autoAccelerate: boolean;
     /** 0..1 steering help near the road edge; never takes over. */

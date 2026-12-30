@@ -71,6 +71,12 @@ export class DriftLesson {
     return true;
   }
 
+  /** As if the player had never drifted. */
+  again(): void {
+    this.restart();
+    this.keep(TIMES);
+  }
+
   /** The player has finished a drift that was worth something. */
   learnt(): void {
     this.clock = 0;
