@@ -63,10 +63,10 @@ export interface Avalanche {
 /** What things are worth. */
 export const POINTS = { gift: 100, boost: 50, gold: 400, trail: 150, dodge: 100, escape: 500, close: 250, saola: 1000 } as const;
 /** Medals of this mode. */
-export const HUNT_MEDALS = { gold: 14000, silver: 9000, bronze: 5000 } as const;
+export const HUNT_MEDALS = { gold: 16000, silver: 10000, bronze: 5000 } as const;
 /** Trails to follow before the saola shows itself. */
 export const TRAILS_NEEDED = 4;
-/** Good things in a row for the next multiplier, and the highest one. */
+/** Good things for the next step of the multiplier, and the highest one. */
 const CHAIN = 4;
 export const MOST = 5;
 /** Points for every second below this time. */
@@ -251,10 +251,21 @@ export class SnowHunt {
     const { snapshot } = this;
     const got = points * snapshot.multiplier;
     snapshot.points += got;
-    snapshot.chain++;
-    snapshot.multiplier = Math.min(MOST, 1 + Math.floor(snapshot.chain / CHAIN));
+    // At the top a chain has nothing left to gain, so that the next mistake costs a step at once.
+    snapshot.chain = Math.min(CHAIN * (MOST - 1), snapshot.chain + 1);
+    snapshot.multiplier = 1 + Math.floor(snapshot.chain / CHAIN);
     this.bestMultiplier = Math.max(this.bestMultiplier, snapshot.multiplier);
     return got;
+  }
+
+  /**
+   * A mistake costs one step of the multiplier and what was collected for the next one. It does not cost all of them:
+   * with a stone or a slide every few seconds nobody would ever see the high ones.
+   */
+  private stepBack(): void {
+    const { snapshot } = this;
+    snapshot.multiplier = Math.max(1, snapshot.multiplier - 1);
+    snapshot.chain = CHAIN * (snapshot.multiplier - 1);
   }
 
   private breakChain(): void {
@@ -262,9 +273,9 @@ export class SnowHunt {
     this.snapshot.multiplier = 1;
   }
 
-  /** A wall ends a row of good things as well. */
+  /** A hard wall is a mistake as well. */
   bumped(impact: number): void {
-    if (impact > 4) this.breakChain();
+    if (impact > 4) this.stepBack();
   }
 
   // ------------------------------------------------------------------------------------------------ heaps
@@ -301,11 +312,11 @@ export class SnowHunt {
         break;
       case 'ice':
         this.iceLeft = 1.5;
-        this.breakChain();
+        this.stepBack();
         break;
       case 'rock':
         this.stones++;
-        this.breakChain();
+        this.stepBack();
         car.physics.knock(0.52);
         break;
     }
@@ -426,7 +437,7 @@ export class SnowHunt {
         const depth = clamp((d + 0.9 - slideEdge(this.path, slide)) / 1.6, 0, 1) * clamp(-beside / 2, 0, 1);
         if (depth > 0.15 && !slide.touched) {
           slide.touched = true;
-          this.breakChain();
+          this.stepBack();
           events.emit('snow:slide', { phase: 'hit', index: i, s: slide.s, points: 0 });
         }
         deep = Math.max(deep, depth * 0.62);

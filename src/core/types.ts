@@ -188,7 +188,7 @@ export interface RacerSnapshot {
 export interface HuntSnapshot {
   points: number;
   multiplier: number;
-  /** Good things in a row. */
+  /** Good things collected; a mistake takes those of one step away. */
   chain: number;
   /** Trails followed to their end, trails it takes to meet the saola, and trails still ahead. */
   trails: number;

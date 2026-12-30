@@ -103,9 +103,11 @@ export class SnowHUD {
   update(s: HuntSnapshot, dt: number): void {
     if (s.multiplier !== this.shownTimes) {
       const rose = s.multiplier > this.shownTimes && this.shownTimes > 0;
+      const fell = s.multiplier < this.shownTimes;
       this.shownTimes = s.multiplier;
       this.times.data = s.multiplier > 1 ? `×${s.multiplier}` : '';
       if (rose) play(this.timesEl, [{ transform: 'scale(1.7)', opacity: 0.2 }, { transform: 'none', opacity: 1 }], 320);
+      if (fell) play(this.timesEl, [{ transform: 'translateY(-.7em)', color: 'var(--red-text)' }, { transform: 'none', color: 'var(--red-text)', offset: 0.35 }, { transform: 'none' }], 900);
     }
     if (s.chain !== this.shownChain) {
       this.shownChain = s.chain;
@@ -158,6 +160,11 @@ export class SnowHUD {
     play(this.note, [{ transform: 'translate(-50%, -.5em)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], 220);
   }
 
+  /** What a mistake costs, told before the display has moved. */
+  private get cost(): string {
+    return this.shownTimes > 1 ? `×${this.shownTimes} → ×${this.shownTimes - 1}` : '';
+  }
+
   onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K]): void {
     const { snow } = t;
     switch (name) {
@@ -169,7 +176,7 @@ export class SnowHUD {
           if (fresh) this.known = new Set([...this.known, e.find]);
           this.say(fresh ? 1 : 0, e.kind === 'gold' ? 'gold' : 'good', findPicture(e.find), t.finds[e.find].name, fresh ? [snow.fresher, worth].filter(Boolean).join('  ') : worth, e.points);
         } else if (e.kind === 'boost') this.say(0, 'good', svg(EMBER), snow.piles.boost, worth, e.points);
-        else if (e.kind === 'ice' || e.kind === 'rock') this.say(1, 'bad', null, snow.piles[e.kind], '');
+        else if (e.kind === 'ice' || e.kind === 'rock') this.say(1, 'bad', null, snow.piles[e.kind], this.cost);
         break;
       }
       case 'snow:trail': {
@@ -188,7 +195,7 @@ export class SnowHUD {
       case 'snow:slide': {
         const e = payload as GameEventMap['snow:slide'];
         if (e.phase === 'dodged') this.say(0, 'good', null, snow.dodged, '', e.points);
-        else if (e.phase === 'hit') this.say(1, 'bad', null, snow.hit, '');
+        else if (e.phase === 'hit') this.say(1, 'bad', null, snow.hit, this.cost);
         break;
       }
       case 'snow:saola': {
