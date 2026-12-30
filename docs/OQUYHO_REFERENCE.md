@@ -83,7 +83,7 @@ How firm a fact is: `text` = stated by a source (numbers in brackets lead to the
 - The two sides differ sharply. Sa Pa side: cool, foggy, wet. Lai Châu side: sunny and warm, also in winter (text 2, 7). **This is the plot of the track**: up through the fog of the dark side, over the crest, down the bright side.
 - Clouds lie on the pass in every season, mostly in the afternoon (text 1, 7). Seas of clouds are a cool-season morning sight: December to February in one guide, October to March in another, until the end of April on Fansipan (text 27). Best after a night of rain when the sky clears (text 5).
 - What it is: moist air trapped under a temperature inversion, a flat lid with soft waves; fog fills the valleys and laps up the ravines (general meteorology; no published cloud-top height found for this pass).
-- Frost, ice, sometimes snow in the coldest spells (text 3, 23). The game shows a cold but frost-free morning: no snow. The snow mode (`src/racing/SnowHunt.ts`, weathers `first-snow`, `snow-night` and `snow-dusk`) is the exception, a morning after one of those spells: thin cover on the slopes and between the wheel tracks, rime on the trees, bare rock on every steep face.
+- Frost, ice, sometimes snow in the coldest spells (text 3, 23). The game shows a cold but frost-free morning: no snow. The snow mode (`src/racing/SnowHunt.ts`, weathers `first-snow`, `snow-night`, `snow-dusk` and `snow-storm`) is the exception, a morning after one of those spells: thin cover on the slopes and between the wheel tracks, rime on the trees, bare rock on every steep face.
 - Rain above 3,500 mm a year on the massif (text 28), hence moss on everything.
 
 ## 8. Light at the wanted hour (computed for 22.35 N, 103.77 E)

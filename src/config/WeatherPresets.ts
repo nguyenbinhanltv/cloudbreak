@@ -140,7 +140,7 @@ export interface WeatherPreset extends WeatherCard {
   /** 0..1 */
   rain: number;
   /** Snow that lies on the land and flakes in the air, 0..1. */
-  snow?: { cover: SnowCover; fall: number };
+  snow?: { cover: SnowCover; fall: number; /** 0..1 how hard it blows: flakes that fly past sideways, trees that bend, a howl in the ears. */ gale?: number };
   exposure: number;
   grade: ColorGrade;
   image: { bloom: number; vignette: number };
@@ -150,7 +150,7 @@ export interface WeatherPreset extends WeatherCard {
   along?: AlongPlan;
 }
 
-export type WeatherId = 'golden-sunrise' | 'tropical-noon' | 'cloudy-morning' | 'golden-hour' | 'rainy-road' | 'wet-night' | 'above-clouds' | 'first-snow' | 'snow-night' | 'snow-dusk';
+export type WeatherId = 'golden-sunrise' | 'tropical-noon' | 'cloudy-morning' | 'golden-hour' | 'rainy-road' | 'wet-night' | 'above-clouds' | 'first-snow' | 'snow-night' | 'snow-dusk' | 'snow-storm';
 
 const NEUTRAL: RGB = [1, 1, 1];
 
@@ -430,6 +430,34 @@ export const RARE_WEATHERS: readonly WeatherPreset[] = [
     grade: { gain: [1.02, 0.995, 1], contrast: 1.3, saturation: 1.12, shadows: [0.95, 0.99, 1.08], highlights: [1.04, 1, 0.93] },
     image: { bloom: 0.6, vignette: 0.24 },
     headlights: 0.6,
+  },
+  {
+    // It snows so hard that the road ends in white. No sun, no mountains: lamps, reflectors and what lies on the next metres.
+    id: 'snow-storm',
+    only: ['oquyho'],
+    sun: { azimuth: 110, elevation: 24, tone: 20, power: 0.5, tint: NEUTRAL, disc: 0 },
+    sky: {
+      tone: 24,
+      aerosol: 0.3,
+      tint: [0.94, 1.06, 1.22],
+      clouds: {
+        towers: { amount: 0, base: 0.4, top: 5, azimuth: 30, spread: 90 },
+        deck: { cover: 1, base: 0.9, depth: 0.8, soft: 0.3 },
+        cirrus: 0,
+        density: 34,
+        seed: 12,
+      },
+      stars: 0,
+    },
+    air: { range: 3000, height: 900, close: 6000, mist: 0.034, mistFloor: 0, cloudShade: 0, deck: null, clouds: null },
+    light: { environment: 1.35, fill: 0.35, sun: 0.7 },
+    wetness: 0.35,
+    rain: 0,
+    snow: { cover: { high: 1, low: 0.8, from: 0, to: 300 }, fall: 1, gale: 1 },
+    exposure: 1.95,
+    grade: { gain: [0.97, 1.0, 1.03], contrast: 1.34, saturation: 1.02, shadows: [0.95, 1, 1.06], highlights: [1, 1, 1] },
+    image: { bloom: 0.6, vignette: 0.24 },
+    headlights: 0.55,
   },
 ];
 

@@ -11,7 +11,7 @@ const read = (code: string | null) => readDuel(code, NOW);
 
 describe('the link of a challenge', () => {
   it('brings back the snow and the points', () => {
-    const snows: Snow[] = [{ day: '2026-12-31' }, { day: '2027-01-05' }, ...SNOW_KINDS.map((kind, i) => ({ draw: [0, 1, 999_999_999, 4_294_967_295, 77, 123_456][i], kind }))];
+    const snows: Snow[] = [{ day: '2026-12-31' }, { day: '2027-01-05' }, ...SNOW_KINDS.map((kind, i) => ({ draw: [0, 1, 999_999_999, 4_294_967_295, 77, 123_456, 2_027][i], kind }))];
     for (const snow of snows) for (const points of [1, 9_840, 100_000]) expect(read(writeDuel(snow, points))).toEqual({ points, marks: null, snow });
   });
 
@@ -76,6 +76,6 @@ describe('the link of a challenge', () => {
       POINTS, MOST, TRAILS_NEEDED, AVALANCHE, LUNGE, NARROW, SAOLA,
     ], (_, value) => (typeof value === 'number' ? Number(value.toFixed(2)) : value));
     const mark = [...text].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0;
-    expect([RULES, mark], 'the snow or its points have changed: raise RULES in src/racing/duel.ts by one and write the new mark here').toEqual([2, 2245312987]);
+    expect([RULES, mark], 'the snow or its points have changed: raise RULES in src/racing/duel.ts by one and write the new mark here').toEqual([3, 1125298448]);
   });
 });

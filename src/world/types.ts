@@ -55,6 +55,8 @@ export interface WorldView {
   /** 0..1 how hard it rains, and whether the lamps of the place are lit. For whoever stays at home then. */
   rain?: number;
   night?: boolean;
+  /** 0..1 how hard a snowstorm blows. */
+  gale?: number;
 }
 
 /** One part of the environment. `load` must resolve even when its assets are missing. */

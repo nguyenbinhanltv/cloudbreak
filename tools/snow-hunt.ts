@@ -31,6 +31,8 @@ const PLAYERS = {
   excellent: { human: { corner: 0.85, brake: 0.7, drift: false, reaction: 0.15 }, eyes: 1, ahead: 2.8, greed: 10, calm: 0.65, room: 0.8, lifts: true },
 };
 type Who = keyof typeof PLAYERS;
+/** Metres a heap can be told from the road in a storm. */
+const STORM_SIGHT = 75;
 /** What a kind of heap is worth to somebody who has read it. */
 const WISH = { gold: 4, gift: 1, boost: 0.7, rock: -6, ice: -4 } as const;
 
@@ -60,7 +62,7 @@ function play(who: Who, seed: number, kind?: SnowKind, hand = seed, special: Fin
   const bot = new KeyboardHuman(car, path, eye, human);
   const choose = (): void => {
     const { s, d, speed, grip } = car.physics;
-    const far = Math.max(20, speed * sight);
+    const far = Math.min(kind === 'storm' ? STORM_SIGHT : Infinity, Math.max(20, speed * sight));
     const near = Math.max(9, speed * 0.62);
     // Metres to the side within `t` seconds, with what the bend leaves of the grip.
     const bend = speed * speed * Math.abs(path.curvatureAt(s + near));

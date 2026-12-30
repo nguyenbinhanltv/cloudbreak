@@ -397,7 +397,7 @@ export class Game {
     this.stage = 'intro';
     this.input.enabled = true;
     this.loop.timeScale = 1;
-    session.cinematic.playIntro();
+    session.cinematic.playIntro(session.environment.weather.sight);
     this.ui.showRaceIntro(card, config);
   }
 

@@ -23,6 +23,8 @@ export interface EffectsFrame {
   rain: number;
   /** Snowflakes in the air, 0..1. */
   snow: number;
+  /** 0..1 how hard it is blown. */
+  gale: number;
   canopy: number;
   reducedMotion: boolean;
   /** Looks back at the avalanche of the snow mode; null while there is no mirror. */
@@ -93,6 +95,7 @@ export class EffectsSystem {
       boost: 0,
       rain: 0,
       snow: 0,
+      gale: 0,
       canopy: 0,
       reducedMotion: false,
     };
@@ -181,6 +184,7 @@ export class EffectsSystem {
     s.boost = this.cars.get(frame.player.id)?.boost ?? 0;
     s.rain = frame.rain;
     s.snow = frame.snow;
+    s.gale = frame.gale;
     s.canopy = frame.canopy;
     s.reducedMotion = frame.reducedMotion;
     this.speed.update(dt, s);
