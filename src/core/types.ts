@@ -203,6 +203,8 @@ export interface HuntSnapshot {
   danger: number;
   /** The car is under the snow. */
   buried: boolean;
+  /** Points more than the best run of the day had at the last mark, null without one. */
+  lead: number | null;
   /** Metres to the next heap of a kind that shows what it is, and to the next trail; Infinity while none is in sight. */
   ahead: Record<'gift' | 'rock' | 'ice' | 'trail', number>;
 }
@@ -402,4 +404,13 @@ export interface TrackRecord {
   points?: number;
   /** Time trial only: the run itself, from GhostRecorder. */
   ghost?: string;
+}
+
+/** The best run on the snow of a day, to be driven against. */
+export interface DayRun {
+  vehicleId: string;
+  /** From GhostRecorder. */
+  ghost: string;
+  /** Points it had at every mark of the road, see SnowHunt. */
+  marks: number[];
 }

@@ -113,6 +113,7 @@ export const vi: Messages = {
       ice: 'Mảnh xanh là băng, rất trơn',
       trail: 'Chạy theo dấu chân phát sáng',
       double: 'Đủ bốn món: điểm nhân đôi',
+      ghost: 'Xe xanh: lượt tốt nhất',
     },
     stirs: 'Núi trở mình!',
     stirsAbout: 'Né sang trái',

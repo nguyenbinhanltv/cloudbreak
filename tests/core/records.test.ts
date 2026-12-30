@@ -201,6 +201,30 @@ describe('what the snow has given back', () => {
     expect(save.bestOf('2027-01-05')).toBeNull();
   });
 
+  it('keeps the run itself to drive against, and gives it up before anything else', () => {
+    const run = { vehicleId: 'saola', ghost: 'G'.repeat(3000), marks: [0, 100, 250] };
+    const store = memory();
+    const save = new SaveData(store);
+    save.submitDay('2027-01-05', 6000, run);
+    save.submitDay('2027-01-05', 5000, { ...run, marks: [1] });
+    expect(new SaveData(store).runOf('2027-01-05')).toEqual(run);
+    expect(save.runOf('2027-01-06')).toBeNull();
+    // Saves from before there was one, and broken ones.
+    expect(new SaveData(memory('{"today":{"day":"2027-01-05","points":7000}}')).bestOf('2027-01-05')).toBe(7000);
+    const odd = new SaveData(memory('{"today":{"day":"2027-01-05","points":7000,"run":{"ghost":"G","vehicleId":"saola","marks":["x"]}}}'));
+    expect([odd.bestOf('2027-01-05'), odd.runOf('2027-01-05')]).toEqual([7000, null]);
+    // A full storage: the points stay.
+    let room = 2500;
+    const small = memory();
+    const tight = new SaveData({ getItem: () => small.getItem(), setItem: (key, value) => { if (value.length > room) throw new Error('full'); small.setItem(key, value); } });
+    tight.submitDay('2027-01-05', 6000, run);
+    expect(new SaveData(small).bestOf('2027-01-05')).toBe(6000);
+    expect(new SaveData(small).runOf('2027-01-05')).toBeNull();
+    room = 1e6;
+    tight.save();
+    expect(new SaveData(small).runOf('2027-01-05')).toEqual(run);
+  });
+
   it('is not lost to a second tab, an old save or a broken one', () => {
     const store = memory();
     const one = new SaveData(store);
