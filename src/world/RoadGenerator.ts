@@ -133,7 +133,7 @@ export class RoadGenerator implements WorldSystem {
     if (has('concretewall')) wanted.push(['retaining', 'concrete', masonry.concreteTint]);
     const loads = new Map<string, Promise<AsphaltTextures>>();
     const surface = (name: SurfaceName): Promise<AsphaltTextures> => {
-      if (!loads.has(name)) loads.set(name, loadSurface(assets, name));
+      if (!loads.has(name)) loads.set(name, loadSurface(assets, name, ctx.world));
       return loads.get(name)!;
     };
     const [asphaltTex, concreteTex, litterTex, fenceTex, turfTex] = await Promise.all([

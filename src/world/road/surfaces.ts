@@ -1,5 +1,7 @@
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping, SRGBColorSpace, UnsignedByteType } from 'three';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RepeatWrapping, SRGBColorSpace, UnsignedByteType, type Texture } from 'three';
 import type { AssetManager } from '../../core/AssetManager';
+import type { TrackWorld } from '../../tracks/world';
+import { groundOf } from '../shaders/terrainMaterial';
 import type { AsphaltTextures } from './asphaltMaterial';
 import { createRandom } from './noise';
 
@@ -53,8 +55,22 @@ export function surfaceMean(name: SurfaceName): [number, number, number] {
   return [linear(r / 255), linear(g / 255), linear(b / 255)];
 }
 
-/** Texture set `textures/surfaces/<name>_{albedo,normal,orm}.webp`, or a plain generated stand-in when it is missing. */
-export async function loadSurface(assets: AssetManager, name: SurfaceName): Promise<AsphaltTextures> {
+/** The two packed pictures of a surface that the land of `world` wears and loads anyway. Null where compressed copies are not in use. */
+export async function landPictures(assets: AssetManager, name: string, world: TrackWorld): Promise<{ colour: Texture; relief: Texture } | null> {
+  if (!Object.values(groundOf(world.terrain)).some((layer) => layer.surface === name)) return null;
+  const [colour, relief] = await Promise.all([
+    assets.packed(`textures/surfaces/${name}_ground`, { srgb: true }), assets.packed(`textures/surfaces/${name}_relief`),
+  ]);
+  return colour && relief && { colour, relief };
+}
+
+/**
+ * Texture set `textures/surfaces/<name>_{albedo,normal,orm}.webp`, or a plain generated stand-in when it is missing. What the
+ * land of a `world` wears comes as its packed pictures if there are any.
+ */
+export async function loadSurface(assets: AssetManager, name: SurfaceName, world?: TrackWorld): Promise<AsphaltTextures> {
+  const land = world ? await landPictures(assets, name, world) : null;
+  if (land) return { albedo: land.colour, normal: land.relief, orm: land.relief, packed: true };
   const path = (map: string): string => `textures/surfaces/${name}_${map}.webp`;
   const [albedo, normal, orm] = await Promise.all([
     assets.texture(path('albedo'), { srgb: true }),

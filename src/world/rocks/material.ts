@@ -1,6 +1,6 @@
 import { MeshStandardMaterial, type Texture } from 'three';
 import type { RockLook } from '../plans/rocks';
-import type { AsphaltTextures } from '../road/asphaltMaterial';
+import { packedOrm, type AsphaltTextures } from '../road/asphaltMaterial';
 import { num, vec3 } from '../road/glsl';
 import { SURFACES, surfaceMean } from '../road/surfaces';
 
@@ -40,6 +40,7 @@ export function createRockMaterial(kind: 'cliff' | 'loose' | 'hero', look: RockL
   const material = new MeshStandardMaterial({ color: 0xffffff, map: stone.albedo, normalMap: stone.normal, roughnessMap: stone.orm, roughness: 1 });
   material.name = `rock-${kind}`;
   material.defines = { ...material.defines, ...(kind === 'cliff' ? { ROCK_CLIFF: '' } : kind === 'hero' ? { ROCK_HERO: '' } : {}), ...(detail && detailMask ? { ROCK_RELIEF: '' } : {}), ...(rich ? { ROCK_RICH: '' } : {}) };
+  const orm = (at: 'A' | 'B' | 'D'): string => (stone.packed ? packedOrm(`colour${at}`, `relief${at}`) : `textureGrad(roughnessMap, uv${at}, dx${at}, dy${at})`);
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms, { uRelief: { value: detail }, uReliefMask: { value: detailMask } });
     shader.vertexShader = shader.vertexShader
@@ -188,17 +189,21 @@ rockW /= rockW.x + rockW.y;
 vec2 uvA = rockUv(rockQ, axisA);
 vec2 dxA = rockUv(rockDx, axisA);
 vec2 dyA = rockUv(rockDy, axisA);
-vec3 stone = textureGrad(map, uvA, dxA, dyA).rgb;
-vec3 stoneOrm = textureGrad(roughnessMap, uvA, dxA, dyA).rgb;
-vec3 stoneBump = rockBump(textureGrad(normalMap, uvA, dxA, dyA).xy * 2.0 - 1.0, axisA);
+vec4 colourA = textureGrad(map, uvA, dxA, dyA);
+vec4 reliefA = textureGrad(normalMap, uvA, dxA, dyA);
+vec3 stone = colourA.rgb;
+vec3 stoneOrm = ${orm('A')}.rgb;
+vec3 stoneBump = rockBump(reliefA.xy * 2.0 - 1.0, axisA);
 #ifdef ROCK_RICH
 if (rockW.y > 0.03) {
   vec2 uvB = rockUv(rockQ, axisB) + 0.37;
   vec2 dxB = rockUv(rockDx, axisB);
   vec2 dyB = rockUv(rockDy, axisB);
-  stone = mix(stone, textureGrad(map, uvB, dxB, dyB).rgb, rockW.y);
-  stoneOrm = mix(stoneOrm, textureGrad(roughnessMap, uvB, dxB, dyB).rgb, rockW.y);
-  stoneBump = mix(stoneBump, rockBump(textureGrad(normalMap, uvB, dxB, dyB).xy * 2.0 - 1.0, axisB), rockW.y);
+  vec4 colourB = textureGrad(map, uvB, dxB, dyB);
+  vec4 reliefB = textureGrad(normalMap, uvB, dxB, dyB);
+  stone = mix(stone, colourB.rgb, rockW.y);
+  stoneOrm = mix(stoneOrm, ${orm('B')}.rgb, rockW.y);
+  stoneBump = mix(stoneBump, rockBump(reliefB.xy * 2.0 - 1.0, axisB), rockW.y);
 }
 #endif
 // The same stone again, three and a half times finer: grain and chips for the camera beside the wall.
@@ -208,9 +213,11 @@ if (fineFade > 0.01) {
   vec2 uvD = uvA * 3.61 + 0.13;
   vec2 dxD = dxA * 3.61;
   vec2 dyD = dyA * 3.61;
-  stoneBump += rockBump(textureGrad(normalMap, uvD, dxD, dyD).xy * 2.0 - 1.0, axisA) * 0.75 * fineFade;
-  grit = mix(0.5, textureGrad(roughnessMap, uvD, dxD, dyD).b, fineFade);
-  stone *= 1.0 + (textureGrad(map, uvD, dxD, dyD).g * ${num(grain)} - 1.0) * 0.55 * fineFade;
+  vec4 colourD = textureGrad(map, uvD, dxD, dyD);
+  vec4 reliefD = textureGrad(normalMap, uvD, dxD, dyD);
+  stoneBump += rockBump(reliefD.xy * 2.0 - 1.0, axisA) * 0.75 * fineFade;
+  grit = mix(0.5, ${orm('D')}.b, fineFade);
+  stone *= 1.0 + (colourD.g * ${num(grain)} - 1.0) * 0.55 * fineFade;
 }
 rockN = normalize(rockN + stoneBump * 1.15);
 #ifdef ROCK_HERO
@@ -308,6 +315,6 @@ reflectedLight.indirectSpecular *= rockOcclusion * rockAo;
 `,
       );
   };
-  material.customProgramCacheKey = () => `rock-${kind}-${detail ? 1 : 0}-${rich ? 1 : 0}-${tide ? 1 : 0}-${JSON.stringify(look)}`;
+  material.customProgramCacheKey = () => `rock-${kind}${stone.packed ? 'p' : ''}-${detail ? 1 : 0}-${rich ? 1 : 0}-${tide ? 1 : 0}-${JSON.stringify(look)}`;
   return material;
 }

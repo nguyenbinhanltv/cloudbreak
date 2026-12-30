@@ -9,7 +9,15 @@ export interface AsphaltTextures {
   normal: Texture | null;
   /** R occlusion, G roughness, B height. */
   orm: Texture | null;
+  /**
+   * True when these are the two packed pictures the land wears (tools/ktx2.py): `albedo` has the height in its alpha, `normal`
+   * and `orm` are one and the same, with x and y of the normal, roughness, occlusion.
+   */
+  packed?: boolean;
 }
+
+/** GLSL: occlusion, roughness and height out of a packed pair. */
+export const packedOrm = (colour: string, relief: string): string => `vec4(${relief}.ab, ${colour}.a, 1.0)`;
 
 export interface AsphaltUniforms {
   uNoise: IUniform<Texture>;
@@ -106,16 +114,18 @@ roadColor = mix(roadColor, ${vec3(dust.colour)} * (0.75 + 0.5 * nFine.g), clamp(
 `;
 
 /** Needles, leaves, sand or gravel lying on the asphalt: the relief of their own surface set decides which pieces are there. */
-const litterFragment = (e: EdgeLook, o: { width: number; amount: number; shade: number; crown: number }): string => /* glsl */ `
+const litterFragment = (e: EdgeLook, o: { width: number; amount: number; shade: number; crown: number; packed: boolean }): string => /* glsl */ `
 vec2 uvL = vec2(rD, rS + rD * 0.23) / ${num(SURFACES[e.surface!].tile)};
-vec4 litterOrm = texture2D(uLitterOrm, uvL);
+vec4 litterColour = texture2D(uLitter, uvL);
+vec4 litterOrm = texture2D(uLitterOrm, uvL);${o.packed ? `
+litterOrm = ${packedOrm('litterColour', 'litterOrm')};` : ''}
 float litterBed = 1.0 - smoothstep(0.0, ${num(o.width)}, edge + (nMid.g - 0.5) * ${num(o.width * 1.1)} + (nFine.r - 0.5) * ${num(o.width * 0.7)});
 ${o.crown ? `litterBed = max(litterBed, ${num(o.crown)} * exp(-pow(rD / 0.5, 2.0)) * smoothstep(0.35, 0.6, nMid.r));` : ''}
 litterBed *= (${num(1 - o.shade)} + ${num(o.shade)} * vSite.y) * ${num(o.amount)};
 // Far away single pieces melt into an even cover.
 float litterSharp = 1.0 - smoothstep(0.004, 0.05, fS);
 float litter = mix(litterBed, smoothstep(0.0, 0.16, litterOrm.b - 1.0 + litterBed * 1.15), litterSharp);
-roadColor = mix(roadColor, texture2D(uLitter, uvL).rgb * ${vec3(e.colour)}, litter);
+roadColor = mix(roadColor, litterColour.rgb * ${vec3(e.colour)}, litter);
 paint *= 1.0 - litter;
 gOrm = mix(gOrm, litterOrm, litter);
 `;
@@ -150,7 +160,7 @@ const SNOW_FRAGMENT = /* glsl */ `
 `;
 
 /** What the look leaves out is left out of the shader as well. */
-function mapFragment(look: RoadLook, tile: number): string {
+function mapFragment(look: RoadLook, tile: number, packed: boolean): string {
   const { tint, patches = 0.3, patchTone = 0.74, cracks = 0.5, dust } = look.asphalt ?? {};
   const { centre = {}, edges = true, wear = 0.5 } = look.lines ?? {};
   const { colour = 'yellow' } = centre ?? {};
@@ -227,7 +237,7 @@ yellow *= mix(${num(1 - 0.8 * wear)}, 1.0, wear);
 roadColor = mix(roadColor, vec3(0.62, 0.61, 0.57), clamp(white, 0.0, 1.0) * 0.92);
 roadColor = mix(roadColor, ${vec3(colour === 'yellow' ? [0.66, 0.4, 0.055] : [0.62, 0.61, 0.57])}, clamp(yellow, 0.0, 1.0) * 0.92);
 float paint = clamp(white + yellow, 0.0, 1.0);
-${dirt?.surface ? litterFragment(dirt, { width, amount, shade, crown }) : ''}
+${dirt?.surface ? litterFragment(dirt, { width, amount, shade, crown, packed }) : ''}
 // Water left by the rain. Traffic dries the wheel paths first, so they run ahead as lighter bands; the crown of each
 // lane, the gutters and the low spots stay dark, and only a few of them hold standing water.
 float amount = clamp(vSite.x * uWetness, 0.0, 1.0);
@@ -417,7 +427,7 @@ export function createAsphaltMaterial(textures: AsphaltTextures, reflections: bo
     uSceneOn: { value: 0 },
   };
   material.userData.uniforms = uniforms;
-  const map = mapFragment(look, SURFACES.asphalt.tile);
+  const map = mapFragment(look, SURFACES.asphalt.tile, !!litter?.packed);
   if (reflections) material.defines = { ...material.defines, ROAD_SSR: '' };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -433,6 +443,6 @@ export function createAsphaltMaterial(textures: AsphaltTextures, reflections: bo
       .replace('#include <lights_fragment_maps>', LIGHTS_MAPS)
       .replace('#include <lights_fragment_end>', LIGHTS_END);
   };
-  material.customProgramCacheKey = () => `asphalt-${reflections ? 1 : 0}-${JSON.stringify([look.asphalt, look.lines, look.edge])}`;
+  material.customProgramCacheKey = () => `asphalt-${reflections ? 1 : 0}${litter?.packed ? 'p' : ''}-${JSON.stringify([look.asphalt, look.lines, look.edge])}`;
   return material;
 }
