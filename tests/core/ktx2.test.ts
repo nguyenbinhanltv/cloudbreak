@@ -168,6 +168,24 @@ describe('AssetManager', () => {
     expect(asked).toEqual(['/game/ktx2/512/textures/a_albedo.ktx2']);
   });
 
+  it('has the WebP early for whoever cannot wait for the copy, and does not keep it', async () => {
+    limits(1024);
+    const early = await assets.early('textures/a_albedo.webp', { srgb: true });
+    expect(early).not.toBeInstanceOf(CompressedTexture);
+    expect(early!.colorSpace).toBe(SRGBColorSpace);
+    expect(unpacker.made).toBe(0);
+    expect(await assets.texture('textures/a_albedo.webp', { srgb: true })).toBeInstanceOf(CompressedTexture);
+    expect(asked).toEqual(['/game/textures/a_albedo.webp', '/game/ktx2/1024/textures/a_albedo.ktx2']);
+  });
+
+  it('has nothing early where the WebP is what everybody gets', async () => {
+    limits(1024);
+    expect(await assets.early('textures/c_albedo.webp')).toBeNull();
+    limits(1024, false);
+    expect(await assets.early('textures/a_albedo.webp')).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
   it('never touches them when they are switched off, and never for a picture turned upside down', async () => {
     limits(1024, false);
     await assets.texture('textures/a_albedo.webp');
