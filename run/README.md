@@ -34,5 +34,6 @@ The game is then at http://127.0.0.1:5391. With `--test <folder>` it plays a rac
 - A finished run on the snow of the day stands on the list. One run a minute counts; a lower score than the own best is refused, which the game does not mention.
 - The results of the snow of the day have a button for a message. On a phone it asks for the permission, and the message comes at ten the next morning with new snow. In a browser RUN puts it into its own bell.
 - The results of a run in the snow have a small postcard. It opens a card with one button that sends the picture through the sheet of the phone. RUN takes one picture every three seconds. Where it does not open, the card says to hold the picture instead.
+- The same results have a button that challenges a friend. RUN makes the link and shows the sheet of the phone, or copies the link in a browser. Open it as somebody else: the game should start with the points of the friend and a button to the same snow. If it starts with the menu, `resolveLaunchIntent` did not bring `duel`.
 - The list starts empty at midnight UTC, together with the new snow.
 - If the list does not appear: the documentation shows the settings of the list both bare, as here, and inside `{"leaderboard": …}`.

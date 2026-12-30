@@ -2,6 +2,7 @@ import type { HuntResults, RaceResults, TrackCard } from '../core/types';
 import { t } from '../i18n';
 import { findOfDay, SAOLA_PAGE } from '../racing/finds';
 import { dayOf, HUNT_MEDALS, secondsToNewSnow } from '../racing/SnowHunt';
+import { writeDuel } from '../racing/duel';
 import { kindOfDay } from '../racing/snowKinds';
 import { pointsOf } from '../racing/Championship';
 import { button } from './controls';
@@ -70,7 +71,7 @@ export class ResultsScreen implements Screen {
     if (r.hunt) {
       fill(this.actions,
         again('primary', t.results.again),
-        button(`${t.snow.album} ${albumCount(this.shell)}`, () => this.shell.open('album')), r.hunt.today && this.reminder(), menu);
+        button(`${t.snow.album} ${albumCount(this.shell)}`, () => this.shell.open('album')), r.hunt.points > 0 && this.duel(r, r.hunt), r.hunt.today && this.reminder(), menu);
       return;
     }
     const next = r.config.mode === 'quick' ? this.following(r.config.trackId) : null;
@@ -82,6 +83,16 @@ export class ResultsScreen implements Screen {
         this.shell.startRace();
       }, { sound: 'start' }),
       button(t.results.otherTrack, () => this.leave('tracks')), menu);
+  }
+
+  /** A link with this snow and these points, for a friend. */
+  private duel({ config }: RaceResults, hunt: HuntResults): HTMLElement {
+    const text = t.snow.duel;
+    const code = writeDuel(config.daily ? { day: config.daily } : { draw: config.draw!, kind: hunt.kind }, hunt.points);
+    const send = button(text.send, () => void this.shell.invite(code, t.modes.snow.name, text.message(formatInt(hunt.points))).then((how) => {
+      send.textContent = how === 'copied' ? text.copied : how === 'failed' ? text.failed : text.send;
+    }));
+    return send;
   }
 
   /** Where the place can send a message: a word when there is new snow. It comes once, and only when it was asked for. */
@@ -187,12 +198,14 @@ export class ResultsScreen implements Screen {
     // The snow of the day is compared with itself, any other with the best run in this car.
     const best = today ? today.best : r.previousPoints;
     const record = best === null ? '' : points > best ? t.results.betterScore(formatInt(points - best)) : today ? t.snow.todayBest(formatInt(best)) : t.results.record(formatInt(best));
+    const { duel } = hunt;
+    const against = duel === undefined ? '' : points > duel ? t.snow.duel.won(formatInt(points - duel), formatInt(duel)) : points < duel ? t.snow.duel.lost(formatInt(duel - points), formatInt(duel)) : t.snow.duel.even;
     fill(this.left,
       h('p', 'result-facts', h('span', null, t.modes.snow.name), h('span', null, t.snow.kinds[hunt.kind].name), today ? h('span', null, t.snow.today) : named('span', null, titleCase(r.trackName))),
       h('p', 'hero hero-score', formatInt(points), h('small', null, t.pointsUnit)),
       h('p', 'result-time', formatTime(r.time), hunt.timeBonus > 0 && h('small', null, `${text.time} +${formatInt(hunt.timeBonus)}`)),
       (record || tomorrow) && h('p', 'result-best', record && h('span', null, record), tomorrow && h('span', null, t.snow.tomorrow, h('b', null, tomorrow))),
-      h('p', { class: 'verdict', 'data-good': medal !== null }, next ? text.toMedal[next](formatInt(HUNT_MEDALS[next] - points)) : text.top, h('i', 'ray')),
+      against ? h('p', { class: 'verdict', 'data-good': points > duel! }, against, h('i', 'ray')) : h('p', { class: 'verdict', 'data-good': medal !== null }, next ? text.toMedal[next](formatInt(HUNT_MEDALS[next] - points)) : text.top, h('i', 'ray')),
       h('div', 'award', medal && h('p', 'award-medal', h('i', `sun sun-${medal}`), t.medals[medal]), huntMedals(points)));
     fill(this.right);
     const fresh = new Set(hunt.fresh);

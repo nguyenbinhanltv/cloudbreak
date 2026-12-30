@@ -35,6 +35,9 @@ export class SnowHUD {
   private readonly mirror: HTMLElement;
   private readonly lead = document.createTextNode('');
   private readonly leadEl = h('b', 'snow-lead', svg(RIVAL), this.lead);
+  private readonly goal = document.createTextNode('');
+  private readonly goalName = document.createTextNode('');
+  private readonly goalEl = h('b', 'snow-goal', h('small', null, this.goalName), this.goal);
   private readonly metres = new Digits('000');
   private readonly bar: StyleSlot;
   private readonly label = document.createTextNode('');
@@ -48,6 +51,8 @@ export class SnowHUD {
   private shownChain = -1;
   private shownTrails = -1;
   private shownLead: number | null = null;
+  private shownGoal: number | null = null;
+  private past = false;
   private shownFrost = -1;
   private chased = false;
   private buried = false;
@@ -58,7 +63,7 @@ export class SnowHUD {
     this.timesEl = h('b', 'snow-times', this.times);
     this.links = Array.from({ length: LINKS }, () => h('i', null));
     this.hooves = Array.from({ length: 4 }, () => h('i', 'snow-hoof', svg(HOOF)));
-    this.corner = h('div', 'snow-corner', h('span', 'snow-chain', ...this.links), h('span', 'snow-hooves', ...this.hooves), this.leadEl);
+    this.corner = h('div', 'snow-corner', h('span', 'snow-chain', ...this.links), h('span', 'snow-hooves', ...this.hooves), this.leadEl, this.goalEl);
     const level = h('i', 'snow-gap-fill');
     this.bar = new StyleSlot(level.style);
     this.mirror = h('div', 'snow-mirror',
@@ -75,6 +80,7 @@ export class SnowHUD {
 
   relabel(): void {
     this.label.data = t.snow.behind;
+    this.goalName.data = t.snow.duel.goal;
   }
 
   /** `glass`: the renderer draws a picture into the frame. `known`: what the album holds already. */
@@ -92,7 +98,10 @@ export class SnowHUD {
     this.shownTimes = 0;
     this.shownChain = this.shownTrails = this.shownFrost = -1;
     this.shownLead = null;
-    this.leadEl.hidden = true;
+    this.leadEl.hidden = this.goalEl.hidden = true;
+    this.shownGoal = null;
+    this.past = false;
+    this.goalEl.dataset.past = '';
     this.chased = this.buried = false;
     this.mirror.dataset.on = this.white.dataset.on = '';
   }
@@ -133,6 +142,16 @@ export class SnowHUD {
         this.lead.data = `${s.lead < 0 ? '−' : '+'}${formatInt(Math.abs(s.lead))}`;
         this.leadEl.dataset.trend = s.lead < 0 ? 'loss' : 'gain';
       }
+    }
+    if (s.goal !== this.shownGoal) {
+      this.shownGoal = s.goal;
+      this.goalEl.hidden = s.goal === null;
+      this.goal.data = s.goal === null ? '' : formatInt(s.goal);
+    }
+    if (s.goal !== null && s.points > s.goal && !this.past) {
+      this.past = true;
+      this.goalEl.dataset.past = '1';
+      this.say(3, 'gold', svg(RIVAL), t.snow.duel.ahead, formatInt(s.goal));
     }
     // No way left to follow enough of them: the empty ones go out.
     const lost = s.trails + s.left < s.needed;

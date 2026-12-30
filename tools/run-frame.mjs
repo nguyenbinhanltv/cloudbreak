@@ -81,6 +81,8 @@ function around(cdn, stamps, slow) {
     getPermissionStatus: () => 'askable',
     requestPermission: () => ({ outcome: 'granted', status: 'granted' }),
     submitMessage: ({ channels }) => ({ messageId: 'm', results: channels.map((channel) => ({ channel, status: 'scheduled', id: 'n' })) }),
+    launchIntent: () => window.intent ?? { kind: 'organic' },
+    shareLink: () => ({ shareUrl: 'https://w.run/s/x', shareLinkId: 'x' }),
     canShareFile: () => ({ supported: true }),
     shareFile: () => ({ cancelled: false }),
     leave: () => true,
@@ -207,6 +209,9 @@ else {
     });
     const message = (await view.evaluate(() => window.log.filter(([call]) => call === 'submitMessage')))[0]?.[1];
     check('leaves one for the next snow', message?.delaySeconds > 0 && message.delaySeconds < 48 * 3600 && message.notificationId === 'new-snow', `${reminded}: ${message?.body} in ${(message?.delaySeconds / 3600).toFixed(1)} h`);
+    await frame.evaluate(async () => { [...document.querySelectorAll('.page-results .btn')].find((b) => /Challenge/.test(b.textContent)).click(); await new Promise((done) => setTimeout(done, 400)); });
+    const invited = (await view.evaluate(() => window.log.filter(([call]) => call === 'shareLink')))[0]?.[1];
+    check('makes a link for a friend', /^\d+-/.test(invited?.shareParams.duel) && /points/.test(invited.metadata.description), `${invited?.shareParams.duel}: "${invited?.metadata.description}"`);
     const card = await frame.evaluate(async () => {
       const wait = (ms) => new Promise((done) => setTimeout(done, ms));
       document.querySelector('.result-card button')?.click();
@@ -224,7 +229,14 @@ else {
     check('sends the save to the account', saves.length > 0, saves.map(([, key, size]) => `${key} ${size}`).join(', '));
     const before = await frame.evaluate(() => Object.keys(window.vetnang.game.save.finds).length);
     // The browser itself keeps nothing for a frame like this: what is there after a new start came from the account.
+    await view.addInitScript((duel) => { window.intent = { kind: 'share', params: { duel } }; }, invited.shareParams.duel);
     frame = await open();
+    await frame.waitForSelector('.page-duel[data-open="1"]', { timeout: 5000 }).catch(() => undefined);
+    await view.waitForTimeout(400);
+    await shot('challenge');
+    const dared = await frame.evaluate(() => document.querySelector('.page-duel').innerText.replace(/\n+/g, ' / '));
+    check('shows the challenge of a friend who sent that link', /A friend challenges you/.test(dared) && dared.includes(invited.metadata.description.match(/[\d,]+/)[0]), dared.slice(0, 80));
+    await frame.evaluate(() => { [...document.querySelectorAll('.page-duel .btn')][1].click(); });
     const after = await frame.evaluate(() => Object.keys(window.vetnang.game.save.finds).length);
     check('knows the album again after a new start', after > 0 && after === before, `${before} -> ${after}`);
     const licences = await frame.evaluate(async () => {

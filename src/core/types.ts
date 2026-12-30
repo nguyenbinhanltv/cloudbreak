@@ -159,6 +159,8 @@ export interface RaceConfig {
   daily?: string;
   /** Snow mode only: what this snow is like. */
   kind?: SnowKind;
+  /** Snow mode only: the points of a friend on this same snow. */
+  duel?: number;
   /** Championship only: the field is known by name. Other races draw theirs. */
   season?: SeasonEntry;
 }
@@ -208,6 +210,8 @@ export interface HuntSnapshot {
   buried: boolean;
   /** Points more than the best run of the day had at the last mark, null without one. */
   lead: number | null;
+  /** Points of a friend to get past, null without one. */
+  goal: number | null;
   /** Metres to the next heap of a kind that shows what it is, and to the next trail; Infinity while none is in sight. */
   ahead: Record<'gift' | 'rock' | 'ice' | 'trail', number>;
 }
@@ -237,6 +241,8 @@ export interface HuntResults {
   finds: readonly string[];
   /** Those among them that the album did not have yet. */
   fresh?: readonly string[];
+  /** The points of the friend who sent this snow. */
+  duel?: number;
   /** The best moment of the run, for a postcard. */
   card?: Postcard | null;
   /** Snow of the day: the best run on it before this one, null for the first. */

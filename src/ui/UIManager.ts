@@ -6,6 +6,7 @@ import type { VehicleSpec } from '../config/VehicleConfig';
 import type { Store } from '../host/Host';
 import { language, setLanguage, t, type Language } from '../i18n';
 import type { Championship } from '../racing/Championship';
+import type { Duel } from '../racing/duel';
 import { dayOf } from '../racing/SnowHunt';
 import type {
   DayLog, GameCatalog, GameEventMap, GameEventName, GameMode, QualityLevel, RaceConfig, RaceResults, RaceSnapshot, RawInput, Settings, TrackCard, TrackRecord,
@@ -14,6 +15,7 @@ import { AlbumScreen } from './AlbumScreen';
 import { CeremonyScreen } from './CeremonyScreen';
 import { h, svg } from './dom';
 import { DriftLesson } from './DriftLesson';
+import { DuelScreen } from './DuelScreen';
 import { SnowLesson, type SnowThing } from './SnowLesson';
 import { keyName, shortKeys } from './keys';
 import { GarageScreen, VehiclesScreen } from './Garage';
@@ -188,6 +190,8 @@ export class UIManager {
       share: host.share,
       saves: !host.framed,
       card: null,
+      duel: null,
+      invite: host.invite,
       open: (name) => this.open(name),
       back: () => this.back(),
       autoAccelerates: () => this.autoAccelerates(),
@@ -282,6 +286,7 @@ export class UIManager {
       podium: new CeremonyScreen(shell),
       album: new AlbumScreen(shell),
       postcard: new PostcardScreen(shell),
+      duel: new DuelScreen(shell),
     };
   }
 
@@ -421,6 +426,13 @@ export class UIManager {
     const { next } = this;
     this.next = null;
     if (next) this.open(next);
+  }
+
+  /** Somebody has come through the link of a friend. Whoever is somewhere else already finds it at the next menu. */
+  challenge(duel: Duel): void {
+    this.shell.duel = duel;
+    if (this.stack[this.stack.length - 1] === 'main') this.open('duel');
+    else this.next = 'duel';
   }
 
   showLoading(track: TrackCard, config?: RaceConfig): void {

@@ -772,6 +772,15 @@
 .vn .found-list:has(> :nth-child(11)) { grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: calc(6 * var(--u)); }
 .found-item { position: relative; display: grid; justify-items: center; align-content: start; gap: calc(8 * var(--u)); font-size: var(--t-tiny); line-height: 1.25; text-align: center; }
 .found-item .find { width: calc(88 * var(--u)); height: calc(88 * var(--u)); }
+/* What the link of a friend opens. */
+.page-duel::before { content: ''; position: absolute; inset: var(--bleed) 0 0; background: linear-gradient(90deg, rgb(10 12 14 / 0.9) 0%, rgb(10 12 14 / 0.78) 42%, rgb(10 12 14 / 0.12) 82%); }
+.duel-text { position: absolute; top: 50%; left: var(--edge-x); width: calc(900 * var(--u)); transform: translateY(-58%); }
+.duel-title { display: flex; align-items: center; font: 680 var(--t-lead) / 1.2 var(--display); }
+.duel-title .rival { width: calc(56 * var(--u)); height: auto; margin-right: calc(18 * var(--u)); fill: #35c9a0; }
+.duel-about { margin-top: calc(26 * var(--u)); font-size: var(--t-lead); line-height: 1.4; }
+.duel-note { margin-top: calc(14 * var(--u)); color: var(--soft); font-size: var(--t-body); }
+.page-duel > .actions { position: absolute; bottom: calc(112 * var(--u)); left: var(--edge-x); }
+
 /* A small print of the postcard, laid down beside the figures. */
 .result-card { position: absolute; right: calc(var(--edge-r) + 800 * var(--u)); bottom: calc(372 * var(--u)); width: calc(320 * var(--u)); }
 .result-card:empty { display: none; }
@@ -1054,6 +1063,11 @@
   .result-card { right: calc(var(--edge-r) + 41% + 14 * var(--k)); bottom: calc(max(calc(18 * var(--k)), var(--inset-b)) + 44px + 74 * var(--k)); width: 15%; }
   .page-results:has(.result-card button) .award { max-width: calc(236 * var(--k)); }
   .vn .result-card button { padding: calc(4 * var(--k)) calc(4 * var(--k)) calc(1 * var(--k)); }
+  .duel-text { top: var(--edge-y); width: 62%; transform: none; }
+  .duel-title .rival { width: calc(26 * var(--k)); margin-right: calc(9 * var(--k)); }
+  .duel-about { margin-top: calc(10 * var(--k)); }
+  .duel-note { margin-top: calc(6 * var(--k)); }
+  .page-duel > .actions { bottom: max(calc(20 * var(--k)), var(--inset-b)); }
   .page-postcard > .actions { flex-direction: column; align-items: stretch; bottom: max(calc(20 * var(--k)), var(--inset-b)); width: 24%; }
   .postcard-note { top: calc(var(--edge-y) + 60 * var(--k)); width: 24%; font-size: var(--t-small); }
   .album { top: calc(var(--edge-y) + 56 * var(--k)); gap: calc(6 * var(--k)); }

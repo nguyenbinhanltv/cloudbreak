@@ -8,6 +8,7 @@ import { Championship } from '../racing/Championship';
 import { findOfDay, SAOLA_PAGE } from '../racing/finds';
 import type { RaceSession } from '../racing/RaceSession';
 import { taskDone, taskKey, tasksOfDay } from '../racing/dayTasks';
+import { readDuel } from '../racing/duel';
 import { dayOf, drawOfDay } from '../racing/SnowHunt';
 import { anyKind, kindOfDay, weatherOfKind } from '../racing/snowKinds';
 import { hasWorld, loadWorld } from '../tracks/worlds';
@@ -197,6 +198,10 @@ export class Game {
     // Another tab has saved something.
     window.addEventListener('storage', () => save.adopt());
     this.toMenu();
+    void host.invitation().then((code) => {
+      const duel = readDuel(code);
+      if (duel) this.ui.challenge(duel);
+    });
     this.loop.start();
     // Fetched while the player looks at the menu. If that fails, the race asks again and says so.
     setTimeout(() => void raceCode().catch(() => undefined), 1500);
@@ -318,8 +323,9 @@ export class Game {
   }
 
   /** Who drives along on the snow of the day. */
-  private rival({ mode, daily }: RaceConfig): DayRun | null {
-    return mode === 'snow' && daily ? this.save.runOf(daily) : null;
+  private rival({ mode, daily, duel }: RaceConfig): DayRun | null {
+    // Against a friend one number is enough to look at.
+    return mode === 'snow' && daily && duel === undefined ? this.save.runOf(daily) : null;
   }
 
   /** Never throws. Leaving the loading screen raises the ticket, which ends the work before its next part. */
@@ -404,6 +410,7 @@ export class Game {
       hunt.tasks = tasksOfDay(daily).filter((task) => !this.save.logOf(daily).done.includes(taskKey(task)));
       hunt.special = findOfDay(daily);
     }
+    if (hunt) hunt.snapshot.goal = this.config.duel ?? null;
     this.hudHidden = false;
     this.loop.timeScale = 1;
     this.input.enabled = true;
@@ -425,8 +432,8 @@ export class Game {
       return;
     }
     if (race) this.config = this.seasonConfig(race);
-    // Snow that has been driven through hides nothing any more, unless it is the one of the day.
-    if (this.config.mode === 'snow' && !this.config.daily) this.config = { ...this.config, draw: Math.floor(Math.random() * 1e9), kind: anyKind(this.config.kind) };
+    // Snow that has been driven through hides nothing any more, unless it is the one of the day or of a friend.
+    if (this.config.mode === 'snow' && !this.config.daily && this.config.duel === undefined) this.config = { ...this.config, draw: Math.floor(Math.random() * 1e9), kind: anyKind(this.config.kind) };
     const ticket = ++this.ticket;
     this.setPaused(false);
     this.stage = 'loading';
@@ -532,6 +539,7 @@ export class Game {
     if (config.mode === 'championship') this.championship.submit(results);
     const { hunt } = results;
     if (hunt) {
+      hunt.duel = config.duel;
       hunt.card = this.session!.postcard(hunt);
       hunt.fresh = this.save.collect(hunt.saola ? [...hunt.finds, SAOLA_PAGE] : hunt.finds);
       if (config.daily) {
