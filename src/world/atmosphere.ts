@@ -219,7 +219,7 @@ export interface StandingMist {
  */
 export class Air extends Fog {
   readonly data = new Float32Array(AIR_FULL * 4);
-  private clouds: readonly [Texture, Texture] | null = null;
+  private clouds: readonly Texture[] | null = null;
   private land: Texture | null = null;
   private wide = false;
 
@@ -304,7 +304,7 @@ export class Air extends Fog {
    * Clouds with relief (see CloudSea.ts), or null. Materials compiled while they are on read them, so switching them on
    * or off means compiling again.
    */
-  setClouds(o: { views: readonly [Texture, Texture]; highest: number; top: number; depth: number; cover: number; density: number } | null): void {
+  setClouds(o: { views: readonly Texture[]; highest: number; top: number; depth: number; cover: number; density: number } | null): void {
     this.clouds = o?.views ?? null;
     this.data[105] = o ? 1 : 0;
     this.attach();
@@ -315,6 +315,12 @@ export class Air extends Fog {
     this.data[36] = o.top;
     this.data[37] = o.density;
     this.data[38] = o.depth;
+  }
+
+  /** The clouds as the next picture sees them, one of the `views` of CloudSea. */
+  showClouds(views: readonly Texture[]): void {
+    this.clouds = views;
+    this.attach();
   }
 
   /** three.js knows two kinds of fog; the second one stands for an air that needs more than numbers. */
