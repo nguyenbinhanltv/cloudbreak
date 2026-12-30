@@ -5,6 +5,7 @@ import { VEHICLES } from '../../src/config/VehicleConfig';
 import { en } from '../../src/i18n/en';
 import { vi } from '../../src/i18n/vi';
 import { ALBUM, DAY_FINDS, daysUntil, findOfDay, FINDS } from '../../src/racing/finds';
+import { readDuel, writeDuel } from '../../src/racing/duel';
 import { AVALANCHE, dayOf, drawOfDay, HUNT_MEDALS, layOut, MOST, NARROW, OMEN, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
 import { Vehicle } from '../../src/vehicle/Vehicle';
 import { RoadPath } from '../../src/world/RoadPath';
@@ -270,6 +271,17 @@ describe('the rules', () => {
     // From the last heaps to the avalanche something happens every few seconds, also for the fastest and the slowest.
     const last = Math.max(...hunt.piles.filter((p) => p.s < AVALANCHE.wakes).map((p) => p.s));
     for (const [from, to] of [[last, OMEN.birds], [OMEN.birds, OMEN.crack], [OMEN.crack, AVALANCHE.wakes]]) expect(to - from).toBeLessThan(105);
+  });
+
+  it('count in steps of fifty, which is what the link to a friend can hold', () => {
+    const { hunt, drive } = run(3);
+    drive(def.length, (s) => hunt.piles.find((p) => p.s > s && (p.kind === 'gift' || p.kind === 'gold' || p.kind === 'boost'))?.d ?? 0);
+    const { marks, points, timeBonus } = hunt.results(100);
+    expect(marks.length).toBe(Math.floor((def.length - 1) / 50));
+    expect(marks.at(-1)).toBe(points - timeBonus);
+    expect(points).toBeGreaterThan(5000);
+    for (const mark of marks) expect(mark % 50).toBe(0);
+    expect(readDuel(writeDuel({ draw: 3, kind: 'first' }, points, marks))).toEqual({ points, marks, snow: { draw: 3, kind: 'first' } });
   });
 
   it('give notice early: a small slide in the first seconds of every run, which costs nobody the avalanche', () => {

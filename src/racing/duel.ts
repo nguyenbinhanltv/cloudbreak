@@ -17,6 +17,8 @@ export type Snow = { day: string } | { draw: number; kind: SnowKind };
 /** What somebody sends to a friend: their snow and their points. Nothing about the person. */
 export interface Duel {
   points: number;
+  /** What they had at every mark of the road, see `SnowHunt.marks`. Null when the link does not tell. */
+  marks: number[] | null;
   /** Null when it was made with other rules: that snow is not to be had any more. */
   snow: Snow | null;
 }
@@ -25,29 +27,49 @@ const short = (n: number): string => n.toString(36);
 /** Four signs that fit only what stands before them. They find a link that was cut off or changed by hand. */
 const sum = (text: string): string => ([...`duel ${text}`].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0).toString(36).padStart(7, '0').slice(-4);
 
-/** "1-d14-9ix-k3f2": rules, snow, points, sum. */
-export function writeDuel(snow: Snow, points: number, rules = RULES): string {
+/** All points on the road are multiples of this. */
+const UNIT = 50;
+const SIGNS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+/** One sign for what was won between two marks; for more than one sign holds "_" and two of them. */
+function pack(marks: readonly number[]): string {
+  let before = 0;
+  return marks.map((points) => {
+    const n = Math.max(0, Math.min(1295, Math.round((points - before) / UNIT)));
+    before += n * UNIT;
+    return n < SIGNS.length ? SIGNS[n] : `_${short(n).padStart(2, '0')}`;
+  }).join('');
+}
+
+function unpack(text: string): number[] {
+  let points = 0;
+  return [...text.matchAll(/_([\da-z]{2})|([\dA-Za-z])/g)].map(([, more, one]) => (points += UNIT * (more ? parseInt(more, 36) : SIGNS.indexOf(one))));
+}
+
+/** "1-d14-9ix-002040-k3f2": rules, snow, points, what was won from mark to mark, sum. The fourth part may be missing. */
+export function writeDuel(snow: Snow, points: number, marks: readonly number[] | null = null, rules = RULES): string {
   const place = 'day' in snow ? `d${short(Date.parse(snow.day) / DAY - EPOCH)}` : `${SNOW_KINDS.indexOf(snow.kind)}${short(snow.draw)}`;
-  const text = `${rules}-${place}-${short(Math.round(points))}`;
+  const text = `${rules}-${place}-${short(Math.round(points))}${marks?.length ? `-${pack(marks)}` : ''}`;
   return `${text}-${sum(text)}`;
 }
 
 /** Null for anything that `writeDuel` has not written. */
 export function readDuel(code: string | null | undefined, now = new Date()): Duel | null {
-  const parts = /^(\d{1,4})-([\da-z]{2,8})-([\da-z]{1,4})-([\da-z]{4})$/.exec(code ?? '');
+  const parts = /^(\d{1,4})-([\da-z]{2,8})-([\da-z]{1,4})(?:-((?:[\dA-Za-z]|_[\da-z]{2}){1,200}))?-([\da-z]{4})$/.exec(code ?? '');
   if (!parts) return null;
-  const [text, rules, place, score, check] = parts;
+  const [text, rules, place, score, won, check] = parts;
   const points = parseInt(score, 36);
   if (sum(text.slice(0, -5)) !== check || points < 1 || points > MOST) return null;
-  if (Number(rules) !== RULES) return { points, snow: null };
+  const marks = won ? unpack(won) : null;
+  if (Number(rules) !== RULES) return { points, marks, snow: null };
   const n = parseInt(place.slice(1), 36);
   if (place[0] === 'd') {
     const at = (EPOCH + n) * DAY;
     // A clock may be a little wrong; next week's snow nobody can have driven on.
-    return at < now.getTime() + 2 * DAY ? { points, snow: { day: new Date(at).toISOString().slice(0, 10) } } : null;
+    return at < now.getTime() + 2 * DAY ? { points, marks, snow: { day: new Date(at).toISOString().slice(0, 10) } } : null;
   }
   const kind = SNOW_KINDS[Number(place[0])];
-  return kind && n < 2 ** 32 ? { points, snow: { draw: n, kind } } : null;
+  return kind && n < 2 ** 32 ? { points, marks, snow: { draw: n, kind } } : null;
 }
 
 /** What a race on that snow needs to know. On its own day it is the snow of the day, with everything that belongs to one. */

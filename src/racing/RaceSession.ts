@@ -155,7 +155,7 @@ export class RaceSession {
     );
     const daily = config.mode === 'snow' && config.daily !== undefined;
     await this.prepareGhost(config.mode === 'timeTrial' || daily, daily ? rival : best);
-    if (this.race.hunt && daily) this.race.hunt.rival = rival?.marks ?? null;
+    if (this.race.hunt) this.race.hunt.rival = config.duel ? config.duel.marks : rival?.marks ?? null;
     if (this.race.hunt && !this.snow) {
       const { level } = this.renderer.quality;
       this.snow = new SnowScene(this.scene, this.path, this.effects.shared, { heaps: level === 'low' ? 1 : 2 }, (x, z) => this.environment.groundAt(x, z));
