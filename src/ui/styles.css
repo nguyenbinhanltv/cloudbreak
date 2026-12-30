@@ -778,7 +778,7 @@
 .vn .result-card button { display: block; width: 100%; padding: calc(10 * var(--u)) calc(10 * var(--u)) calc(6 * var(--u)); background: #fbf6ea; color: #2a2623; box-shadow: 0 calc(6 * var(--u)) calc(26 * var(--u)) rgb(0 0 0 / 0.5); font: 640 var(--t-small) / 1.5 var(--display); text-align: center; transform: rotate(-3deg); transition: transform 0.18s; }
 .vn .result-card button:focus { box-shadow: 0 0 0 max(3px, calc(5 * var(--u))) var(--red); transform: rotate(-1deg) scale(1.05); }
 .result-card canvas { display: block; width: 100%; height: auto; }
-.page-postcard { background: rgb(10 12 14 / 0.62); }
+.page-postcard::before { content: ''; position: absolute; inset: var(--bleed) 0 0; background: rgb(10 12 14 / 0.62); }
 /* The right part of the page, as large as it goes; heading and buttons keep the left. */
 .postcard { position: absolute; top: var(--edge-y); right: var(--edge-r); height: calc(100% - 2 * var(--edge-y)); max-width: 62%; object-fit: contain; object-position: right top; filter: drop-shadow(0 calc(10 * var(--u)) calc(30 * var(--u)) rgb(0 0 0 / 0.5)); -webkit-touch-callout: default; user-select: auto; }
 .postcard:not([src]) { visibility: hidden; }

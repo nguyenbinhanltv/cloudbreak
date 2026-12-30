@@ -180,7 +180,17 @@ else {
     await view.waitForTimeout(700);
     await frame.evaluate(() => { const v = window.vetnang; v.hold(); v.auto(); v.until(2660, 100); });
     await shot('avalanche');
-    await frame.evaluate(() => { const v = window.vetnang; v.auto(); v.until(4205, 120); v.step(4); });
+    // With a picture drawn now and then: the postcard is taken from what is drawn.
+    await frame.evaluate(async () => {
+      const v = window.vetnang;
+      v.auto();
+      for (let s = 2700; s <= 4205; s += 40) {
+        v.until(s, 10);
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      }
+      v.until(4205, 120);
+      v.step(4);
+    });
     await view.waitForTimeout(1200);
     await shot('results');
     const log = await view.evaluate(() => window.log);

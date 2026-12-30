@@ -49,7 +49,7 @@ export class PostcardScreen implements Screen {
     const blob = await new Promise<Blob | null>((done) => sheet.toBlob(done, 'image/jpeg', 0.9));
     if (!blob) return;
     URL.revokeObjectURL(this.picture.src);
-    this.file = new File([blob], `cloudbreak-${hunt.today?.day ?? hunt.kind}-${card.moment}.jpg`, { type: 'image/jpeg' });
+    this.file = new File([blob], `cloudbreak-${card.moment}-${Math.round(hunt.points)}.jpg`, { type: 'image/jpeg' });
     this.picture.src = URL.createObjectURL(blob);
   }
 
