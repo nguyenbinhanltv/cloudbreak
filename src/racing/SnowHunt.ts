@@ -127,6 +127,8 @@ export const drawOfDay = (day: string): number => [...`snow ${day}`].reduce((n, 
 
 /** Half the width of the car plus what of a heap still counts. */
 const REACH = 1.62;
+/** Metres of road between two marks at which the points are written down and compared. */
+const MARK = 50;
 /** Metres one can make out what looks out of a heap. */
 const SIGHT = 140;
 /** How far beside a print the car may be. */
@@ -227,9 +229,14 @@ export class SnowHunt {
   readonly avalanche: Avalanche = { phase: 'asleep', s: 0, speed: 0 };
   /** What the presents were, in the order in which they were found. */
   readonly finds: FindId[] = [];
-  readonly snapshot: HuntSnapshot = { ahead: { gift: Infinity, rock: Infinity, ice: Infinity, trail: Infinity }, points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: 0, gap: null, danger: 0, buried: false };
+  readonly snapshot: HuntSnapshot = { ahead: { gift: Infinity, rock: Infinity, ice: Infinity, trail: Infinity }, points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: 0, lead: null, gap: null, danger: 0, buried: false };
   /** Whether the saola waits at the end, once that is certain. */
   saola: 'unknown' | 'waits' | 'gone' | 'met' = 'unknown';
+
+  /** Points at every mark passed. */
+  readonly marks: number[] = [];
+  /** Those of the run that is driven against. */
+  rival: readonly number[] | null = null;
 
   private opened = 0;
   private stones = 0;
@@ -286,6 +293,15 @@ export class SnowHunt {
     this.slideOver(dt, s, d, speed);
     this.lookForSaola(s);
     this.lookAhead(s);
+    this.compare(s);
+  }
+
+  private compare(s: number): void {
+    const { marks, rival, snapshot } = this;
+    while ((marks.length + 1) * MARK <= s) {
+      const at = marks.push(snapshot.points) - 1;
+      if (rival) snapshot.lead = snapshot.points - (rival[at] ?? rival[rival.length - 1] ?? 0);
+    }
   }
 
   /** How far it is to the next of each kind that shows what it is. */
