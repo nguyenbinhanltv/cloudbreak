@@ -1,10 +1,10 @@
-import type { DayLog, GameCatalog, GameMode, RaceConfig, Settings, TrackRecord } from '../core/types';
+import type { DayLog, GameCatalog, GameMode, HuntResults, Postcard, RaceConfig, Settings, TrackRecord } from '../core/types';
 import type { Board, Host } from '../host/Host';
 import type { Language } from '../i18n';
 import type { Championship } from '../racing/Championship';
 import type { UIActions } from './UIManager';
 
-export type ScreenName = 'main' | 'tracks' | 'setup' | 'vehicles' | 'garage' | 'challenges' | 'settings' | 'pause' | 'results' | 'photo' | 'season' | 'podium' | 'album';
+export type ScreenName = 'main' | 'tracks' | 'setup' | 'vehicles' | 'garage' | 'challenges' | 'settings' | 'pause' | 'results' | 'photo' | 'season' | 'podium' | 'album' | 'postcard';
 
 /** One full page of the interface. Only the top one is shown and receives input. */
 export interface Screen {
@@ -51,6 +51,12 @@ export interface Shell {
   board: Board | null;
   /** Leaves a message for later, where the place can. */
   readonly remind: Host['remind'];
+  /** Sends a picture to somebody, where the place can. */
+  readonly share: Host['share'];
+  /** Files can be saved from the page. */
+  readonly saves: boolean;
+  /** Of the run just driven. */
+  card: { card: Postcard; hunt: HuntResults } | null;
   open(name: ScreenName): void;
   back(): void;
   startRace(): void;

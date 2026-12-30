@@ -1,3 +1,4 @@
+import type { Postcard } from '../core/types';
 import type { TaskId } from '../racing/dayTasks';
 
 /**
@@ -129,6 +130,22 @@ export const en = {
       wait: 'Looking who was here today',
       first: 'Nobody has driven on this snow yet. Be the first!',
       place: (rank: string, total: string): string => `Place ${rank} of ${total}`,
+    },
+    card: {
+      title: 'Postcard',
+      moments: {
+        saola: () => 'I met the saola',
+        escaped: (metres) => (metres ? `The avalanche missed me by ${metres} m` : 'I outran the avalanche'),
+        treasure: () => 'There was treasure under the snow',
+        buried: () => 'The avalanche was faster',
+      } as Record<Postcard['moment'], (metres: string | null) => string>,
+      from: (place: string): string => `Greetings from ${place}`,
+      date: (day: number, month: number, year: number): string => `${day} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][month - 1]} ${year}`,
+      save: 'Save picture',
+      saved: 'Saved',
+      share: 'Send to a friend',
+      message: (points: string): string => `${points} points in Snow Secrets. Can you find more?`,
+      hold: 'It cannot be sent from here. Hold the picture to keep it.',
     },
     fresher: 'New',
     piles: { boost: 'Embers', ice: 'Ice!', rock: 'A rock!' },

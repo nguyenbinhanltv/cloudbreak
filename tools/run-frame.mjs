@@ -81,6 +81,8 @@ function around(cdn, stamps, slow) {
     getPermissionStatus: () => 'askable',
     requestPermission: () => ({ outcome: 'granted', status: 'granted' }),
     submitMessage: ({ channels }) => ({ messageId: 'm', results: channels.map((channel) => ({ channel, status: 'scheduled', id: 'n' })) }),
+    canShareFile: () => ({ supported: true }),
+    shareFile: () => ({ cancelled: false }),
     leave: () => true,
   };
   addEventListener('message', ({ data, source }) => {
@@ -178,7 +180,17 @@ else {
     await view.waitForTimeout(700);
     await frame.evaluate(() => { const v = window.vetnang; v.hold(); v.auto(); v.until(2660, 100); });
     await shot('avalanche');
-    await frame.evaluate(() => { const v = window.vetnang; v.auto(); v.until(4205, 120); v.step(4); });
+    // With a picture drawn now and then: the postcard is taken from what is drawn.
+    await frame.evaluate(async () => {
+      const v = window.vetnang;
+      v.auto();
+      for (let s = 2700; s <= 4205; s += 40) {
+        v.until(s, 10);
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      }
+      v.until(4205, 120);
+      v.step(4);
+    });
     await view.waitForTimeout(1200);
     await shot('results');
     const log = await view.evaluate(() => window.log);
@@ -195,6 +207,18 @@ else {
     });
     const message = (await view.evaluate(() => window.log.filter(([call]) => call === 'submitMessage')))[0]?.[1];
     check('leaves one for the next snow', message?.delaySeconds > 0 && message.delaySeconds < 48 * 3600 && message.notificationId === 'new-snow', `${reminded}: ${message?.body} in ${(message?.delaySeconds / 3600).toFixed(1)} h`);
+    const card = await frame.evaluate(async () => {
+      const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+      document.querySelector('.result-card button')?.click();
+      const picture = document.querySelector('.postcard');
+      for (let i = 0; i < 60 && !picture.naturalWidth; i++) await wait(50);
+      return { words: picture.alt, wide: picture.naturalWidth, buttons: [...document.querySelectorAll('.page-postcard .actions .btn')].map((b) => b.textContent) };
+    });
+    await view.waitForTimeout(500);
+    await shot('postcard');
+    await frame.evaluate(async () => { document.querySelector('.page-postcard .actions .btn').click(); await new Promise((done) => setTimeout(done, 600)); });
+    const sent = (await view.evaluate(() => window.log.filter(([call]) => call === 'shareFile')))[0]?.[1];
+    check('sends the postcard through the frame', card.wide === 1280 && card.buttons.length === 1 && sent?.bytes > 40_000 && sent.type === 'image/jpeg', `${card.words}: ${sent?.filename}, ${Math.round(sent?.bytes / 1000)} kB, "${sent?.text}"`);
     await view.waitForTimeout(1800);
     const saves = await view.evaluate(() => window.log.filter(([call]) => call === 'setItem'));
     check('sends the save to the account', saves.length > 0, saves.map(([, key, size]) => `${key} ${size}`).join(', '));

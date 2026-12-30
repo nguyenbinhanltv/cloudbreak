@@ -13,7 +13,7 @@ import { GameLoop } from '../core/GameLoop';
 import type { TrackWorld } from '../tracks/world';
 import type { Renderer } from '../core/Renderer';
 import { showUnseen } from '../core/unseen';
-import type { DayRun, GameEventMap, GameEventName, RaceConfig, RawInput, Settings, TrackRecord, VehicleId, VehicleTelemetry } from '../core/types';
+import type { DayRun, GameEventMap, GameEventName, HuntResults, Postcard, RaceConfig, RawInput, Settings, TrackRecord, VehicleId, VehicleTelemetry } from '../core/types';
 import { EffectsSystem, type EffectsFrame } from '../effects/EffectsSystem';
 import { SnowScene } from '../effects/snow/SnowScene';
 import { mirrorBox } from '../ui/mirrorBox';
@@ -23,6 +23,7 @@ import { VehicleModel } from '../vehicle/VehicleModel';
 import { EnvironmentManager } from '../world/EnvironmentManager';
 import type { RoadPath } from '../world/RoadPath';
 import { GhostRecorder, GhostRun } from './Ghost';
+import { Photographer } from './Photographer';
 import { RaceManager } from './RaceManager';
 
 type Pair = [Vector3, Vector3];
@@ -53,6 +54,10 @@ export class RaceSession {
   private recorder: GhostRecorder | null = null;
   /** Snow mode only: heaps, avalanche and saola. */
   private snow: SnowScene | null = null;
+  /** Snow mode only: takes the picture for the postcard, with a camera of its own. */
+  private photographer: Photographer | null = null;
+  private subject: ReturnType<Photographer['due']> = null;
+  private readonly lens = new PerspectiveCamera(46, 16 / 9, 0.35, 32000);
   /** 0..1 how much of the rear-view mirror is there, and pictures since it was last drawn anew. */
   private glass = 0;
   private glassAge = 0;
@@ -156,6 +161,8 @@ export class RaceSession {
       this.snow = new SnowScene(this.scene, this.path, this.effects.shared, { heaps: level === 'low' ? 1 : 2 }, (x, z) => this.environment.groundAt(x, z));
     }
     this.snow?.start(this.race.hunt);
+    this.photographer = this.race.hunt && new Photographer(this.race.hunt, this.path);
+    this.subject = null;
     this.glass = 0;
     this.vehicles.length = 0;
     this.opponents.length = 0;
@@ -203,6 +210,8 @@ export class RaceSession {
       this.renderer.render(this.scene, this.camera, 1 / 60, this.fx);
       // The mirror would be drawn for the first time just as the avalanche breaks loose.
       if (i === 0 && this.snow) this.renderer.mirror(this.scene, this.camera, mirrorBox(this.renderer.width, this.renderer.height), 1, true);
+        // And the first picture for the postcard would be a wait.
+        if (i === 0 && this.snow) void this.renderer.photograph(this.scene, this.lens).catch(() => undefined);
       this.renderer.endFrame(1, false);
       onProgress((i + 1) / stations.length);
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -229,6 +238,7 @@ export class RaceSession {
   onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K]): void {
     this.effects.onEvent(name, payload);
     if (this.race) this.snow?.onEvent(name, payload, this.race.player.telemetry);
+    this.photographer?.onEvent(name, payload);
     if (name === 'snow:pile' && (payload as GameEventMap['snow:pile']).kind === 'rock') this.chase.hit(9);
     else if (name === 'snow:avalanche' && (payload as GameEventMap['snow:avalanche']).phase === 'buried') this.chase.hit(14);
     const me = this.race?.player.id;
@@ -329,6 +339,8 @@ export class RaceSession {
     this.snow?.update(dt, camera.position, me);
     if (race.hunt && dt > 0) this.chase.rumble(Math.max(race.hunt.snapshot.danger, 0.8 * race.hunt.tremor), dt);
 
+    if (dt > 0 && !scripted && !this.photo) this.subject = this.photographer?.due(dt, me.s) ?? this.subject;
+
     const fast = smoothstep(90, 250, me.speed * 3.6);
     const { fx } = this;
     fx.speed = scripted || this.photo ? 0 : fast;
@@ -341,8 +353,31 @@ export class RaceSession {
   render(real: number, bare = false): void {
     const { post } = this.renderer;
     this.environment.road.setSceneHistory(post.historyColor, post.historyDepth, post.historyViewProjection);
+    if (this.subject) this.photograph(this.subject);
     this.renderer.render(this.scene, this.camera, real, this.fx);
     this.renderMirror(real, bare);
+  }
+
+  private photograph(subject: NonNullable<typeof this.subject>): void {
+    this.subject = null;
+    const { photographer, lens, ghost } = this;
+    const { position, quaternion, s, d } = this.race.player.telemetry;
+    const { at, look, fov } = photographer!.view(subject, s, d);
+    const place = ([right, up, ahead]: readonly [number, number, number]): Vector3 => new Vector3(right, up, -ahead).applyQuaternion(quaternion).add(position);
+    lens.position.copy(place(at));
+    lens.lookAt(place(look));
+    lens.fov = fov;
+    lens.updateMatrixWorld();
+    // The run of before has nothing to do on this one's postcard.
+    const shown = ghost?.root.visible;
+    if (ghost) ghost.root.visible = false;
+    this.renderer.photograph(this.scene, lens).then((picture) => photographer!.keep(subject, picture), () => undefined);
+    if (ghost) ghost.root.visible = shown!;
+  }
+
+  /** The best moment of the run just driven. */
+  postcard(hunt: HuntResults): Postcard | null {
+    return this.photographer?.best(hunt) ?? null;
   }
 
   /** While the avalanche is behind the car, a mirror shows how near it is. */
@@ -377,6 +412,7 @@ export class RaceSession {
     this.ghost?.dispose();
     this.ghost = null;
     this.snow?.dispose();
+    this.renderer.putCameraAway();
     this.effects.dispose();
     this.environment.dispose();
     for (const off of this.offs) off();

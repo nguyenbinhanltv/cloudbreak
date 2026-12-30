@@ -6,6 +6,7 @@ import { kindOfDay } from '../racing/snowKinds';
 import { pointsOf } from '../racing/Championship';
 import { button } from './controls';
 import { fill, h, named, type Child } from './dom';
+import { wordsOf } from './postcard';
 import { findPicture } from './findIcons';
 import { formatDecimal, formatDelta, formatInt, formatTime, titleCase } from './format';
 import { albumCount } from './AlbumScreen';
@@ -33,12 +34,14 @@ export class ResultsScreen implements Screen {
   private readonly right = h('div', 'result-side');
   private readonly found = h('div', 'found');
   private readonly board = new BoardPanel();
+  /** The postcard of the run, small. */
+  private readonly card = h('div', 'result-card');
   private readonly figures = h('dl', 'figures');
   private readonly actions = h('div', 'actions');
 
   /** `leave` goes to the menu and opens a page there. */
   constructor(private readonly shell: Shell, private readonly leave: (page: 'tracks' | 'season') => void) {
-    this.el = h('section', { class: 'page page-results', 'aria-label': t.results.label }, this.left, this.right, this.found, this.figures, this.actions);
+    this.el = h('section', { class: 'page page-results', 'aria-label': t.results.label }, this.left, this.right, this.found, this.figures, this.actions, this.card);
   }
 
   first(): HTMLElement | null {
@@ -99,6 +102,7 @@ export class ResultsScreen implements Screen {
     this.offer(r);
     this.el.dataset.hunt = r.hunt ? '1' : '';
     fill(this.found);
+    fill(this.card);
     if (r.hunt) {
       this.showHunt(r, r.hunt);
       return;
@@ -213,5 +217,10 @@ export class ResultsScreen implements Screen {
       stat(text.saola, hunt.saola ? text.met : text.unseen),
       stat(text.row, `×${hunt.multiplier}`));
     this.el.dataset.solo = '1';
+    this.shell.card = hunt.card ? { card: hunt.card, hunt } : null;
+    if (hunt.card) {
+      const open = (): void => this.shell.open('postcard');
+      fill(this.card, h('button', { type: 'button', 'data-hover': true, 'data-sound': 'select', 'aria-label': `${t.snow.card.title}: ${wordsOf(hunt.card, hunt)}`, click: open }, hunt.card.picture, h('span', null, t.snow.card.title)));
+    }
   }
 }

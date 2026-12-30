@@ -16,6 +16,11 @@ export interface Host {
    * something the player has pressed. False when nothing will come. Null where there are no messages.
    */
   readonly remind: ((title: string, body: string, seconds: number) => Promise<boolean>) | null;
+  /**
+   * Opens what the place has for sending a picture to somebody. Only from something the player has pressed. False when it
+   * did not open. Null where there is nothing of the kind.
+   */
+  readonly share: ((picture: File, title: string, text: string) => Promise<boolean>) | null;
   /** The frame turns the phone and fills the screen, the game need not ask for it. */
   readonly framed: boolean;
   /** `away(true)`: something lies over the game, or it is out of sight. `back`: one step back, false when there is none. */

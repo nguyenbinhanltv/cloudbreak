@@ -72,6 +72,9 @@ export class PostProcessing {
   private readonly composite: ShaderMaterial;
   private readonly reflect: ShaderMaterial;
   private glass: WebGLRenderTarget | null = null;
+  private readonly still: ShaderMaterial;
+  /** For a picture to keep: the light of the scene, and what comes of it. */
+  private negative: [WebGLRenderTarget, WebGLRenderTarget] | null = null;
   private readonly before = new Vector4();
   private readonly lens = new Vector4();
   private readonly motion = new Vector4();
@@ -114,6 +117,7 @@ export class PostProcessing {
     const { uGain, uShade, uShine } = this.composite.uniforms;
     this.reflect = bakeMaterial(MIRROR, { uScene: image(), uExposure: { value: 1 }, uSize: { value: new Vector2(1, 1) }, uStrength: { value: 1 }, uGain, uShade, uShine });
     this.reflect.transparent = true;
+    this.still = bakeMaterial(MIRROR, { uScene: image(), uExposure: { value: 1 }, uSize: { value: new Vector2(1, 1) }, uStrength: { value: 1 }, uGain, uShade, uShine }, { STILL: '' });
   }
 
   /** Pixels of the picture. The canvas may have more: the last pass fills it whatever its size. */
@@ -245,6 +249,33 @@ export class PostProcessing {
     renderer.autoClear = autoClear;
   }
 
+  /**
+   * The view of `camera` as a picture of its own, `w` by `h` pixels, beside the one on the screen. The pixels come some frames
+   * later, from the upper left corner, without a frame having to wait for them. Null where the scene goes straight to the screen.
+   */
+  photograph(scene: Scene, camera: PerspectiveCamera, w: number, h: number): Promise<Uint8Array> | null {
+    if (!this.quality.post) return null;
+    const { renderer } = this;
+    this.negative ??= [colour(w, h, { samples: this.quality.msaa, depthBuffer: true, ...this.packed }), new WebGLRenderTarget(w, h, { depthBuffer: false })];
+    const [light, picture] = this.negative;
+    const shadows = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(light);
+    renderer.render(scene, camera);
+    renderer.shadowMap.autoUpdate = shadows;
+    this.still.uniforms.uScene.value = light.texture;
+    this.still.uniforms.uExposure.value = this.exposure;
+    this.pass(this.still, picture);
+    renderer.setRenderTarget(null);
+    return renderer.readRenderTargetPixelsAsync(picture, 0, 0, w, h, new Uint8Array(w * h * 4)) as Promise<Uint8Array>;
+  }
+
+  /** Frees what `photograph` works with. The next picture gets it again. */
+  putCameraAway(): void {
+    for (const target of this.negative ?? []) target.dispose();
+    this.negative = null;
+  }
+
   private spreadLight(source: WebGLRenderTarget): void {
     const { bloom, first, down, up } = this;
     first.uniforms.uMap.value = source.texture;
@@ -285,8 +316,9 @@ export class PostProcessing {
 
   dispose(): void {
     this.release();
+    this.putCameraAway();
     this.quad.geometry.dispose();
-    for (const m of [this.first, this.down, this.up, this.occlude, this.soften, this.composite, this.reflect]) m.dispose();
+    for (const m of [this.first, this.down, this.up, this.occlude, this.soften, this.composite, this.reflect, this.still]) m.dispose();
   }
 }
 

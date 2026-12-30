@@ -45,6 +45,7 @@ export default {
   cdn: { resolveAssetUrls: (paths: string[]) => ask('resolveAssetUrls', paths) },
   leaderboard: { submitScore: (run: object) => ask('submitScore', run), getPagedScores: (o: object) => ask('getPagedScores', o), getMyRank: (o: object) => ask('getMyRank', o) },
   notifications: { getPermissionStatusAsync: () => ask('getPermissionStatus'), requestPermissionAsync: () => ask('requestPermission'), submitMessageAsync: (message: object) => ask('submitMessage', message) },
+  social: { canShareFileAsync: () => ask('canShareFile'), shareFileAsync: async ({ data, ...file }: { data: Blob }) => ask('shareFile', { ...file, bytes: data.size, type: data.type }) },
   lifecycles: { onPause: hook('pause'), onResume: hook('resume'), onQuit: hook('quit'), onBackButton: hook('back'), onSafeAreaChanged: hook('edges') },
   system: { getSafeArea: () => edges },
   analytics: { recordCustomEvent: (name: string, facts?: object) => ask('note', name, facts) },
