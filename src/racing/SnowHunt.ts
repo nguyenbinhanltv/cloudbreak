@@ -92,6 +92,13 @@ const LANES = [-0.74, -0.26, 0.26, 0.74];
 
 /** The mountain lets go once the car is round the hairpin, and rests where its walls get lower. */
 export const AVALANCHE = { wakes: 2500, ends: 3425, head: 80, near: 20 } as const;
+/**
+ * A mistake lets it come closer: metres for driving into a slide and for a hard wall, the most it can be, and how many of
+ * them every clean second takes back. One is a fright, two or three soon after each other are the end.
+ */
+export const LUNGE = { slide: 17, wall: 7, most: 45, calms: 1.25 } as const;
+/** Metres between car and avalanche that count as a narrow escape. Without a mistake it never comes so close. */
+export const NARROW = 9;
 const SLIDES = [2606, 2712, 2806, 2896, 3034, 3140, 3240, 3344];
 /** Metres of road one slide covers, half of it, and seconds until it lies still. */
 export const SLIDE_HALF = 7;
@@ -206,6 +213,8 @@ export class SnowHunt {
   private nextPile = 0;
   private iceLeft = 0;
   private stuck = 0;
+  /** Metres the last mistakes have brought it closer. */
+  private lunge = 0;
   private glimpsed = false;
 
   constructor(
@@ -262,8 +271,9 @@ export class SnowHunt {
    * A mistake costs one step of the multiplier and what was collected for the next one. It does not cost all of them:
    * with a stone or a slide every few seconds nobody would ever see the high ones.
    */
-  private stepBack(): void {
+  private stepBack(lunge = 0): void {
     const { snapshot } = this;
+    this.lunge = Math.min(LUNGE.most, this.lunge + lunge);
     snapshot.multiplier = Math.max(1, snapshot.multiplier - 1);
     snapshot.chain = CHAIN * (snapshot.multiplier - 1);
   }
@@ -275,7 +285,7 @@ export class SnowHunt {
 
   /** A hard wall is a mistake as well. */
   bumped(impact: number): void {
-    if (impact > 4) this.stepBack();
+    if (impact > 4) this.stepBack(this.avalanche.phase === 'chasing' ? LUNGE.wall : 0);
   }
 
   // ------------------------------------------------------------------------------------------------ heaps
@@ -380,10 +390,11 @@ export class SnowHunt {
     if (a.phase === 'over') return;
     if (a.phase === 'chasing') {
       // It means to come as close as `threat` says, and does so behind everybody. Closer than that it runs no faster than
-      // a fair driver: only mistakes let it catch the car.
+      // a fair driver: only mistakes let it catch the car, by what they cost and by what it gains from them.
       const gap = s - car.physics.halfLength - a.s;
-      const spare = gap - threat(s);
-      const want = Math.max(this.pace(s), spare > 0 ? speed + Math.min(4.5, spare * 0.9) : 0);
+      this.lunge = Math.max(0, this.lunge - LUNGE.calms * dt);
+      const spare = gap - threat(s) + this.lunge;
+      const want = Math.max(this.pace(s), spare > 0 ? speed + Math.min(4.5 + 0.4 * this.lunge, spare * 0.9) : 0);
       a.speed += (want - a.speed) * (1 - Math.exp(-dt / 0.6));
       a.s += a.speed * dt;
       const left = s - car.physics.halfLength - a.s;
@@ -393,7 +404,7 @@ export class SnowHunt {
       if (s >= AVALANCHE.ends) {
         a.phase = 'over';
         this.escaped = true;
-        const close = this.closest < 22;
+        const close = this.closest < NARROW;
         const points = this.earn(POINTS.escape + (close ? POINTS.close : 0));
         events.emit('snow:avalanche', { phase: close ? 'close' : 'escaped', gap: this.closest, points });
       } else if (left <= 0) {
@@ -437,7 +448,7 @@ export class SnowHunt {
         const depth = clamp((d + 0.9 - slideEdge(this.path, slide)) / 1.6, 0, 1) * clamp(-beside / 2, 0, 1);
         if (depth > 0.15 && !slide.touched) {
           slide.touched = true;
-          this.stepBack();
+          this.stepBack(LUNGE.slide);
           events.emit('snow:slide', { phase: 'hit', index: i, s: slide.s, points: 0 });
         }
         deep = Math.max(deep, depth * 0.62);
