@@ -14,8 +14,8 @@ export class Still {
   readonly el = h('div', { class: 'still', 'aria-hidden': 'true' });
   private shown: string | null = null;
 
-  show(trackId: string): void {
-    const src = stillOf(trackId);
+  show(trackId: string, weatherId?: string): void {
+    const src = stillOf(trackId, weatherId);
     if (src === this.shown) return;
     this.shown = src;
     const before = [...this.el.children];

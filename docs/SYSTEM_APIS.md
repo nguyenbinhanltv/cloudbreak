@@ -270,7 +270,7 @@ export class UIManager {
   In the snow `SnowLesson` speaks first, each thing once, and only when all of it was read the drift follows, once in a run (`toTeach`).
   The loading screen shows the two general tips on drift and boost first (`drivingTip` in `text.ts`).
 - **Pictures of the places:** `Still` shows `src/ui/stills/<id>.webp` behind the track list and the loading screen. A weather that
-  turns the road into another place has its own, `<id>-<weather>.webp`: `stillOf` prefers it. The card of the snow in the main menu shows the one of today.
+  turns the road into another place has its own, `<id>-<weather>.webp`: `stillOf` prefers it. The loading screen shows the one of the race, the card of the snow in the main menu the one of today.
 - **First visit:** what "Race now" starts before anybody has chosen is `Host.first`: a quick race on the web, the snow of the day on RUN.
 - **Results:** car and landscape stay visible in the middle, the table has a dark plate of its own. "Next" names the track it leads to and follows the order
   of `TRACKS`. The time in the air is listed only if there was any. On phones the medal still to be won stands beside the one that was won.
