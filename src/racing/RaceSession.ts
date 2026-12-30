@@ -180,6 +180,7 @@ export class RaceSession {
     }
     const eye = this.camera.position;
     const spot = new Vector3();
+    const emptied = this.effects.showAll();
     for (let i = 0; i < stations.length; i++) {
       // The menu is on the screen by then.
       if (left()) throw new Error('left');
@@ -193,6 +194,8 @@ export class RaceSession {
       if (i === 0) this.snow?.showAll(this.path.snowy ? spot.setY(spot.y + 0.4) : spot);
       this.renderer.beginFrame();
       this.renderer.render(this.scene, this.camera, 1 / 60, this.fx);
+      // The mirror would be drawn for the first time just as the avalanche breaks loose.
+      if (i === 0 && this.snow) this.renderer.mirror(this.scene, this.camera, mirrorBox(this.renderer.width, this.renderer.height), 1, true);
       this.renderer.endFrame(1, false);
       onProgress((i + 1) / stations.length);
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -204,6 +207,7 @@ export class RaceSession {
     this.renderer.render(this.scene, this.camera, 1 / 60, this.fx);
     this.renderer.endFrame(1, false);
     back();
+    emptied();
     this.environment.landmarks.reset?.();
     this.snow?.start(this.race.hunt);
     this.chase.snap();
