@@ -38,7 +38,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       containers:
-      - image: ghcr.io/nguyenbinhanltv/cloudbreak:9dc9ada639662b9a48170708cdc1885b7ce59c6c
+      - image: ghcr.io/nguyenbinhanltv/cloudbreak:ed985a354f30d277fcef782d841b140d3f01d7f4
         lifecycle:
           preStop:
             exec:
