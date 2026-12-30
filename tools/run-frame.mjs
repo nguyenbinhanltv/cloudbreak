@@ -222,9 +222,7 @@ else {
     });
     const message = (await view.evaluate(() => window.log.filter(([call]) => call === 'submitMessage')))[0]?.[1];
     check('leaves one for the next snow', message?.delaySeconds > 0 && message.delaySeconds < 48 * 3600 && message.notificationId === 'new-snow', `${reminded}: ${message?.body} in ${(message?.delaySeconds / 3600).toFixed(1)} h`);
-    await frame.evaluate(async () => { [...document.querySelectorAll('.page-results .btn')].find((b) => /Challenge/.test(b.textContent)).click(); await new Promise((done) => setTimeout(done, 400)); });
-    const invited = (await view.evaluate(() => window.log.filter(([call]) => call === 'shareLink')))[0]?.[1];
-    check('makes a link for a friend', /^\d+-/.test(invited?.shareParams.duel) && /points/.test(invited.metadata.description), `${invited?.shareParams.duel}: "${invited?.metadata.description}"`);
+    check('keeps to four buttons after a run', (await frame.evaluate(() => document.querySelectorAll('.page-results > .actions .btn').length)) <= 4);
     const card = await frame.evaluate(async () => {
       const wait = (ms) => new Promise((done) => setTimeout(done, ms));
       document.querySelector('.result-card button')?.click();
@@ -236,7 +234,10 @@ else {
     await shot('postcard');
     await frame.evaluate(async () => { document.querySelector('.page-postcard .actions .btn').click(); await new Promise((done) => setTimeout(done, 600)); });
     const sent = (await view.evaluate(() => window.log.filter(([call]) => call === 'shareFile')))[0]?.[1];
-    check('sends the postcard through the frame', card.wide === 1280 && card.buttons.length === 1 && sent?.bytes > 40_000 && sent.type === 'image/jpeg', `${card.words}: ${sent?.filename}, ${Math.round(sent?.bytes / 1000)} kB, "${sent?.text}"`);
+    check('sends the postcard through the frame', card.wide === 1280 && card.buttons.length === 2 && sent?.bytes > 40_000 && sent.type === 'image/jpeg', `${card.words}: ${sent?.filename}, ${Math.round(sent?.bytes / 1000)} kB, "${sent?.text}"`);
+    await frame.evaluate(async () => { [...document.querySelectorAll('.page-postcard .btn')].find((b) => /link/.test(b.textContent)).click(); await new Promise((done) => setTimeout(done, 400)); });
+    const invited = (await view.evaluate(() => window.log.filter(([call]) => call === 'shareLink')))[0]?.[1];
+    check('makes a link for a friend', /^\d+-/.test(invited?.shareParams.duel) && /points/.test(invited.metadata.description), `${invited?.shareParams.duel}: "${invited?.metadata.description}"`);
     await view.waitForTimeout(1800);
     const saves = await view.evaluate(() => window.log.filter(([call]) => call === 'setItem'));
     check('sends the save to the account', saves.length > 0, saves.map(([, key, size]) => `${key} ${size}`).join(', '));

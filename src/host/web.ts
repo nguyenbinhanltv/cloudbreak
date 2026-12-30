@@ -12,6 +12,8 @@ const sends = (): boolean => {
 /** Name of what a link carries. */
 const DUEL = 'duel';
 
+const linkTo = (code: string): string => `${location.origin}${location.pathname}?${DUEL}=${code}`;
+
 /** Takes it out of the address: after a new start the player is just playing, and an address that is copied is the plain one. */
 function arrival(): string | null {
   const address = new URL(location.href);
@@ -48,11 +50,12 @@ const host: Host = {
   board: null,
   remind: null,
   share: sends()
-    ? (picture, title, text) => navigator.share({ files: [picture], title, text }).then(() => true, (error: unknown) => (error as Error).name === 'AbortError')
+    // Inside of the text: next to a file many programs drop an address of its own.
+    ? (picture, title, text, code) => navigator.share({ files: [picture], title, text: code ? `${text} ${linkTo(code)}` : text }).then(() => true, (error: unknown) => (error as Error).name === 'AbortError')
     : null,
   invitation: () => Promise.resolve(arrival()),
   async invite(code, title, text) {
-    const url = `${location.origin}${location.pathname}?${DUEL}=${code}`;
+    const url = linkTo(code);
     try {
       // The sheet of a phone is what people send things with; on a computer a link is pasted.
       if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ url })) {
