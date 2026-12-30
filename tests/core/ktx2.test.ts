@@ -250,6 +250,25 @@ describe('AssetManager', () => {
     expect(t!.mipmaps[0].data.byteLength).toBe(0);
   });
 
+  it('fetches a file once while a world loads, for the array and for whoever wants the picture alone', async () => {
+    limits(512);
+    unpacker.unpack = () => unpacked(8);
+    assets.ofPlace = true;
+    const [alone, array] = await Promise.all([assets.packed('textures/x/layers', { srgb: true }), assets.layers(['textures/x/layers'], { srgb: true })]);
+    expect(await assets.packed('textures/x/layers', { srgb: true })).toBe(alone);
+    expect(alone).toBeInstanceOf(CompressedTexture);
+    expect(asked).toHaveLength(1);
+    // The array lets go of its copy; the picture keeps its own.
+    (array!.onUpdate as unknown as (t: Texture) => void)(array!);
+    expect(alone!.mipmaps![0]).toMatchObject({ data: { byteLength: 64 } });
+    // Nothing is kept for later: the next world opens it anew.
+    assets.takeLost();
+    await assets.layers(['textures/x/layers']);
+    expect(asked).toHaveLength(2);
+    limits(512, false);
+    expect(await assets.packed('textures/x/layers')).toBeNull();
+  });
+
   it('has no array when one file is missing or of another size', async () => {
     limits(512);
     expect(await assets.layers(['textures/x/layers', 'textures/nowhere'])).toBeNull();

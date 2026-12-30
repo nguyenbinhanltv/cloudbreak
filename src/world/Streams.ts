@@ -22,6 +22,7 @@ import {
   type Texture,
 } from 'three';
 import type { StreamSound, StreamsPlan } from './plans/streams';
+import { landPictures } from './road/surfaces';
 import { bakeInPieces, bakeMaterial } from './shaders/skyBake';
 import { createBedMaterial, createStoneMaterial, type StreamUniforms } from './shaders/stream';
 import { PEBBLE_FRAGMENT, PUFF_FRAGMENT, RIPPLE_FRAGMENT, VEIL_FRAGMENT } from './shaders/streamBake';
@@ -167,10 +168,19 @@ export class Streams implements WorldSystem {
       await bakeInPieces(renderer, bakeMaterial(fragment, {}), target);
       return target.texture;
     };
-    const set = `textures/surfaces/${plan.rock ?? 'granite'}`;
-    const [pebbles, ripple, veil, puff, rock, rockNormal] = await Promise.all([
+    // Of the normals only x and y are read, so either picture will do.
+    const stone = async (): Promise<(Texture | null)[]> => {
+      const name = plan.rock ?? 'granite';
+      const land = await landPictures(assets, name, ctx.world);
+      if (land) return [land.colour, land.relief];
+      const set = `textures/surfaces/${name}`;
+      return Promise.all([
+        assets.texture(`${set}_albedo.webp`, { srgb: true, anisotropy: quality.anisotropy }), assets.texture(`${set}_normal.webp`, { anisotropy: quality.anisotropy }),
+      ]);
+    };
+    const [pebbles, ripple, veil, puff, [rock, rockNormal]] = await Promise.all([
       tile(PEBBLE_FRAGMENT, 512), tile(RIPPLE_FRAGMENT, 512), tile(VEIL_FRAGMENT, 512), tile(PUFF_FRAGMENT, 256),
-      assets.texture(`${set}_albedo.webp`, { srgb: true, anisotropy: quality.anisotropy }), assets.texture(`${set}_normal.webp`, { anisotropy: quality.anisotropy }),
+      stone(),
     ]);
     const plain = (r: number, g: number, b: number, srgb: boolean): Texture => {
       const t = this.own(new DataTexture(new Uint8Array([r, g, b, 255]), 1, 1));

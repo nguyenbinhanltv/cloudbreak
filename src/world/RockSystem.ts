@@ -55,7 +55,7 @@ export class RockSystem implements WorldSystem {
     this.group.userData.still = !this.casts;
     const cut = cuts && path.def.barriers.some((b) => b.kind === 'rockcut') ? cuts : null;
     const [stone, relief, mask, cutShapes, looseShapes] = await Promise.all([
-      cut || loose ? loadSurface(assets, look.surface) : null,
+      cut || loose ? loadSurface(assets, look.surface, ctx.world) : null,
       cut ? assets.texture(cut.relief, { repeat: false }) : null,
       cut ? assets.texture(cut.mask, { repeat: false }) : null,
       cut ? loadShapes(ctx, cut.model) : null,
@@ -82,7 +82,7 @@ export class RockSystem implements WorldSystem {
   private async buildHeroes(ctx: WorldContext, plan: HeroRocks, look: RockLook, rich: boolean): Promise<void> {
     const { assets } = ctx;
     const [stone, relief, mask, shapes] = await Promise.all([
-      loadSurface(assets, look.surface),
+      loadSurface(assets, look.surface, ctx.world),
       assets.texture(plan.models.relief, { repeat: false }),
       assets.texture(plan.models.paint, { repeat: false, srgb: true }),
       loadShapes(ctx, plan.models.model),
