@@ -107,6 +107,26 @@ How firm a fact is: `text` = stated by a source (numbers in brackets lead to the
 5. Clouds torn off a dark wooded slope in thin white rags (seen).
 6. Peaks as islands in the white (text 27).
 
+## 9b. What the snow holds for one day (the album of the snow mode)
+
+Fourteen things, one for each day, in `src/racing/finds.ts`. What each of them says in the game, and where that is from:
+
+| Thing | Said about it | From |
+|---|---|---|
+| Pao ball, tù lu top, pounded rice cakes | games and food of the Hmong new year | [Báo Lào Cai](https://baolaocai.vn/tet-ve-tren-ban-mong-nang-cang-post893868.html), [Sun World Sa Pa](https://sunparadiseland.com/SunParadiseLandSaPa/tin-tuc/kham-pha-le-hoi-va-phong-tuc-tet-nguoi-mong-o-sa-pa-dac-sac-16040) |
+| Umbrella | danced with at the spring festival | [Báo Lào Cai](https://baolaocai.vn/hang-ngan-nguoi-dan-va-du-khach-vui-hoi-gau-tao-xa-ta-van-post894669.html) |
+| Salmon | raised at the foot of the pass | [VinWonders](https://vinwonders.com/vi/wonderpedia/news/ca-hoi-sa-pa-lao-cai/) |
+| Bamboo rice, mắc khén | food and spice of Sa Pa and Lào Cai | [VinWonders](https://vinwonders.com/vi/bai-viet-du-lich/dac-san-sa-pa-lao-cai/), [Báo Lào Cai](https://baolaocai.vn/8-mon-dac-san-sa-pa-nhac-den-la-them-post367434.html) |
+| Rhododendron | flowers from February to May above 1,500 m | [Sun World Sa Pa](https://sunparadiseland.com/SunParadiseLandSaPa/tin-tuc/san-anh-mua-hoa-do-quyen-thoi-diem-nao-dep-nhat-hanh-trinh-nao-me-nhat-18002) |
+| Pieu scarf | stitched from the back, the pattern on the front | [Báo Pháp Luật](https://baophapluat.vn/can-canh-co-gai-thai-lam-khan-pieu-post385898.html) |
+| Black cardamom | ripe in November and December, dried in the forest | [National Geographic](https://www.nationalgeographic.com/magazine/article/this-vietnamese-mountain-trek-is-a-spice-lovers-dream-feature) |
+| Jaw harp | for talk between two who already stand close | [Báo Lào Cai](https://baolaocai.vn/dan-moi-nhac-cu-tam-tinh-cua-nguoi-mong-post630294.html), [VnExpress](https://vnexpress.net/dam-cuoi-cua-nguoi-mong-2360524.html) |
+| Shan tea | trees of a hundred years and more, picked by climbing | [Báo Lào Cai](https://baolaocai.vn/toi-hoang-thu-pho-hai-che-co-thu-post385329.html) |
+| Back basket | woven of bamboo, leaves both hands free | [VOV](https://amp.vov.vn/en/your-vietnam/bamboo-papoose-an-indispensable-item-of-the-mong-891628.vov) |
+| Couplets | red paper at the new year, with wishes for the house | [VOV](https://vov.vn/van-hoa/y-nghia-tuc-choi-cau-doi-ngay-tet-post921723.vov) |
+
+All of these are from search summaries, not from the pages themselves.
+
 ## 10. What would look wrong
 
 Limestone needles; tropical jungle with bananas and palms; pine plantations as the main forest; rice terraces beside the road; the sea, a lake or any water surface under the clouds; snow outside the snow mode; a glass bridge or cable car; rammed-earth houses; fog so thick that the posts vanish; a cloud sea that looks like a flat floor, like smoke or like a second sky; green lush grass on the ridge in February; a bright yellow sun high in the sky; red brick gates (Hải Vân) or granite boulders of the coast.

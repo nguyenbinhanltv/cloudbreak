@@ -1,5 +1,6 @@
 import type { GameEventMap, GameEventName, HuntSnapshot } from '../core/types';
 import { t } from '../i18n';
+import { DAY_FINDS } from '../racing/finds';
 import { fill, h, svg, type Child } from './dom';
 import { Digits } from './digits';
 import { EMBER, findPicture, HOOF, RIVAL } from './findIcons';
@@ -188,7 +189,8 @@ export class SnowHUD {
         if (e.find) {
           const fresh = !this.known.has(e.find);
           if (fresh) this.known = new Set([...this.known, e.find]);
-          this.say(fresh ? 1 : 0, e.kind === 'gold' ? 'gold' : 'good', findPicture(e.find), t.finds[e.find].name, fresh ? [snow.fresher, worth].filter(Boolean).join('  ') : worth, e.points);
+          const word = (DAY_FINDS as readonly string[]).includes(e.find) ? snow.onlyToday : fresh && snow.fresher;
+          this.say(fresh ? 1 : 0, e.kind === 'gold' ? 'gold' : 'good', findPicture(e.find), t.finds[e.find].name, [word, worth].filter(Boolean).join('  '), e.points);
         } else if (e.kind === 'boost') this.say(0, 'good', svg(EMBER), snow.piles.boost, worth, e.points);
         else if (e.kind === 'ice' || e.kind === 'rock') this.say(1, 'bad', null, snow.piles[e.kind], this.cost);
         break;
