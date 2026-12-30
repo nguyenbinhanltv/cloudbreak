@@ -6,6 +6,7 @@ import { PAINTS, VEHICLES } from '../config/VehicleConfig';
 import { t } from '../i18n';
 import { Championship } from '../racing/Championship';
 import { findOfDay, SAOLA_PAGE } from '../racing/finds';
+import { hatOfDay } from '../racing/hats';
 import type { RaceSession } from '../racing/RaceSession';
 import { taskDone, taskKey, tasksOfDay } from '../racing/dayTasks';
 import { readDuel } from '../racing/duel';
@@ -409,6 +410,7 @@ export class Game {
     if (hunt && daily) {
       hunt.tasks = tasksOfDay(daily).filter((task) => !this.save.logOf(daily).done.includes(taskKey(task)));
       hunt.special = findOfDay(daily);
+      hunt.hat = hatOfDay(daily);
     }
     if (hunt) hunt.snapshot.goal = this.config.duel?.points ?? null;
     this.hudHidden = false;
@@ -687,6 +689,7 @@ function nextFrames(n: number): Promise<void> {
 function feel<K extends GameEventName>(name: K, payload: GameEventMap[K], me: VehicleId | undefined): void {
   if (name === 'snow:pile') host.buzz((payload as GameEventMap['snow:pile']).kind === 'rock' ? 'heavy' : 'light');
   else if (name === 'snow:avalanche' && (payload as GameEventMap['snow:avalanche']).phase !== 'close') host.buzz('heavy');
+  else if (name === 'snow:man') host.buzz((payload as GameEventMap['snow:man']).phase === 'hit' ? 'medium' : 'light');
   else if (name === 'snow:dig') host.buzz((payload as GameEventMap['snow:dig']).phase === 'free' ? 'medium' : 'light');
   else if (name === 'snow:omen' && (payload as GameEventMap['snow:omen']).phase === 'crack') host.buzz('medium');
   else if (name === 'snow:task') host.buzz('success');

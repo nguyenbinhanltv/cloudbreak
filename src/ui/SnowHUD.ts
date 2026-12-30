@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { DAY_FINDS } from '../racing/finds';
 import { fill, h, svg, type Child } from './dom';
 import { Digits } from './digits';
-import { EMBER, findPicture, HOOF, RIVAL } from './findIcons';
+import { EMBER, findPicture, HOOF, RIVAL, SNOWMAN } from './findIcons';
 import { taskText } from './TaskList';
 import { formatInt } from './format';
 import { mirrorBox } from './mirrorBox';
@@ -227,6 +227,12 @@ export class SnowHUD {
           this.say(fresh ? 1 : 0, e.kind === 'gold' ? 'gold' : 'good', findPicture(e.find), t.finds[e.find].name, [word, worth].filter(Boolean).join('  '), e.points);
         } else if (e.kind === 'boost') this.say(0, 'good', svg(EMBER), snow.piles.boost, worth, e.points);
         else if (e.kind === 'ice' || e.kind === 'rock') this.say(1, 'bad', null, snow.piles[e.kind], this.cost);
+        break;
+      }
+      case 'snow:man': {
+        const e = payload as GameEventMap['snow:man'];
+        if (e.phase === 'hit') this.say(3, 'gold', svg(SNOWMAN), snow.man, e.multiplier > 1 ? `×${e.multiplier}` : '', e.points);
+        else this.say(3, 'gold', svg(SNOWMAN), snow.worn(snow.hats[e.hat]), '');
         break;
       }
       case 'snow:trail': {

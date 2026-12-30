@@ -86,6 +86,18 @@ function buffers(c: CarGeometry): BufferGeometry[] {
   return [c.paint, c.parts, c.glass, c.lamps, c.wing.parts, c.wing.lamps, ...c.wheels, ...c.fastWheels, ...c.veils, ...c.calipers].filter((g) => g !== null);
 }
 
+/** The highest place of the roof, in the middle of the car. */
+function topOf({ paint, parts, glass }: CarGeometry, out: Vector3): void {
+  const near: { y: number; z: number }[] = [];
+  for (const g of [paint, parts, glass]) {
+    const at = g?.attributes.position;
+    for (let i = 0; at && i < at.count; i++) if (Math.abs(at.getX(i)) < 0.3 && Math.abs(at.getZ(i)) < 1.1) near.push({ y: at.getY(i), z: at.getZ(i) });
+  }
+  const top = near.reduce((most, { y }) => Math.max(most, y), 0);
+  const flat = near.filter(({ y }) => y > top - 0.03);
+  out.set(0, top, flat.reduce((sum, { z }) => sum + z, 0) / Math.max(1, flat.length));
+}
+
 /** Loads the levels of detail from the finest to the simplest that is wanted. */
 async function loadLevels(shared: Shared, assets: AssetManager, modelPath: string, finest: Detail, simplest: Detail): Promise<CarGeometry[]> {
   const base = modelPath.replace(/\.glb$/, '');
@@ -167,6 +179,8 @@ export class VehicleModel {
    * changes to a simpler one, and with the number of lights every shader of the scene is compiled anew: a third of a second.
    */
   private readonly mast = new Group();
+  /** Leans with the body as well: whatever hangs on it sits on the roof. */
+  readonly roof = new Group();
   private brake = 0;
   private heat = 0;
   private wing = 0;
@@ -216,6 +230,8 @@ export class VehicleModel {
       rig.root.visible = i === 0;
       this.root.add(rig.root);
     });
+    this.root.add(this.mast.add(this.roof));
+    topOf(geometry[geometry.length - 1], this.roof.position);
     this.setPaint(o.paintHex);
   }
 
@@ -288,7 +304,6 @@ export class VehicleModel {
         this.beams.push(beam);
         this.mast.add(beam, beam.target);
       }
-      this.root.add(this.mast);
     }
     this.beams.forEach((beam, i) => (beam.intensity = BEAMS[i].power * strength));
     if (!on) {
@@ -298,7 +313,6 @@ export class VehicleModel {
         beam.dispose();
       }
       this.beams = [];
-      this.mast.removeFromParent();
     }
   }
 

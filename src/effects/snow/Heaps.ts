@@ -115,13 +115,14 @@ export class Heaps {
     this.flying.length = this.loose.length = 0;
   }
 
-  /** A car went through. `vx`, `vz`: its velocity. */
-  burst(pile: Pile, vx: number, vz: number): void {
+  /** Snow in clods and powder, thrown up `lift` metres above the road at a place where a car went through. */
+  scatter(s: number, d: number, vx: number, vz: number, lift = 0): void {
     const { path, stage } = this;
     const at = { x: 0, y: 0, z: 0 };
-    path.toWorld(pile.s, pile.d, at);
-    const heading = path.lookup(path.heading, pile.s);
-    const speed = Math.hypot(vx, vz);
+    path.toWorld(s, d, at);
+    const ground = at.y;
+    at.y += lift;
+    const heading = path.lookup(path.heading, s);
     const count = Math.round(8 + 10 * stage.amount);
     for (let i = 0; i < count; i++) {
       if (this.loose.length >= CLODS) this.loose.shift();
@@ -129,7 +130,7 @@ export class Heaps {
       this.loose.push({
         at: new Vector3(at.x + side * 0.7 * Math.cos(heading), at.y + 0.2 + Math.random() * 0.4, at.z - side * 0.7 * Math.sin(heading)),
         v: new Vector3(vx * (0.35 + Math.random() * 0.75) + side * 5.5 * Math.cos(heading), 2.5 + Math.random() * 5, vz * (0.35 + Math.random() * 0.75) - side * 5.5 * Math.sin(heading)),
-        size: 0.07 + Math.random() ** 2 * 0.2, ground: at.y, spin: Math.random() * 9, age: 0,
+        size: 0.07 + Math.random() ** 2 * 0.2, ground, spin: Math.random() * 9, age: 0,
       });
     }
     const n = stage.puffs.next;
@@ -147,10 +148,18 @@ export class Heaps {
       n.opacity = 0.66;
       n.age = 0;
       n.scale = 0.8 + Math.random() * 0.8;
-      n.ground = at.y;
+      n.ground = ground;
       n.slopeX = n.slopeZ = 0;
       stage.puffs.emit(PUFFS.powder);
     }
+  }
+
+  /** A car went through. `vx`, `vz`: its velocity. */
+  burst(pile: Pile, vx: number, vz: number): void {
+    this.scatter(pile.s, pile.d, vx, vz);
+    const at = { x: 0, y: 0, z: 0 };
+    this.path.toWorld(pile.s, pile.d, at);
+    const speed = Math.hypot(vx, vz);
     if (pile.kind !== 'rock' && pile.kind !== 'ice') {
       // Up over the bonnet, a little slower than the car: it comes towards the camera and is gone.
       this.flying.push({ kind: pile.kind, at: new Vector3(at.x, at.y + 0.7, at.z), v: new Vector3(vx * 0.9, 5.2, vz * 0.9), age: 0, turn: pile.turn });
