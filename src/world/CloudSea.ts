@@ -96,7 +96,9 @@ export class CloudSea {
   private readonly tile: WebGLRenderTarget;
   private readonly skin: WebGL3DRenderTarget;
   private readonly maps: Map[] = [];
-  private readonly view: WebGLRenderTarget;
+  /** Of the picture, and of a small one beside it such as a mirror: one for both would be made anew twice a picture. */
+  private readonly views: WebGLRenderTarget[];
+  private largest = 0;
   private readonly quad = new Mesh(screenTriangle());
   private readonly heightPass: ShaderMaterial;
   private readonly lightPass: ShaderMaterial;
@@ -130,7 +132,7 @@ export class CloudSea {
       });
       this.maps.push({ height: surface(RGFormat), light: surface(RGBAFormat), place: new Vector4(0, 0, 1 / span, detail.map / span), next: new Vector3(), time: NaN, raised: false });
     }
-    this.view = new WebGLRenderTarget(1, 1, { count: 2, type: HalfFloatType, format: RGBAFormat, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
+    this.views = [0, 1].map(() => new WebGLRenderTarget(1, 1, { count: 2, type: HalfFloatType, format: RGBAFormat, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter }));
 
     this.shared = {
       uDrift: { value: new Vector2() }, uLayer: { value: new Vector4() }, uShape: { value: new Vector2() }, uShore: { value: new Vector2() }, uSun: { value: new Vector3(0, 1, 0) },
@@ -197,7 +199,7 @@ export class CloudSea {
     (u.uBody.value as Vector3).set(layer.density, layer.clear, 0);
     u.uBank.value = layer.cover < 1 ? 1 : 0;
     this.air.setClouds({
-      views: [this.view.textures[0], this.view.textures[1]], highest: layer.top + highest, top: layer.top, depth, cover: layer.cover, density: layer.density * 0.45,
+      views: this.views[0].textures, highest: layer.top + highest, top: layer.top, depth, cover: layer.cover, density: layer.density * 0.45,
     });
     this.time = 0;
     this.forget();
@@ -235,7 +237,7 @@ export class CloudSea {
 
   /** Marches the view of `camera` for a picture of this size. Runs right before the picture is drawn. */
   render(camera: PerspectiveCamera, width: number, height: number): void {
-    const { layer, renderer, detail, maps, view, shared } = this;
+    const { layer, renderer, detail, maps, shared } = this;
     if (!layer) return;
     const { autoClear } = renderer;
     const outer = renderer.getRenderTarget();
@@ -256,7 +258,11 @@ export class CloudSea {
 
     const w = Math.max(1, Math.round(width * detail.scale));
     const h = Math.max(1, Math.round(height * detail.scale));
+    const beside = width * height * 4 < this.largest;
+    if (!beside) this.largest = width * height;
+    const view = this.views[beside ? 1 : 0];
     if (view.width !== w || view.height !== h) view.setSize(w, h);
+    this.air.showClouds(view.textures);
     const u = this.march.uniforms;
     (u.uReach.value as Vector4).w = (2 * Math.tan((camera.fov * Math.PI) / 360)) / camera.zoom / h;
     (u.uBody.value as Vector3).z = this.time;
@@ -318,7 +324,7 @@ export class CloudSea {
       height.dispose();
       light.dispose();
     }
-    this.view.dispose();
+    for (const view of this.views) view.dispose();
     this.land?.dispose();
     this.noLand.dispose();
     for (const m of [this.heightPass, this.lightPass, this.march]) m.dispose();
