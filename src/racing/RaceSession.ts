@@ -12,6 +12,7 @@ import type { EventBus } from '../core/EventBus';
 import { GameLoop } from '../core/GameLoop';
 import type { TrackWorld } from '../tracks/world';
 import type { Renderer } from '../core/Renderer';
+import { showUnseen } from '../core/unseen';
 import type { GameEventMap, GameEventName, RaceConfig, RawInput, Settings, TrackRecord, VehicleId, VehicleTelemetry } from '../core/types';
 import { EffectsSystem, type EffectsFrame } from '../effects/EffectsSystem';
 import { SnowScene } from '../effects/snow/SnowScene';
@@ -196,6 +197,13 @@ export class RaceSession {
       onProgress((i + 1) / stations.length);
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
+    // A fall behind the trees, the blur of a fast wheel: no station has shown them.
+    const { gl } = this.renderer;
+    const back = showUnseen(this.scene, (m) => (gl.properties.get(m) as { programs?: unknown }).programs !== undefined);
+    this.renderer.beginFrame();
+    this.renderer.render(this.scene, this.camera, 1 / 60, this.fx);
+    this.renderer.endFrame(1, false);
+    back();
     this.environment.landmarks.reset?.();
     this.snow?.start(this.race.hunt);
     this.chase.snap();

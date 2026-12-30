@@ -119,10 +119,12 @@ export class VegetationSystem implements WorldSystem {
     this.farther = world.flora.farther ?? 1;
     this.uniforms.uSunDir.value = sunDirection;
 
-    const picture = (name: string, srgb: boolean): Promise<Texture | null> => assets.texture(`${name}.webp`, { srgb, repeat: false, anisotropy: 4 });
+    const picture = (path: string, srgb: boolean): Promise<Texture | null> => assets.texture(path, { srgb, repeat: false, anisotropy: 4 });
     const names = [...new Set(plants.map((k) => k.atlas))];
+    // The finest level of the relief shows from a few metres away at most: only Ultra loads it.
+    const relief = quality.level === 'ultra' ? 2048 : 1024;
     const [atlases, models] = await Promise.all([
-      Promise.all(names.map((name) => Promise.all([picture(`${name}_albedo`, true), picture(`${name}_surface`, false)]))),
+      Promise.all(names.map((name) => Promise.all([picture(`${name}_albedo.webp`, true), picture(assets.sized(`${name}_surface.webp`, relief), false)]))),
       Promise.all(plants.map((k) => loadPlant(assets, k))),
     ]);
     onProgress?.(0.3);
