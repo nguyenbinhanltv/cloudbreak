@@ -1,64 +1,141 @@
-# XÉ MÂY
+<p align="center">
+  <a href="https://cloudbreak.alandev.io.vn"><img src="docs/media/cover.webp" width="100%" alt="Chiếc SAO LA đỏ bứt tốc trên đèo Ô Quy Hồ lúc bình minh, phía trước là ba đối thủ, bên đường là biển mây"></a>
+</p>
 
-Tên tiếng Anh: **CLOUDBREAK**. [Read this in English](README.md)
+<h1 align="center">XÉ MÂY</h1>
 
-Chơi tại: **https://cloudbreak.alandev.io.vn**
+<p align="center">
+  Tên tiếng Anh: <b>CLOUDBREAK</b><br>
+  Game đua xe arcade 3D miễn phí trên sáu cung đèo Việt Nam. Chạy ngay trong trình duyệt, không cần cài đặt.
+</p>
 
-Game đua xe arcade 3D trên những cung đèo Việt Nam, chạy ngay trong trình duyệt. Sáu đường đua phỏng theo đèo thật, bốn xe, tối đa bảy đối thủ ở bốn mức độ khó, bảy kiểu thời tiết và một giải vô địch qua tất cả các đèo.
+<p align="center">
+  <a href="https://cloudbreak.alandev.io.vn"><img src="docs/media/play-vi.webp" height="52" alt="Chơi ngay trên trình duyệt"></a>
+</p>
 
-| Đường đua | Chiều dài | Độ khó | Thời tiết gốc |
-|---|---|---|---|
-| **Hải Vân:** Biển trên tầng mây | 3,6 km | Trung bình | Bình minh vàng |
-| **Khau Phạ:** Mùa vàng | 3,8 km | Trung bình | Hoàng hôn vàng |
-| **Vĩnh Hy:** Bờ biển lam ngọc | 4,5 km | Trung bình | Trưa nhiệt đới |
-| **Ô Quy Hồ:** Biển mây | 4,2 km | Khó | Trên tầng mây |
-| **Ngoạn Mục:** Rơi tự do | 3,4 km | Rất khó | Hoàng hôn vàng |
-| **Mã Pì Lèng:** Vực xanh ngọc | 3,2 km | Rất khó | Hoàng hôn vàng |
+<p align="center">
+  <a href="README.md">English</a> &nbsp;|&nbsp;
+  <a href="#sáu-con-đèo">Đèo</a> &nbsp;|&nbsp;
+  <a href="#bốn-chiếc-xe">Xe</a> &nbsp;|&nbsp;
+  <a href="#điều-khiển">Điều khiển</a> &nbsp;|&nbsp;
+  <a href="#chạy-trên-máy-của-bạn">Chạy trên máy</a> &nbsp;|&nbsp;
+  <a href="docs/DEVELOPMENT.vi.md">Phát triển</a>
+</p>
 
-Đường nào cũng chạy được trong cả bảy kiểu thời tiết.
+<p align="center">
+  <a href="https://github.com/nguyenbinhanltv/cloudbreak/actions/workflows/release.yml"><img src="https://github.com/nguyenbinhanltv/cloudbreak/actions/workflows/release.yml/badge.svg?branch=main" alt="Trạng thái của quy trình phát hành"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-code_MIT%2C_assets_reserved-3a3f47" alt="Giấy phép: mã nguồn theo MIT, tài nguyên bảo lưu mọi quyền"></a>
+  <a href="https://threejs.org"><img src="https://img.shields.io/badge/three.js-WebGL_2-3a3f47?logo=threedotjs&logoColor=white" alt="Dùng three.js trên WebGL 2"></a>
+  <a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white" alt="Viết bằng TypeScript"></a>
+</p>
 
-| Xe | Đặt tên theo | Tốc độ tối đa | 0–100 km/h | Tính cách |
-|---|---|---|---|---|
-| **SAO LA** | sao la | 235 km/h | 4,5 giây | V8, việc gì cũng giỏi |
-| **BÁO GẤM** | báo gấm | 228 km/h | 4,4 giây | bốn xi-lanh, nhẹ, giỏi nhất ở cua gắt |
-| **TRĨ SAO** | trĩ sao | 244 km/h | 4,8 giây | V12, thân dài, hợp đường thoáng và nhanh |
-| **BÒ TÓT** | bò tót | 238 km/h | 3,9 giây | V8 lớn, nặng, thoát cua mạnh nhất |
+<p align="center">
+  <img src="docs/media/gameplay.webp" width="800" alt="Bảy giây trên đường đua: chiếc BÒ TÓT xanh lục drift qua khúc cua tay áo của đèo Ngoạn Mục phía sau cả đoàn, rồi chiếc SAO LA đỏ tăng đà vượt hai đối thủ trên đèo Ô Quy Hồ"><br>
+  <sub>Drift qua cua tay áo trên đèo Ngoạn Mục, rồi tăng đà vượt hai đối thủ trên đèo Ô Quy Hồ.</sub>
+</p>
 
-**Các kiểu chơi:** Đua nhanh, Đua thời gian, Thử thách drift, Chạy tự do và Giải vô địch: mỗi đèo một cuộc đua với cùng bảy đối thủ, chung một bảng điểm.
+## Sáu con đèo
 
-## Chạy game
+Các đường đua phỏng theo đèo thật. Mỗi đường có một kiểu thời tiết chính, và đường nào cũng chạy được trong cả bảy kiểu thời tiết.
 
-Cần Node.js 22.12 trở lên và một trình duyệt có WebGL 2.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/pass-hai-van.webp" alt="Hải Vân: con đường đổ về phía biển, cầu cạn đường sắt và một hòn đảo">
+      <b>Hải Vân:</b> Biển trên tầng mây<br>
+      <sub>3,6 km, Trung bình, thời tiết chính: Bình minh vàng</sub><br>
+      Leo qua rừng già lên cổng gạch Hải Vân Quan, rồi đổ dốc về đầm Lập An, Lăng Cô.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/pass-khau-pha.webp" alt="Khau Phạ: chiếc SAO LA đỏ và chiếc BÁO GẤM trắng cùng drift giữa ruộng bậc thang vàng">
+      <b>Khau Phạ:</b> Mùa vàng<br>
+      <sub>3,8 km, Trung bình, thời tiết chính: Hoàng hôn vàng</sub><br>
+      Những khúc cua chữ S men theo ruộng bậc thang đang chờ ngày gặt.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/pass-vinh-hy.webp" alt="Vĩnh Hy: con đường nhanh phía trên vịnh biển xanh ngọc có thuyền cá">
+      <b>Vĩnh Hy:</b> Bờ biển lam ngọc<br>
+      <sub>4,5 km, Trung bình, thời tiết chính: Trưa nhiệt đới</sub><br>
+      Đá granit, bụi gai và làn nước trong. Con đường dành cho tốc độ cao.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/pass-o-quy-ho.webp" alt="Ô Quy Hồ: chiếc TRĨ SAO trắng tăng đà bên mép biển mây">
+      <b>Ô Quy Hồ:</b> Biển mây<br>
+      <sub>4,2 km, Khó, thời tiết chính: Trên tầng mây</sub><br>
+      Từ rừng già rêu phủ và sương lạnh vụt lên sống núi, mây trải dưới chân.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/pass-ngoan-muc.webp" alt="Ngoạn Mục: chiếc BÒ TÓT xanh lục drift qua cua tay áo cao trên đồng bằng">
+      <b>Ngoạn Mục:</b> Rơi tự do<br>
+      <sub>3,4 km, Rất khó, thời tiết chính: Hoàng hôn vàng</sub><br>
+      Năm khúc cua tay áo đổ xuống từ cao nguyên Đà Lạt, cắt qua hai đường ống trắng.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/pass-ma-pi-leng.webp" alt="Mã Pì Lèng: chiếc BÁO GẤM vàng trên đường vách núi, dòng sông xanh ngọc nằm sâu bên dưới">
+      <b>Mã Pì Lèng:</b> Vực xanh ngọc<br>
+      <sub>3,2 km, Rất khó, thời tiết chính: Hoàng hôn vàng</sub><br>
+      Con đường hẹp trên vách đá vôi, cao trên dòng Nho Quế.
+    </td>
+  </tr>
+</table>
 
-```bash
-npm install
-```
+## Bốn chiếc xe
 
-```bash
-npm run dev
-```
+Xe mang tên các loài vật của Việt Nam. Mỗi chiếc có dáng, tiếng máy và cách lái riêng.
 
-Mở http://127.0.0.1:5317. Bản phát hành:
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/car-sao-la.webp" alt="Chiếc SAO LA đỏ trên mặt đường ướt dưới chân Hải Vân Quan">
+      <b>SAO LA</b><br>
+      <sub>235 km/h, 0–100 km/h trong 4,5 giây</sub><br>
+      V8, đường nào cũng hợp.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/car-bao-gam.webp" alt="Chiếc BÁO GẤM vàng giữa những vách đá của Mã Pì Lèng">
+      <b>BÁO GẤM</b><br>
+      <sub>228 km/h, 0–100 km/h trong 4,4 giây</sub><br>
+      Bốn xi-lanh, nhẹ, sinh ra cho cua gắt.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/car-tri-sao.webp" alt="Chiếc TRĨ SAO xanh trên đường ven biển Vĩnh Hy">
+      <b>TRĨ SAO</b><br>
+      <sub>244 km/h, 0–100 km/h trong 4,8 giây</sub><br>
+      V12, thân dài, hợp đường thoáng và nhanh.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/car-bo-tot.webp" alt="Chiếc BÒ TÓT xanh lục dưới rừng thông của Ngoạn Mục">
+      <b>BÒ TÓT</b><br>
+      <sub>238 km/h, 0–100 km/h trong 3,9 giây</sub><br>
+      V8 lớn, nặng, thoát cua rất khỏe.
+    </td>
+  </tr>
+</table>
 
-```bash
-npm run build
-```
+## Trong game có gì
 
-```bash
-npm run preview
-```
+- **Đua nhanh:** tối đa bảy đối thủ, bốn mức độ khó.
+- **Đua thời gian:** lượt nhanh nhất của bạn chạy cùng dưới dạng một chiếc xe ánh sáng. Xe này không va chạm với gì và mờ đi khi bạn tới gần.
+- **Thử thách drift:** trượt càng dài, góc càng lớn, điểm càng cao.
+- **Chạy tự do:** không đối thủ, không đồng hồ.
+- **Giải vô địch:** mỗi đèo một cuộc đua với cùng bảy đối thủ, chung một bảng điểm, cuối giải có lễ trao cúp.
+- **Thời tiết:** Bình minh vàng, Trưa nhiệt đới, Sáng nhiều mây, Hoàng hôn vàng, Đường mưa, Đêm sau mưa, Trên tầng mây. Đường ướt thì bám kém hơn.
+- **Huy chương và kỷ lục:** đường nào cũng có mốc thời gian cho huy chương vàng, bạc, đồng. Kỷ lục, giải đấu và cài đặt được lưu ngay trong trình duyệt của bạn, không cần tài khoản.
+- **Gara và chụp ảnh:** tám màu sơn cho mỗi xe, và một máy ảnh xoay tự do quanh xe.
+- **Hai ngôn ngữ:** tiếng Việt và tiếng Anh, đổi được bất cứ lúc nào, kể cả khi đang tạm dừng giữa cuộc đua.
 
-Nhấp đúp vào `index.html` thì game không chạy: trình duyệt chỉ tải mã của game từ một máy chủ web.
-
-## Đưa lên mạng
-
-Chép toàn bộ nội dung `dist/` lên máy chủ web bất kỳ, vào thư mục nào cũng được. Tất cả là tệp tĩnh với đường dẫn tương đối, không cần cấu hình gì thêm. Hãy dùng https: chỉ ở đó (và trên localhost) trình duyệt mới cho phát tiếng động cơ, tiếng lốp và tiếng gió.
-
-Thư mục này nặng khoảng 340 MB. Người chơi tải khoảng 3,5 MB để vào menu, sau đó tải những gì đường đua đã chọn cần: 42 đến 60 MB ở mức Cao, 20 đến 29 MB ở mức Thấp. Địa chỉ của mỗi tệp có kèm phiên bản, nên sau khi cập nhật không ai chạy phải tệp cũ còn trong bộ nhớ trình duyệt.
-
-Đồ họa **Tự động** bắt đầu ở mức Cao trên máy tính, mức Vừa trên máy có chip đồ họa yếu, mức Vừa hoặc Thấp trên điện thoại và máy tính bảng. Nếu hình vẫn giật, game sẽ đề nghị chuyển xuống mức thấp hơn.
-
-Cách game được đưa lên địa chỉ của nó và cách quay về bản trước: `docs/DEPLOYMENT.md` (tiếng Anh).
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/menu-vi.webp" alt="Menu chính: chiếc xe trong gara, dãy núi ngoài cửa cuốn"></td>
+    <td width="50%"><img src="docs/media/results-vi.webp" alt="Kết quả cuộc đua: thứ hạng, thời gian, huy chương, bảng xếp hạng tám xe, tốc độ cao nhất, quãng drift"></td>
+  </tr>
+</table>
 
 ## Điều khiển
 
@@ -74,72 +151,56 @@ Cách game được đưa lên địa chỉ của nó và cách quay về bản 
 | Chụp ảnh | F | |
 | Tạm dừng | Esc, P | Start |
 
-Trên điện thoại, xoay ngang máy. Nút cảm ứng hiện ra tự động; độ đậm của nút và chế độ tự động lên ga nằm trong **Cài đặt**. Khi xe bị kẹt hoặc quay ngược chiều, nút **Đưa xe về đường** sẽ hiện ra.
+Trên điện thoại, xoay ngang máy. Nút cảm ứng tự hiện ra. Độ đậm của nút và chế độ tự động lên ga chỉnh trong **Cài đặt**. Khi xe bị kẹt hoặc quay ngược chiều, nút **Đưa xe về đường** sẽ hiện ra.
 
-**Drift:** chạy trên khoảng 60 đến 75 km/h tùy xe, đánh lái rồi giữ Space. **Đà** đầy lên nhờ drift, ra cua gọn, vượt sát đối thủ, tiếp đất thẳng và giữ line. Khi đà đầy, giữ Shift để đi từ *Bứt Tốc* lên *Vượt Gió* rồi *Phá Giới Hạn*.
+**Drift:** khi xe chạy nhanh hơn khoảng 60 đến 75 km/h (tùy xe), đánh lái rồi giữ Space. **Đà** đầy lên nhờ drift, ra cua gọn, vượt xe, lướt sát đối thủ, tiếp đất thẳng và giữ line. Khi đà đầy, giữ Shift để đi từ *Bứt Tốc* lên *Vượt Gió* rồi *Phá Giới Hạn*.
 
-**Đua thời gian:** lượt nhanh nhất của bạn chạy cùng dưới dạng một chiếc xe ánh sáng. Nó không va chạm với gì cả và mờ đi khi bạn tới gần.
+## Chạy trên máy của bạn
 
-## Cấu trúc
-
-```
-src/core       vòng lặp, tải tài nguyên, nhập liệu, lưu dữ liệu, bộ dựng hình
-src/config     xe, thời tiết, mức đồ họa, danh sách đường đua
-src/tracks     sáu con đường, mỗi đường một thư mục cho thế giới của nó
-src/world      đường, địa hình, rừng, đá, công trình, biển, trời
-src/vehicle    vật lý, drift, đà, giảm xóc, mô hình xe
-src/racing     luật đua, checkpoint, đối thủ máy, line đua
-src/camera     camera bám đuổi, điện ảnh, chụp ảnh
-src/effects    khói, tia lửa, vệt lốp, hậu kỳ
-src/audio      động cơ và âm thanh, tổng hợp hoàn toàn bằng mã
-src/ui         menu, HUD, kết quả
-src/i18n       chữ tiếng Anh và tiếng Việt
-blender/       script Python dựng xe, địa hình, cây, đá, công trình
-public/        tài nguyên đã đóng gói
-dev/           trang xem thử từng phần, không nằm trong bản dựng
-tools/         kiểm tra, chụp màn hình, xuất âm thanh, nén texture
-```
-
-Mọi thứ trên đường đua bám theo một đường tim duy nhất, `src/world/RoadPath.ts`: mặt đường, va chạm, đối thủ, bản đồ nhỏ, lan can và cả địa hình dựng trong Blender. Mỗi con đường là một tệp như `src/tracks/HaiVan.ts`. Sau khi sửa, chạy `npm run track:export` rồi dựng lại địa hình của nó để hai bên khớp nhau.
-
-Xe được mô phỏng 120 bước mỗi giây trên mặt đường tính bằng công thức, không dùng Rapier. Rào chắn được kiểm tra bằng công thức ở từng bước nên xe không thể xuyên qua dù ở tốc độ cao, và cả cuộc đua chạy được trong bài kiểm tra tự động không cần trình duyệt.
-
-## Ngôn ngữ
-
-Game có tiếng Anh (mặc định) và tiếng Việt. Đổi ở góc trên bên phải menu chính hoặc trong **Cài đặt**; chữ đổi ngay, kể cả khi đang tạm dừng giữa cuộc đua.
-
-Chữ nằm trong `src/i18n/en.ts` và `src/i18n/vi.ts`. Tên và mô tả của từng đường đua, màu sơn viết cạnh dữ liệu của chúng dưới dạng `{ en, vi }`. Thiếu một câu ở một ngôn ngữ thì dự án không biên dịch được. Tên địa danh, tay đua và chữ trên biển báo giữ nguyên tiếng Việt.
-
-## Thêm đường đua
-
-Viết một `TrackDefinition` mới trong `src/tracks/`, thêm vào `TRACKS` ở `src/config/GameConfig.ts`, rồi mô tả thế giới của nó trong `src/tracks/<id>/world.ts`. Phần lõi của game giữ nguyên. `docs/BUILD_A_TRACK.md` (tiếng Anh) hướng dẫn từng bước.
-
-## Dựng lại tài nguyên
-
-Cần Blender 5.3 và [uv](https://docs.astral.sh/uv/). Mỗi script ghi cách chạy ở đầu tệp, ví dụ:
+Cần Node.js 22.12 trở lên và một trình duyệt có WebGL 2.
 
 ```bash
-blender/vehicles/build.sh
+git clone https://github.com/nguyenbinhanltv/cloudbreak.git
+cd cloudbreak
+npm install
+npm run dev
 ```
 
-`tools/pack-glb.sh` nén GLB bằng Meshopt và WebP. Sau khi sửa một file WebP, chạy `npm run textures`: lệnh này làm mới các bản nén KTX2 mà mức Thấp, Vừa và điện thoại dùng. Thiếu một tài nguyên thì game vẫn chạy với bản thay thế đơn giản.
-
-## Kiểm tra
+Mở http://127.0.0.1:5317. Để dựng bản phát hành:
 
 ```bash
-npm test
+npm run build
+npm run preview
 ```
 
-```bash
-npm run typecheck
-```
+Bản xem thử nằm ở http://127.0.0.1:5318.
 
-Các bài kiểm tra chạy trọn cuộc đua ở bốn độ khó, kiểm tra không xe nào vượt rào, chìm xuống đường hay kẹt lại. Thêm `?debug` vào địa chỉ để mở bộ công cụ thử `vetnang` trong console.
+## Game được làm ra sao
 
-Lộ trình ở `docs/ROADMAP.md`; tài liệu cho người phát triển ở `docs/ARCHITECTURE.md`. Mỗi đèo có tư liệu thực địa (`docs/<ID>_REFERENCE.md`) và bố cục của đường đua (`docs/WORLD_<ID>.md`). Các tài liệu này viết bằng tiếng Anh, trừ lộ trình.
+**Một đường tim duy nhất.** Mỗi con đường là một đường tim, viết trong một tệp như [`src/tracks/HaiVan.ts`](src/tracks/HaiVan.ts). Mặt đường, lan can, đối thủ, bản đồ nhỏ và địa hình hai bên đều bám theo đường này.
+
+**120 bước mỗi giây.** Xe được mô phỏng 120 lần mỗi giây, không phụ thuộc tốc độ khung hình: ở 30 hay 120 khung hình mỗi giây, xe vẫn lái như nhau. Rào chắn được kiểm tra ở từng bước nên xe chạy nhanh đến đâu cũng không xuyên qua được.
+
+**Dựng bằng script.** Xe, địa hình, cây, đá và công trình được dựng bằng script Python cho Blender. Tiếng động cơ và mọi âm thanh khác được tổng hợp bằng mã ngay trong lúc bạn chơi.
+
+**Kiểm tra tự động.** `npm test` chạy trọn các cuộc đua ở cả bốn độ khó mà không cần trình duyệt. Bài kiểm tra xem có xe nào vượt rào, chìm xuống đường hay kẹt lại không.
+
+| Tài liệu | Nội dung |
+|---|---|
+| [Phát triển](docs/DEVELOPMENT.vi.md) | Các thư mục, đưa lên mạng, mức đồ họa, ngôn ngữ, thêm đường đua, tài nguyên, công cụ thử |
+| [Architecture](docs/ARCHITECTURE.md) | Các hệ thống phối hợp với nhau thế nào (tiếng Anh) |
+| [Build a track](docs/BUILD_A_TRACK.md) | Từ con đường đến thế giới của nó (tiếng Anh) |
+| [Deployment](docs/DEPLOYMENT.md) | Image, cluster, quay về bản trước (tiếng Anh) |
+| [Lộ trình](docs/ROADMAP.vi.md) | Game đang có gì và sắp có gì |
+
+## Góp ý
+
+Hãy cho chúng tôi biết game chạy thế nào trên điện thoại, máy tính bảng, máy Windows hay tay cầm của bạn: [báo lỗi hoặc gửi ý tưởng](https://github.com/nguyenbinhanltv/cloudbreak/issues/new/choose), viết bằng tiếng Việt cũng được. Đến nay game chủ yếu mới được chạy thử trên máy Mac với Chrome. Nếu muốn đóng góp mã nguồn, mời xem [CONTRIBUTING.md](CONTRIBUTING.md) (tiếng Anh).
 
 ## Giấy phép
 
-Xe, đường, phong cảnh, texture và âm thanh đều được làm riêng cho game này. Game còn dùng three.js, meshoptimizer, bộ giải nén Basis Universal kèm bộ giải nén Zstandard, và hai phông chữ Archivo, Saira. Giấy phép của chúng nằm trong `THIRD-PARTY-LICENSES.txt`; tệp này đi kèm bản dựng và có liên kết trong **Cài đặt**.
+Mã nguồn theo giấy phép MIT. Mô hình, hình ảnh, âm thanh và lời văn của game được bảo lưu mọi quyền. [LICENSE](LICENSE) ghi rõ đó là những thư mục nào.
 
-Tư liệu thực địa trong `docs/` được tính từ OpenStreetMap (© OpenStreetMap contributors, ODbL) và độ cao SRTM.
+Game còn dùng three.js, meshoptimizer, bộ giải nén Basis Universal kèm bộ giải nén Zstandard, và hai phông chữ Archivo, Saira. Giấy phép của chúng nằm trong [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt); tệp này đi kèm bản dựng và có liên kết trong **Cài đặt**.
+
+Ghi chép về các con đèo thật trong `docs/` dựa trên dữ liệu OpenStreetMap (© OpenStreetMap contributors, ODbL), độ cao SRTM, cùng các bài viết và ảnh đã công bố.
