@@ -205,16 +205,16 @@ describe('sending a picture', () => {
 
   it('goes through the sheet of the app', async () => {
     const { share } = await start();
-    await expect(share!(card, 'CLOUDBREAK', '4,821 points')).resolves.toBe(true);
+    await expect(share!(card, 'CLOUDBREAK', '4,821 points', '1-d5-9ix-abcd')).resolves.toBe(true);
     expect(run.shared).toEqual([{ data: card, filename: 'card.jpg', mimeType: 'image/jpeg', title: 'CLOUDBREAK', text: '4,821 points' }]);
   });
 
   it('says so where there is no such sheet, and when it does not open', async () => {
     const { share } = await start();
     run.shares = false;
-    await expect(share!(card, '', '')).resolves.toBe(false);
+    await expect(share!(card, '', '', null)).resolves.toBe(false);
     run.offline = true;
-    await expect(share!(card, '', '')).resolves.toBe(false);
+    await expect(share!(card, '', '', null)).resolves.toBe(false);
     expect(run.shared).toEqual([]);
   });
 });
@@ -232,11 +232,21 @@ describe('sending a picture from the open web', () => {
     expect((await web({ canShare: () => false })).share).toBeNull();
   });
 
+  it('takes the link to the same snow along, inside of the text', async () => {
+    const sent: { files: File[]; text: string }[] = [];
+    vi.stubGlobal('location', { href: 'https://game.test/', origin: 'https://game.test', pathname: '/' });
+    const { share } = await web({ canShare: () => true, share: (what: { files: File[]; text: string }) => (sent.push(what), Promise.resolve()) });
+    await share!(card, 'CLOUDBREAK', 'Can you find more?', '1-d5-9ix-abcd');
+    await share!(card, 'CLOUDBREAK', 'Can you find more?', null);
+    expect(sent.map(({ text }) => text)).toEqual(['Can you find more? https://game.test/?duel=1-d5-9ix-abcd', 'Can you find more?']);
+    expect(sent[0].files).toEqual([card]);
+  });
+
   it('counts a sheet that was closed again as opened, and one that was refused not', async () => {
     const refuse = (name: string) => ({ canShare: () => true, share: () => Promise.reject(Object.assign(new Error(name), { name })) });
-    await expect((await web({ canShare: () => true, share: () => Promise.resolve() })).share!(card, '', '')).resolves.toBe(true);
-    await expect((await web(refuse('AbortError'))).share!(card, '', '')).resolves.toBe(true);
-    await expect((await web(refuse('NotAllowedError'))).share!(card, '', '')).resolves.toBe(false);
+    await expect((await web({ canShare: () => true, share: () => Promise.resolve() })).share!(card, '', '', null)).resolves.toBe(true);
+    await expect((await web(refuse('AbortError'))).share!(card, '', '', null)).resolves.toBe(true);
+    await expect((await web(refuse('NotAllowedError'))).share!(card, '', '', null)).resolves.toBe(false);
   });
 });
 

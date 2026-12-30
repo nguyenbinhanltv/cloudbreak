@@ -57,7 +57,7 @@ export interface Shell {
   /** Files can be saved from the page. */
   readonly saves: boolean;
   /** Of the run just driven. */
-  card: { card: Postcard; hunt: HuntResults } | null;
+  card: { card: Postcard; hunt: HuntResults; /** What a link carries, for somebody who wants to try the same snow. */ code: string | null } | null;
   /** What a friend has sent. */
   duel: Duel | null;
   /** Sends one to a friend. */

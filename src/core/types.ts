@@ -130,6 +130,8 @@ export interface GameEventMap {
   'snow:trail': { vehicle: VehicleId; trail: number; found: boolean; points: number; multiplier: number; trails: number; needed: number };
   /** `gap`: metres behind the car, or how close it came. */
   'snow:avalanche': { phase: 'start' | 'escaped' | 'close' | 'buried'; gap: number; points: number };
+  /** Before the avalanche: the birds leave, something breaks. */
+  'snow:omen': { phase: 'birds' | 'crack' };
   'snow:slide': { phase: 'loose' | 'hit' | 'dodged'; index: number; /** One of the small ones before the avalanche. */ early: boolean; s: number; points: number };
   /** One of the day has been done for the first time. */
   'snow:task': { task: DayTask };

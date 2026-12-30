@@ -322,6 +322,33 @@ export const SOUNDS = {
     warm(out, 1.25);
     return room(out, fs, 0.24, 0.8);
   },
+  /** A flock leaves: many wings, not in time with each other, and a few of them call. */
+  birds: (fs, n) => {
+    const out = sketch(fs, 2.6);
+    for (let k = 0; k < 16; k++) {
+      const [from, beat, hz] = [0.5 * n.unit(), n.range(0.085, 0.125), n.range(700, 1700)];
+      const g = n.range(0.3, 0.9);
+      for (let t = from; t < 2.2; t += beat * n.range(0.92, 1.1)) air(out, fs, n, t, 0.05, g * swell(0.4, 1.4)(t / 2.3), () => hz, 0.8, (x) => Math.sin(Math.PI * x) ** 2);
+    }
+    for (let k = 0; k < 7; k++) {
+      const [t, hz] = [0.08 + 1.7 * n.unit(), n.range(1250, 1900)];
+      for (let i = 0; i < 2; i++) ring(out, fs, t + 0.13 * i, hz, 0.045, 0.34 * n.range(0.5, 1), { to: hz * 0.72, glide: 0.05, attack: 0.012 });
+    }
+    return room(out, fs, 0.2, 0.7);
+  },
+  /** Far up something breaks. The valley answers, and then it is quiet again. */
+  omen: (fs, n) => {
+    const out = sketch(fs, 3);
+    for (const [t, g] of [[0, 1], [0.16, 0.5], [0.66, 0.36], [1.12, 0.2]] as const) {
+      ring(out, fs, t, 74, 0.26, 0.8 * g, { to: 38, glide: 0.12, attack: 0.004 });
+      // The snap itself: a small speaker has nothing below it.
+      ring(out, fs, t, 420, 0.05, 0.7 * g, { to: 170, glide: 0.05, attack: 0.001 });
+      air(out, fs, n, t, 0.3, 3.2 * g, (x) => 1500 - 1100 * x, 0.7, (x) => Math.min(1, x * 60) * (1 - x) ** 2.4);
+    }
+    air(out, fs, n, 0.1, 2.7, 0.7, (x) => 420 - 200 * x, 0.6, swell(0.2, 2.2), 'low');
+    warm(out, 1.2);
+    return room(out, fs, 0.3, 0.84);
+  },
   slide: (fs, n) => {
     const out = snowfall(fs, n, 1.9, 0.6, 0.16);
     return room(out, fs, 0.14, 0.66);

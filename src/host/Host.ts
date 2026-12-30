@@ -20,9 +20,10 @@ export interface Host {
   readonly remind: ((title: string, body: string, seconds: number) => Promise<boolean>) | null;
   /**
    * Opens what the place has for sending a picture to somebody. Only from something the player has pressed. False when it
-   * did not open. Null where there is nothing of the kind.
+   * did not open. Null where there is nothing of the kind. Where the game has an address of its own, a link that brings
+   * `code` goes with the picture.
    */
-  readonly share: ((picture: File, title: string, text: string) => Promise<boolean>) | null;
+  readonly share: ((picture: File, title: string, text: string, code: string | null) => Promise<boolean>) | null;
   /** What the link carried through which the player has come, the first time it is asked for; null without one. */
   invitation(): Promise<string | null>;
   /**

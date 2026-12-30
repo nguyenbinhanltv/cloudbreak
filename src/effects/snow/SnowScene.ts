@@ -4,6 +4,7 @@ import { MOST_SLIDES, SAOLA, type SnowHunt } from '../../racing/SnowHunt';
 import type { RoadPath } from '../../world/RoadPath';
 import { Front } from './Front';
 import { Heaps } from './Heaps';
+import { Omen } from './Omen';
 import { Prints } from './Prints';
 import { Saola } from './Saola';
 import { Slides } from './Slides';
@@ -18,6 +19,7 @@ export class SnowScene {
   private readonly slides: Slides;
   private readonly prints: Prints;
   private readonly front: Front;
+  private readonly omen: Omen;
   private readonly saola = new Saola();
   private hunt: SnowHunt | null = null;
   private readonly spot = new Vector3();
@@ -38,7 +40,8 @@ export class SnowScene {
     this.slides = new Slides(path, stage, MOST_SLIDES);
     this.prints = new Prints(path, stage.uniforms);
     this.front = new Front(path, stage);
-    this.group.add(this.heaps.group, this.slides.group, this.prints.group, this.front.mesh, this.saola.root);
+    this.omen = new Omen(path, stage, Math.round(22 + 26 * stage.amount), heightAt);
+    this.group.add(this.heaps.group, this.slides.group, this.prints.group, this.front.mesh, this.omen.mesh, this.saola.root);
     scene.add(this.group);
   }
 
@@ -53,6 +56,7 @@ export class SnowScene {
     this.slides.start(hunt?.slides ?? []);
     this.prints.start(hunt?.trails ?? [], hunt?.kind === 'night' ? 1.7 : 1);
     this.front.start();
+    this.omen.start(hunt?.kind === 'night');
   }
 
   onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K], player: VehicleTelemetry): void {
@@ -62,6 +66,7 @@ export class SnowScene {
       const pile = this.hunt.piles.find((p) => p.s === event.payload.s && p.d === event.payload.d);
       if (pile) this.heaps.burst(pile, player.velocity.x, player.velocity.z);
     } else if (event.name === 'snow:saola') this.stand(event.payload.phase === 'met' ? SAOLA.meets : SAOLA.glimpse, event.payload.phase === 'met');
+    else if (event.name === 'snow:omen') this.omen[event.payload.phase === 'birds' ? 'rouse' : 'crack']();
     else if (event.name === 'snow:avalanche' && event.payload.phase === 'buried') this.front.bury(player.position.x, player.position.y, player.position.z);
   }
 
@@ -88,6 +93,7 @@ export class SnowScene {
     this.prints.update(s, this.met ? this.saola.root.position : null, this.time);
     const seen = path.nearest(eye.x, eye.z, 60, player.position.y)?.s ?? s;
     this.front.update(dt, hunt.avalanche, seen, hunt.snapshot.danger, player);
+    this.omen.update(dt);
     this.saola.update(dt, player.position);
   }
 
@@ -116,12 +122,12 @@ export class SnowScene {
   /** Everything once in front of the camera, so that no shader is made and no buffer sent for the first time during the run. */
   showAll(at: Vector3): void {
     if (!this.hunt) return;
-    for (const part of [this.heaps, this.slides, this.prints, this.front]) part.showAll(at);
+    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen]) part.showAll(at);
     this.saola.place(at.x, at.y, at.z, 0);
   }
 
   dispose(): void {
-    for (const part of [this.heaps, this.slides, this.prints, this.front, this.saola]) part.dispose();
+    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.saola]) part.dispose();
     this.group.removeFromParent();
   }
 }

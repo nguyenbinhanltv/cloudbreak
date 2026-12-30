@@ -5,7 +5,7 @@ import { VEHICLES } from '../../src/config/VehicleConfig';
 import { en } from '../../src/i18n/en';
 import { vi } from '../../src/i18n/vi';
 import { ALBUM, DAY_FINDS, daysUntil, findOfDay, FINDS } from '../../src/racing/finds';
-import { AVALANCHE, dayOf, drawOfDay, HUNT_MEDALS, layOut, MOST, NARROW, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
+import { AVALANCHE, dayOf, drawOfDay, HUNT_MEDALS, layOut, MOST, NARROW, OMEN, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
 import { Vehicle } from '../../src/vehicle/Vehicle';
 import { RoadPath } from '../../src/world/RoadPath';
 import { DT, NEUTRAL, Recorder } from '../../tools/sim-kit';
@@ -254,6 +254,22 @@ describe('the rules', () => {
     other.hunt.rival = first.hunt.marks.map((points) => points + 150);
     other.drive(700, () => 0);
     expect(other.hunt.snapshot.lead).toBe(-150);
+  });
+
+  it('let the avalanche announce itself: birds, then a crack, each once and worth nothing', () => {
+    const { hunt, events, drive } = run();
+    drive(OMEN.birds - 1, around(hunt));
+    expect(events.of('snow:omen')).toEqual([]);
+    const before = hunt.snapshot.points;
+    drive(AVALANCHE.wakes - 1, around(hunt), 20);
+    expect(events.of('snow:omen').map((e) => e.data.phase)).toEqual(['birds', 'crack']);
+    expect(hunt.snapshot.points).toBe(before);
+    expect(hunt.avalanche.phase).toBe('asleep');
+    drive(def.length, around(hunt));
+    expect(events.of('snow:omen')).toHaveLength(2);
+    // From the last heaps to the avalanche something happens every few seconds, also for the fastest and the slowest.
+    const last = Math.max(...hunt.piles.filter((p) => p.s < AVALANCHE.wakes).map((p) => p.s));
+    for (const [from, to] of [[last, OMEN.birds], [OMEN.birds, OMEN.crack], [OMEN.crack, AVALANCHE.wakes]]) expect(to - from).toBeLessThan(105);
   });
 
   it('give notice early: a small slide in the first seconds of every run, which costs nobody the avalanche', () => {
