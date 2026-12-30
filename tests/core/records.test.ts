@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import { SaveData } from '../../src/core/SaveData';
+import type { TrackRecord } from '../../src/core/types';
+
+/** The storage of a browser. Texts longer than `room` are refused, and the old one stays, as when it is full. */
+const memory = (value: string | null = null) => ({
+  room: Infinity,
+  getItem: () => value,
+  setItem(_: string, text: string) {
+    if (text.length > this.room) throw new Error('QuotaExceededError');
+    value = text;
+  },
+});
+const run = (vehicleId: string, time: number, more: Partial<TrackRecord> = {}): TrackRecord => ({ time, splits: [time / 2], vehicleId, date: '', ...more });
+
+describe('records of four cars', () => {
+  it('every car has its own on every road, and the best of them is the record of the road', () => {
+    const save = new SaveData(memory());
+    expect(save.submit('haivan', 'timeTrial', run('saola', 80))).toEqual({ previous: null, isRecord: true });
+    // Slower than the SAO LA, but the first run in this car.
+    expect(save.submit('haivan', 'timeTrial', run('trisao', 82))).toEqual({ previous: null, isRecord: true });
+    expect(save.submit('haivan', 'timeTrial', run('trisao', 83)).isRecord).toBe(false);
+    expect(save.record('haivan', 'timeTrial', 'saola')?.time).toBe(80);
+    expect(save.record('haivan', 'timeTrial', 'trisao')?.time).toBe(82);
+    expect(save.record('haivan', 'timeTrial', 'botot')).toBeNull();
+    expect(save.record('haivan', 'timeTrial')?.vehicleId).toBe('saola');
+    expect(save.submit('haivan', 'timeTrial', run('trisao', 79))).toMatchObject({ previous: { time: 82 }, isRecord: true });
+    expect(save.record('haivan', 'timeTrial')?.vehicleId).toBe('trisao');
+    expect(save.record('haivan', 'quick')).toBeNull();
+    expect(save.record('khaupha', 'timeTrial')).toBeNull();
+  });
+
+  it('a car without a record drives against the best of the others', () => {
+    const save = new SaveData(memory());
+    expect(save.reference('haivan', 'timeTrial', 'botot')).toBeNull();
+    save.submit('haivan', 'timeTrial', run('saola', 80, { ghost: 'S' }));
+    save.submit('haivan', 'timeTrial', run('baogam', 78, { ghost: 'B' }));
+    expect(save.reference('haivan', 'timeTrial', 'botot')?.ghost).toBe('B');
+    expect(save.reference('haivan', 'timeTrial', 'saola')?.ghost).toBe('S');
+  });
+
+  it('a run that reads the same on the screen is no new record', () => {
+    const save = new SaveData(memory());
+    save.submit('haivan', 'timeTrial', run('saola', 84.0631));
+    expect(save.submit('haivan', 'timeTrial', run('saola', 84.0628)).isRecord).toBe(false);
+    expect(save.submit('haivan', 'timeTrial', run('saola', 84.0621)).isRecord).toBe(true);
+    save.submit('haivan', 'drift', run('saola', 80, { driftScore: 1862.1 }));
+    expect(save.submit('haivan', 'drift', run('saola', 80, { driftScore: 1862.4 })).isRecord).toBe(false);
+  });
+
+  it('counts points in the drift challenge', () => {
+    const save = new SaveData(memory());
+    save.submit('haivan', 'drift', run('saola', 80, { driftScore: 3000 }));
+    save.submit('haivan', 'drift', run('baogam', 95, { driftScore: 6000 }));
+    expect(save.record('haivan', 'drift')?.vehicleId).toBe('baogam');
+    expect(save.record('haivan', 'drift', 'saola')?.driftScore).toBe(3000);
+  });
+
+  it('come over from a save of the time with one car, and from another tab', () => {
+    const { vehicleId: _, ...nameless } = run('', 91);
+    const store = memory(JSON.stringify({
+      records: { 'haivan:quick': run('saola', 85), 'haivan:timeTrial': run('botot', 77), 'haivan:drift': run('saola', 90, { driftScore: 5000 }), 'khaupha:quick': nameless },
+    }));
+    const a = new SaveData(store);
+    expect(a.record('haivan', 'quick', 'saola')?.time).toBe(85);
+    expect(a.record('haivan', 'timeTrial', 'botot')?.time).toBe(77);
+    expect(a.record('haivan', 'timeTrial', 'saola')).toBeNull();
+    expect(a.record('haivan', 'drift', 'saola')?.driftScore).toBe(5000);
+    expect(a.record('khaupha', 'quick', 'saola')?.time).toBe(91);
+
+    const b = new SaveData(store);
+    b.submit('haivan', 'quick', run('trisao', 84));
+    b.submit('haivan', 'quick', run('saola', 83));
+    a.submit('haivan', 'quick', run('botot', 86));
+    const after = new SaveData(store);
+    expect(['saola', 'trisao', 'botot', 'baogam'].map((id) => after.record('haivan', 'quick', id)?.time)).toEqual([83, 84, 86, undefined]);
+    expect(after.record('haivan', 'quick')?.time).toBe(83);
+  });
+});
+
+describe('a browser that stores nothing more', () => {
+  it('takes nothing away that was done since, and says so', () => {
+    const store = memory();
+    const save = new SaveData(store);
+    let refused = 0;
+    save.onRefused = () => refused++;
+    save.settings.volume.engine = 0.4;
+    save.championship.season = { difficulty: 'normal', started: '2026-01-01', route: ['haivan', 'khaupha', 'vinhhy'], cars: {}, races: [], open: false };
+    save.save();
+    expect(refused).toBe(0);
+
+    store.room = 10;
+    save.settings.volume.engine = 0.9;
+    save.championship.season = { ...save.championship.season, difficulty: 'hard' };
+    save.paints.saola = 'lagoon';
+    for (let i = 1; i < 4; i++) {
+      save.save();
+      expect(refused).toBe(i);
+      expect(save.championship.season!.difficulty).toBe('hard');
+    }
+    // Room again: everything done meanwhile is written, not what another tab might have had.
+    store.room = Infinity;
+    save.save();
+    expect(refused).toBe(3);
+    const after = new SaveData(store);
+    expect(after.championship.season!.difficulty).toBe('hard');
+    expect(after.settings.volume.engine).toBe(0.9);
+    expect(after.paints.saola).toBe('lagoon');
+  });
+
+  it('keeps the times when only the ghosts do not fit', () => {
+    const store = memory();
+    const save = new SaveData(store);
+    let refused = 0;
+    save.onRefused = () => refused++;
+    store.room = 5000;
+    save.submit('haivan', 'timeTrial', run('saola', 80, { ghost: 'A'.repeat(20_000) }));
+    expect(refused).toBe(0);
+    expect(save.record('haivan', 'timeTrial')?.ghost).toHaveLength(20_000);
+    expect(new SaveData(store).record('haivan', 'timeTrial')).toMatchObject({ time: 80, splits: [40] });
+    store.room = Infinity;
+    save.save();
+    expect(new SaveData(store).record('haivan', 'timeTrial')?.ghost).toHaveLength(20_000);
+  });
+
+  it('has room for a ghost of every car on every road, also in a slow run', () => {
+    // Browsers give a page about five million characters.
+    const store = memory();
+    store.room = 5_000_000;
+    const save = new SaveData(store);
+    let refused = 0;
+    save.onRefused = () => refused++;
+    // Two and a half minutes, ten poses a second, 20 bytes each, four characters for three bytes.
+    const ghost = 'A'.repeat(150 * 10 * 20 * 4 / 3);
+    for (const track of ['haivan', 'khaupha', 'vinhhy', 'oquyho', 'ngoanmuc', 'mapileng']) {
+      for (const car of ['saola', 'baogam', 'trisao', 'botot']) {
+        save.submit(track, 'quick', run(car, 150));
+        save.submit(track, 'timeTrial', run(car, 150, { ghost }));
+        save.submit(track, 'drift', run(car, 150, { driftScore: 1000 }));
+      }
+    }
+    expect(refused).toBe(0);
+    expect(new SaveData(store).record('mapileng', 'timeTrial', 'botot')?.ghost).toBe(ghost);
+    expect(store.getItem()!.length).toBeLessThan(1_100_000);
+  });
+
+  it('says so too when it allows no storage at all', () => {
+    const save = new SaveData(null);
+    let refused = 0;
+    save.onRefused = () => refused++;
+    save.submit('haivan', 'quick', run('saola', 80));
+    expect(refused).toBe(1);
+    expect(save.record('haivan', 'quick')?.time).toBe(80);
+  });
+});
+
+describe('two tabs', () => {
+  it('leave each other the paints, the weathers and the last choice', () => {
+    const store = memory();
+    new SaveData(store).save();
+    const [a, b] = [new SaveData(store), new SaveData(store)];
+    b.paints.saola = 'lagoon';
+    b.weathers.haivan = 'rainy-road';
+    Object.assign(b.selection, { trackId: 'khaupha', paintId: 'lagoon' });
+    b.save();
+    a.paints.botot = 'ember';
+    a.save();
+    const after = new SaveData(store);
+    expect(after.paints).toEqual({ saola: 'lagoon', botot: 'ember' });
+    expect(after.weathers).toEqual({ haivan: 'rainy-road' });
+    expect(after.selection).toMatchObject({ trackId: 'khaupha', paintId: 'lagoon' });
+    // This tab knows them now, but goes on with its own choice of track.
+    expect(a.paints.saola).toBe('lagoon');
+    expect(a.selection.trackId).toBe('');
+    // Whoever changes the same thing last is right.
+    a.paints.saola = 'jade';
+    a.save();
+    b.save();
+    expect(new SaveData(store).paints.saola).toBe('jade');
+  });
+});

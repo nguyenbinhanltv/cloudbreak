@@ -1,0 +1,76 @@
+# Pull requests are checked. A push to main also publishes the image and points the branch `deploy`, which Argo CD
+# follows, at it. The checks with a real graphics card (tools/) stay on a developer's machine.
+name: release
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+# A release that has begun goes on to its end, and the next one waits for it.
+concurrency: { group: "release-${{ github.ref }}", cancel-in-progress: false }
+permissions: { contents: read }
+env: { IMAGE: "ghcr.io/${{ github.repository }}" }
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy: { matrix: { part: [1, 2, 3] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+        if: matrix.part == 1
+      # Whole races, on a machine several times slower than a developer's: no test may fail for the time it takes.
+      - run: npx vitest run --shard ${{ matrix.part }}/3 --testTimeout 300000
+
+  release:
+    # Also when started by hand, which works on any branch. A pull request has a ref of its own.
+    if: github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: write, packages: write } # contents: the branch `deploy`
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: "${{ env.IMAGE }}:${{ github.sha }}"
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          # Layers whose files have not changed stay the same, so the cluster need not fetch them again.
+          cache-from: type=gha
+          cache-to: type=gha
+      - name: Run it the way the cluster does
+        run: |
+          docker run -d --name candidate --read-only --tmpfs /tmp --user 101:101 --cap-drop ALL --security-opt no-new-privileges --memory 256m -p 8080:8080 "$IMAGE:$GITHUB_SHA"
+          docker cp -q candidate:/srv/www "$RUNNER_TEMP/www"
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://localhost:8080/healthz
+          node deploy/check.mjs http://localhost:8080 "$RUNNER_TEMP/www" || { docker logs candidate; exit 1; }
+      # The very image that was tried, not a second build of it.
+      - name: Publish
+        run: docker push -q "$IMAGE:$GITHUB_SHA"
+      - name: Point the branch deploy at the new image
+        env: { GIT_AUTHOR_NAME: "github-actions[bot]", GIT_AUTHOR_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com", GIT_COMMITTER_NAME: "github-actions[bot]", GIT_COMMITTER_EMAIL: "41898282+github-actions[bot]@users.noreply.github.com" }
+        run: |
+          set -euo pipefail
+          kubectl kustomize k8s | sed "s/:RELEASE$/:$GITHUB_SHA/" > "$RUNNER_TEMP/app.yaml"
+          grep -q "cloudbreak:$GITHUB_SHA" "$RUNNER_TEMP/app.yaml"
+          tree=$(printf '100644 blob %s\tcloudbreak.yaml\n' "$(git hash-object -w "$RUNNER_TEMP/app.yaml")" | git mktree)
+          parent=$(git ls-remote origin refs/heads/deploy | cut -f1)
+          if [ -n "$parent" ]; then
+            git fetch -q --depth=1 origin deploy
+            # The same commit released again. `git revert`, the way back, stops at a commit that changes nothing.
+            [ "$(git rev-parse "$parent^{tree}")" != "$tree" ] || { echo "The branch names this image already."; exit 0; }
+          fi
+          commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "Deploy $GITHUB_SHA")
+          git push origin "$commit:refs/heads/deploy"

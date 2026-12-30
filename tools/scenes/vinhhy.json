@@ -1,0 +1,9 @@
+{
+  "places": { "opening": 120, "cape": 880, "cove": 1350, "beach": 1690, "climb": 2120, "notch": 2440, "gap": 2790, "bay": 2975, "shore": 3380, "sweep": 3750, "shrine": 3960, "village": 4400 },
+  "signature": 2975,
+  "straight": 2080,
+  "hairpin": 1690,
+  "drift": { "s": 1640, "d": -2, "kmh": 130, "steer": 1 },
+  "nitro": { "from": 1960, "d": 1, "kmh": 215, "to": 2150 },
+  "finish": 4470
+}

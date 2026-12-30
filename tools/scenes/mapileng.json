@@ -1,0 +1,19 @@
+{
+  "places": { "way-out": -20, "climbed": 960, "slit": 1190, "reveal": 1494, "ridge": 1580, "needle": 2200, "brink": 2640, "stone-fields": 3140 },
+  "signature": 1494,
+  "straight": 2560,
+  "hairpin": 1060,
+  "drift": { "s": 1262, "d": -1, "kmh": 105, "steer": -1 },
+  "nitro": { "from": 2520, "d": -2, "kmh": 205, "to": 2670 },
+  "finish": 3190,
+  "aerial": { "eye": [960, 770, -800], "target": [2500, 300, -120], "fov": 50 },
+  "views": {
+    "reveal": { "s": 1494, "d": -3, "bearing": 140, "fov": 60 },
+    "way-out": { "s": -20, "d": 2, "bearing": 58, "fov": 56 },
+    "climbed": { "s": 960, "d": 4, "bearing": 228, "fov": 35 },
+    "slit": { "s": 1190, "d": 0, "bearing": 356, "fov": 56 },
+    "needle": { "s": 2200, "d": -2, "bearing": 130, "fov": 56 },
+    "brink": { "s": 2640, "d": -3, "bearing": 118, "fov": 56 },
+    "stone-fields": { "s": 3140, "d": -2, "bearing": 150, "fov": 56 }
+  }
+}

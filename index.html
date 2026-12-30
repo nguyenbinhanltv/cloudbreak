@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#101214" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="description" content="CLOUDBREAK (Xé Mây): race the most beautiful mountain passes in Vietnam, right in your browser." />
+    <title>CLOUDBREAK — Vietnam Racing</title>
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b0c0e; overflow: hidden; overscroll-behavior: none; }
+      body { position: fixed; inset: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+      #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+      #ui { position: absolute; inset: 0; }
+      #splash {
+        position: absolute; inset: 0; z-index: 10; display: grid; place-content: center; justify-items: center; gap: 18px;
+        background: #0b0c0e; color: #f3eee4; font: 500 15px/1.5 system-ui, sans-serif; text-align: center; transition: opacity 0.6s ease;
+      }
+      #splash[hidden] { display: none; }
+      #splash.done { opacity: 0; pointer-events: none; }
+      #splash i { width: min(46vw, 360px); height: 2px; background: linear-gradient(90deg, #f3eee400, #ffb547 60%, #fff3d6); transform-origin: left; animation: ray 1.5s ease-in-out infinite; }
+      #splash p { margin: 0; letter-spacing: 0.02em; white-space: pre-line; }
+      #splash small { max-width: min(88vw, 60ch); color: #a9a49a; font-size: 13px; white-space: pre-line; text-wrap: balance; }
+      #splash.failed i { animation: none; background: #d8432b; }
+      @keyframes ray { from { transform: scaleX(0); opacity: 1; } 70% { transform: scaleX(1); opacity: 1; } to { transform: scaleX(1); opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { #splash i { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <canvas id="view" tabindex="-1" aria-label="Race track"></canvas>
+    <div id="ui"></div>
+    <div id="splash" role="status"><i></i><p>Opening the garage</p><small></small></div>
+    <noscript>CLOUDBREAK needs JavaScript to run. / XÉ MÂY cần JavaScript để chạy.</noscript>
+    <script>
+      // Old-fashioned on purpose: it has to work where the game itself does not, in a browser that is too old for it or
+      // after a broken download. Both languages, because nobody has chosen one yet.
+      window.addEventListener('error', function (event) {
+        var target = event.target;
+        if (document.documentElement.dataset.started || (target !== window && target.tagName !== 'SCRIPT')) return;
+        var splash = document.getElementById('splash');
+        splash.className = 'failed';
+        splash.querySelector('p').textContent = 'The game could not start.\nKhông khởi động được game.';
+        // Browsers load no code for a page that was opened by a double click.
+        splash.querySelector('small').textContent = location.protocol === 'file:'
+          ? 'It has to come from a web server. In the project folder, run: npm run preview\nGame phải được mở qua máy chủ web. Trong thư mục dự án, hãy chạy: npm run preview'
+          : 'Reload the page or update your browser.\nHãy tải lại trang hoặc cập nhật trình duyệt.';
+      }, true);
+      setTimeout(function () {
+        var splash = document.getElementById('splash');
+        if (document.documentElement.dataset.ready || splash.className) return;
+        splash.querySelector('small').textContent = 'This is taking long. The connection may be slow; if nothing happens, reload the page.\nĐang tải lâu hơn bình thường. Có thể mạng chậm; nếu vẫn đứng yên, hãy tải lại trang.';
+      }, 20000);
+    </script>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

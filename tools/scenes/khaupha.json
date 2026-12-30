@@ -1,0 +1,9 @@
+{
+  "places": { "huong-nep": -8, "bo-ruong": 690, "vom-tre": 1180, "bowl": 1500, "thang-vang": 1800, "mam-xoi": 2480, "ban-lim": 2790, "bien-lua": 3090 },
+  "signature": 1500,
+  "straight": 3380,
+  "hairpin": 2430,
+  "drift": { "s": 2408, "d": -2, "kmh": 95, "steer": 1 },
+  "nitro": { "from": 3120, "d": -1, "kmh": 215, "to": 3310 },
+  "finish": 3720
+}

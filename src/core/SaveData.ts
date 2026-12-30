@@ -1,0 +1,234 @@
+import { DEFAULT_LANGUAGE } from '../i18n';
+import { GRAPHICS } from '../config/GraphicsConfig';
+import { betterSeason, readChampionship, type ChampionshipSave } from '../racing/Championship';
+import type { GameMode, RaceConfig, Settings, TrackRecord } from './types';
+
+const KEY = 'vetnang.save.v1';
+
+export const DEFAULT_SETTINGS: Settings = {
+  language: DEFAULT_LANGUAGE,
+  quality: 'auto',
+  volume: { master: 0.85, engine: 0.75, effects: 0.85, ambience: 0.7 },
+  camera: { distance: 1, height: 1, fov: 1, shake: 0.6 },
+  reducedMotion: null,
+  controls: { autoAccelerate: false, steerAssist: 0.35, touchOpacity: 0.55, touch: null },
+};
+
+/** Empty names stand for the first track, its own weather and the first paint: Game fills them in. */
+export const DEFAULT_SELECTION: RaceConfig = {
+  mode: 'quick',
+  trackId: '',
+  weatherId: '',
+  vehicleId: 'saola',
+  paintId: '',
+  difficulty: 'normal',
+  opponents: 3,
+};
+
+interface SaveFile {
+  settings: Settings;
+  selection: RaceConfig;
+  /** By track id. */
+  weathers: Record<string, string>;
+  /** By vehicle id. */
+  paints: Record<string, string>;
+  records: Record<string, TrackRecord>;
+  championship: ChampionshipSave;
+}
+
+/** Keeps only the keys that exist in the defaults, with matching types, so an old or edited save cannot break the game. */
+function merge<T>(defaults: T, stored: unknown): T {
+  if (typeof defaults !== 'object' || defaults === null) return typeof stored === typeof defaults ? (stored as T) : defaults;
+  const source = (typeof stored === 'object' && stored !== null ? stored : {}) as Record<string, unknown>;
+  const out = {} as Record<string, unknown>;
+  for (const [key, value] of Object.entries(defaults)) out[key] = value === null ? (source[key] ?? null) : merge(value, source[key]);
+  return out as T;
+}
+
+/** Settings that `merge` cannot judge by their type: unknown names and numbers outside the sliders. */
+function sane(settings: Settings): Settings {
+  const between = (value: number, lo: number, hi: number, or: number): number => (Number.isFinite(value) ? Math.min(hi, Math.max(lo, value)) : or);
+  const { volume, camera, controls } = settings;
+  const fresh = DEFAULT_SETTINGS;
+  if (settings.quality !== 'auto' && !Object.hasOwn(GRAPHICS, settings.quality)) settings.quality = 'auto';
+  for (const key of Object.keys(volume) as (keyof typeof volume)[]) volume[key] = between(volume[key], 0, 1, fresh.volume[key]);
+  camera.distance = between(camera.distance, 0.7, 1.5, 1);
+  camera.height = between(camera.height, 0.7, 1.5, 1);
+  camera.fov = between(camera.fov, 0.8, 1.25, 1);
+  camera.shake = between(camera.shake, 0, 1, fresh.camera.shake);
+  controls.steerAssist = between(controls.steerAssist, 0, 1, fresh.controls.steerAssist);
+  controls.touchOpacity = between(controls.touchOpacity, 0.2, 1, fresh.controls.touchOpacity);
+  if (typeof controls.touch !== 'boolean') controls.touch = null;
+  if (typeof settings.reducedMotion !== 'boolean') settings.reducedMotion = null;
+  return settings;
+}
+
+function readFile(storage: Pick<Storage, 'getItem'> | null): Partial<SaveFile> {
+  try {
+    const parsed: unknown = JSON.parse(storage?.getItem(KEY) ?? '{}');
+    if (typeof parsed === 'object' && parsed !== null) return parsed as Partial<SaveFile>;
+  } catch {
+    // Unreadable save: start fresh.
+  }
+  return {};
+}
+
+/** What a player has chosen himself for each track or car. Saves from before there was a list have only the last choice. */
+function ownChoices(list: unknown, key?: string, last?: string): Record<string, string> {
+  const source = list ?? (key ? { [key]: last } : {});
+  if (typeof source !== 'object') return {};
+  return Object.fromEntries(Object.entries(source as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1] !== ''));
+}
+
+/** Every car has a record of its own on every road, for each mode. */
+const place = (trackId: string, mode: string, vehicleId: string): string => `${trackId}:${mode}:${vehicleId}`;
+
+/** Whether run `a` beats run `b`: by points in the drift challenge, by time everywhere else, both as exact as the screen shows them. */
+function beats(a: TrackRecord, b: TrackRecord, mode: string): boolean {
+  return mode === 'drift' ? Math.round(a.driftScore ?? 0) > Math.round(b.driftScore ?? 0) : Math.round(a.time * 1000) < Math.round(b.time * 1000);
+}
+
+/** Saves from the time with one car have no car in the name of a record: it goes to the one it was driven in. */
+function goodRecords(stored: unknown): Record<string, TrackRecord> {
+  const out: Record<string, TrackRecord> = {};
+  if (typeof stored !== 'object' || stored === null) return out;
+  for (const [key, r] of Object.entries(stored as Record<string, TrackRecord>)) {
+    if (!r || !Number.isFinite(r.time) || r.time <= 0 || !Array.isArray(r.splits) || !r.splits.every(Number.isFinite)) continue;
+    const [trackId, mode, vehicleId = r.vehicleId || DEFAULT_SELECTION.vehicleId] = key.split(':');
+    if (mode === 'drift' ? !Number.isFinite(r.driftScore) : r.driftScore !== undefined && !Number.isFinite(r.driftScore)) continue;
+    const at = place(trackId, mode, vehicleId);
+    if (!out[at] || beats(r, out[at], mode)) out[at] = r;
+  }
+  return out;
+}
+
+/** The parts another tab may change as well, as this tab last read or wrote them. */
+interface Known {
+  settings: string;
+  selection: string;
+  season: string;
+  weathers: Record<string, string>;
+  paints: Record<string, string>;
+}
+
+function withoutGhosts(records: Record<string, TrackRecord>): Record<string, TrackRecord> {
+  return Object.fromEntries(Object.entries(records).map(([key, { ghost: _, ...run }]) => [key, run]));
+}
+
+/** Settings, last selection and personal records in localStorage. Works without storage too (private windows). */
+export class SaveData {
+  /** Called every time something could not be stored: the browser forbids it, or its room is used up. */
+  onRefused: (() => void) | null = null;
+  readonly settings: Settings;
+  readonly selection: RaceConfig;
+  /** The weather the player has chosen for a track, by track id. The others race in the weather they were made for. */
+  readonly weathers: Record<string, string>;
+  /** The paint the player has given to a car, by vehicle id. The others wear their own. */
+  readonly paints: Record<string, string>;
+  /** The season under way and the best ones. Championship.ts changes it in place. */
+  readonly championship: ChampionshipSave;
+  private readonly records: Record<string, TrackRecord>;
+  private known: Known;
+
+  constructor(private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage()) {
+    const stored = readFile(this.storage);
+    this.settings = sane(merge(DEFAULT_SETTINGS, stored.settings));
+    this.selection = merge(DEFAULT_SELECTION, stored.selection);
+    const last = stored.selection;
+    this.weathers = ownChoices(stored.weathers, last?.trackId, last?.weatherId);
+    this.paints = ownChoices(stored.paints, last?.vehicleId, last?.paintId);
+    this.records = goodRecords(stored.records);
+    this.championship = readChampionship(stored.championship);
+    this.known = this.present();
+  }
+
+  private present(): Known {
+    return {
+      settings: JSON.stringify(this.settings), selection: JSON.stringify(this.selection), season: JSON.stringify(this.championship.season),
+      weathers: { ...this.weathers }, paints: { ...this.paints },
+    };
+  }
+
+  /** The record of one car, or the best of all of them. */
+  record(trackId: string, mode: GameMode, vehicleId?: string): TrackRecord | null {
+    if (vehicleId !== undefined) return this.records[place(trackId, mode, vehicleId)] ?? null;
+    let best: TrackRecord | null = null;
+    for (const [key, run] of Object.entries(this.records)) {
+      if (key.startsWith(place(trackId, mode, '')) && (!best || beats(run, best, mode))) best = run;
+    }
+    return best;
+  }
+
+  /** What a run is measured against, and whose ghost comes along: the record of this car, or while it has none the best of the others. */
+  reference(trackId: string, mode: GameMode, vehicleId: string): TrackRecord | null {
+    return this.record(trackId, mode, vehicleId) ?? this.record(trackId, mode);
+  }
+
+  /** Stores the run when it beats the record of its car. Returns the one before. */
+  submit(trackId: string, mode: GameMode, run: TrackRecord): { previous: TrackRecord | null; isRecord: boolean } {
+    this.adopt();
+    const previous = this.record(trackId, mode, run.vehicleId);
+    const isRecord = !previous || beats(run, previous, mode);
+    if (isRecord) {
+      this.records[place(trackId, mode, run.vehicleId)] = run;
+      this.save();
+    }
+    return { previous, isRecord };
+  }
+
+  /** The game may be open in several tabs: each one only writes what was changed in it. */
+  save(): void {
+    const file = this.adopt();
+    const { known, weathers, paints, records, championship } = this;
+    // Every tab goes on with its own settings and its own choice of car and track, but what another one has stored stays stored.
+    const settings = JSON.stringify(this.settings) === known.settings && file.settings ? sane(merge(DEFAULT_SETTINGS, file.settings)) : this.settings;
+    const selection = JSON.stringify(this.selection) === known.selection && file.selection ? merge(DEFAULT_SELECTION, file.selection) : this.selection;
+    const write = (runs: Record<string, TrackRecord>): boolean => {
+      try {
+        this.storage?.setItem(KEY, JSON.stringify({ settings, selection, weathers, paints, records: runs, championship } satisfies SaveFile));
+        return this.storage !== null;
+      } catch {
+        return false;
+      }
+    };
+    // The ghosts are nearly all of a save. Where they do not fit, times and season come first.
+    if (write(records) || write(withoutGhosts(records))) this.known = this.present();
+    // The game carries on with what is in memory, and tries again the next time.
+    else this.onRefused?.();
+  }
+
+  /** Takes over what other tabs have stored meanwhile, except where something was changed here too. Returns the stored save. */
+  adopt(): Partial<SaveFile> {
+    const file = readFile(this.storage);
+    const { known, championship } = this;
+    this.adoptRecords(file);
+    for (const part of ['weathers', 'paints'] as const) {
+      for (const [key, id] of Object.entries(ownChoices(file[part]))) if (this[part][key] === known[part][key]) this[part][key] = known[part][key] = id;
+    }
+    const { season, best } = readChampionship(file.championship);
+    if (file.championship && JSON.stringify(championship.season) === known.season) {
+      championship.season = season;
+      known.season = JSON.stringify(season);
+    }
+    for (const level of Object.keys(best) as (keyof typeof best)[]) {
+      const own = championship.best[level];
+      if (!own || betterSeason(best[level]!, own)) championship.best[level] = best[level];
+    }
+    return file;
+  }
+
+  private adoptRecords(file: Partial<SaveFile>): void {
+    for (const [key, run] of Object.entries(goodRecords(file.records))) {
+      const mine = this.records[key];
+      if (!mine || beats(run, mine, key.split(':')[1])) this.records[key] = run;
+    }
+  }
+}
+
+function safeStorage(): Storage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<title>Plants of Mã Pì Lèng</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #333; }
+  canvas { width: 100vw; height: 100vh; display: block; }
+</style>
+<canvas id="c"></canvas>
+<script type="module">
+  /*
+   * The plants of Mã Pì Lèng under the light of their own place; otherwise the same page as flora.html, same console commands.
+   * /dev/karst.html[?weather=golden-hour]                        the set `karst`
+   * /dev/karst.html?plan=/tests/flora/karstLand.ts[&quality=low]  the whole composition on the bare road and an invented slope
+   */
+  import * as THREE from 'three';
+  import { AssetManager } from '/src/core/AssetManager.ts';
+  import { GRAPHICS } from '/src/config/GraphicsConfig.ts';
+  import { installAtmosphere } from '/src/world/atmosphere.ts';
+  import { WeatherSystem } from '/src/world/WeatherSystem.ts';
+  import { createFoliageMaterial, createFoliageShadowMaterial, createFoliageUniforms, createPlantTable, writePlant } from '/src/world/shaders/foliage.ts';
+  import { loadPlant, standIn } from '/src/world/shaders/foliagePlants.ts';
+  import { bakeImpostors, createImpostorMaterial, createQuad } from '/src/world/shaders/foliageImpostor.ts';
+  import { VegetationSystem } from '/src/world/VegetationSystem.ts';
+  import { RoadPath } from '/src/world/RoadPath.ts';
+  import { weather as plan } from '/src/tracks/mapileng/weather.ts';
+
+  const query = new URLSearchParams(location.search);
+  const demo = query.has('plan') ? await import(/* @vite-ignore */ query.get('plan')) : null;
+  const kinds = demo ? demo.flora.plants : Object.values(await import(/* @vite-ignore */ `/src/world/shaders/foliageSets/${query.get('set') ?? 'karst'}.ts`)).find(Array.isArray);
+  const pictured = kinds.filter((k) => k.picture).map((k) => k.name);
+  const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+  renderer.setSize(innerWidth, innerHeight, false);
+  renderer.shadowMap.enabled = true;
+  renderer.toneMapping = THREE.CustomToneMapping;
+  installAtmosphere();
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 20000);
+  const weather = new WeatherSystem(renderer, scene, GRAPHICS.high, plan);
+  await weather.load(query.get('weather') ?? 'golden-hour');
+  const assets = new AssetManager('/');
+  assets.setLimits(GRAPHICS.high);
+  const uniforms = createFoliageUniforms();
+  uniforms.uSunDir.value.copy(weather.sunDirection);
+  const table = createPlantTable(1024);
+  uniforms.uPlants.value = table.texture;
+  const materials = {};
+  for (const atlas of new Set(kinds.map((k) => k.atlas))) {
+    const albedo = await assets.texture(`${atlas}_albedo.webp`, { srgb: true, repeat: false });
+    const surface = await assets.texture(`${atlas}_surface.webp`, { repeat: false });
+    materials[atlas] = { albedo, main: createFoliageMaterial(uniforms, { albedo, surface, smoothEdges: true, gust: false }), shadow: createFoliageShadowMaterial(uniforms, albedo) };
+  }
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5b5038, roughness: 0.9 }));
+  ground.receiveShadow = true;
+  scene.add(ground);
+  const cache = new Map();
+  const group = new THREE.Group();
+  scene.add(group);
+  let next = 0;
+
+  async function shapes(name) {
+    const kind = kinds.find((k) => k.name === name);
+    if (!cache.has(name)) cache.set(name, (query.get('models') === 'off' ? null : await loadPlant(assets, kind)) ?? standIn(kind));
+    return cache.get(name);
+  }
+  let pictures = null;
+  async function takePictures() {
+    if (pictures) return pictures;
+    const sources = [];
+    for (const name of pictured) sources.push({ geometry: (await shapes(name))[0], albedo: materials[kinds.find((k) => k.name === name).atlas].albedo });
+    const atlas = bakeImpostors(renderer, sources, 2048);
+    pictures = { atlas, material: createImpostorMaterial(uniforms, atlas, true), quad: createQuad() };
+    return pictures;
+  }
+
+  async function add(name, lod, x, z, o) {
+    const kind = kinds.find((k) => k.name === name);
+    const picture = lod === 3 ? await takePictures() : null;
+    const source = picture ? picture.quad : (await shapes(name))[lod];
+    const g = new THREE.InstancedBufferGeometry();
+    g.index = source.index;
+    for (const [key, a] of Object.entries(source.attributes)) g.setAttribute(key, a);
+    const id = next++ % 1024;
+    writePlant(table.data, table.floats, id, { x, y: o.y ?? 0, z, scale: o.grow ?? 1, yaw: (o.turn ?? 0) * Math.PI / 180, stretch: 1, sun: 1, sky: o.sky ?? 1, r: 1, g: 1, b: 1, phase: 0.4, slopeX: 0, slopeZ: 0, leanX: 0, leanZ: 0, variant: picture ? pictured.indexOf(name) : 255, ground: 0 });
+    g.setAttribute('aPlant', new THREE.InstancedBufferAttribute(new Uint32Array([(id | (1023 << 21)) >>> 0]), 1));
+    g.instanceCount = 1;
+    const mesh = new THREE.Mesh(g, picture ? picture.material : materials[kind.atlas].main);
+    if (!picture) {
+      mesh.customDepthMaterial = materials[kind.atlas].shadow;
+      mesh.castShadow = mesh.receiveShadow = true;
+    }
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    return kind;
+  }
+  async function place(list, o) {
+    group.clear();
+    next = 0;
+    let x = 0, tall = 1;
+    const gap = o.gap ?? 1;
+    for (const [name, lod] of list) {
+      const kind = kinds.find((k) => k.name === name);
+      x += kind.room * gap;
+      await add(name, lod, x, 0, o);
+      x += kind.room * gap;
+      tall = Math.max(tall, kind.height);
+    }
+    table.texture.needsUpdate = true;
+    const mid = new THREE.Vector3(x / 2, o.y0 ?? tall * 0.48, 0);
+    camera.fov = o.fov ?? 30;
+    const half = Math.tan((camera.fov * Math.PI) / 360);
+    const dist = o.dist ?? Math.max((x * 0.54) / (half * camera.aspect), (tall * 0.56) / half);
+    const az = ((o.az ?? 0) * Math.PI) / 180, el = ((o.el ?? 3) * Math.PI) / 180;
+    camera.position.set(mid.x + Math.sin(az) * Math.cos(el) * dist, mid.y + Math.sin(el) * dist, mid.z + Math.cos(az) * Math.cos(el) * dist);
+    camera.lookAt(mid);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    const focus = mid.clone();
+    for (let i = 0; i < 3; i++) draw(focus);
+    return `calls ${renderer.info.render.calls} tris ${renderer.info.render.triangles}`;
+  }
+  function draw(focus) {
+    uniforms.uWind.value.w += 1 / 60;
+    weather.update(1 / 60, camera, focus, 0);
+    renderer.render(scene, camera);
+  }
+  window.row = (names, o = {}) => place(names.map((n) => [n, o.lod ?? 0]), o);
+  window.levels = (name, o = {}) => place([[name, 0], [name, 1], [name, 2], ...(pictured.includes(name) ? [[name, 3]] : [])], o);
+  window.atlas = async (which = 0) => {
+    const { atlas } = await takePictures();
+    const m = new THREE.ShaderMaterial({ uniforms: { t: { value: atlas.target.textures[which] } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4( position.xy * 2.0, 0.0, 1.0 ); }', fragmentShader: `uniform sampler2D t; varying vec2 u; void main() { vec4 c = texture2D( t, u ); gl_FragColor = vec4( mix( vec3( 0.35, 0.1, 0.35 ), c.rgb, ${which ? '1.0' : 'c.a'} ), 1.0 ); }`, depthTest: false });
+    const s = new THREE.Scene();
+    s.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m));
+    renderer.render(s, camera);
+    return `${atlas.density.toFixed(1)} pixels per metre`;
+  };
+  Object.assign(window, { scene, camera, renderer, weather, uniforms, THREE });
+  if (demo) {
+    // The whole system on a test road and slope, with plain ground: the wood as a player would see it.
+    scene.remove(ground);
+    const path = new RoadPath(demo.track);
+    const terrain = demo.createTerrain(path);
+    scene.add(await demo.createGround(path, terrain, assets, weather));
+    const system = new VegetationSystem();
+    const quality = GRAPHICS[query.get('quality') ?? 'high'];
+    const t0 = performance.now();
+    await system.load({ scene, renderer, path, world: { flora: demo.flora, water: null }, quality, assets, terrain, sunDirection: weather.sunDirection });
+    console.log(`[shot] ${system.counts.plants} plants in ${(performance.now() - t0).toFixed(0)} ms`);
+    const player = new THREE.Vector3();
+    const show = () => {
+      const s = path.nearest(camera.position.x, camera.position.z, 4000)?.s ?? 0;
+      path.toWorld(s, 0, player);
+      renderer.info.autoReset = false;
+      for (let i = 0; i < 3; i++) {
+        weather.update(1 / 60, camera, player, 0);
+        system.update(1 / 60, { camera, playerPosition: player, playerS: s, playerSpeed: 0, time: i / 60, pixels: innerHeight });
+        renderer.info.reset();
+        renderer.render(scene, camera);
+      }
+      return JSON.stringify({ ...system.counts, triangles: system.counts.triangles });
+    };
+    window.hill = (eye, target, fov = 50) => {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+      camera.position.set(...eye);
+      camera.lookAt(...target);
+      camera.updateMatrixWorld();
+      return show();
+    };
+    window.road = (s, d = 0, o = {}) => {
+      const q = path.sampleAt(s);
+      path.toWorld(s, d, camera.position);
+      camera.position.y += o.height ?? 2.3;
+      camera.fov = o.fov ?? 60;
+      camera.updateProjectionMatrix();
+      camera.rotation.set(((o.pitch ?? 0) * Math.PI) / 180 + Math.atan(q.grade), q.heading + ((o.yaw ?? 0) * Math.PI) / 180, 0, 'YXZ');
+      camera.updateMatrixWorld();
+      return show();
+    };
+    window.canopy = async (surface, [x0, x1, z0, z1], lift = 20) => {
+      const picture = (name, srgb) => assets.texture(`textures/surfaces/${surface}_${name}.webp`, { srgb });
+      const [map, normalMap, orm] = [await picture('albedo', true), await picture('normal', false), await picture('orm', false)];
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0, 160, 160).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map, normalMap, aoMap: orm, roughness: 0.9 }));
+      const { position, uv } = mesh.geometry.attributes;
+      for (let i = 0; i < position.count; i++) {
+        const x = position.getX(i) + (x0 + x1) / 2, z = position.getZ(i) + (z0 + z1) / 2;
+        position.setXYZ(i, x, terrain.heightAt(x, z) + lift, z);
+        uv.setXY(i, x / 64, -z / 64);
+      }
+      mesh.geometry.computeVertexNormals();
+      scene.add(mesh);
+      return show();
+    };
+    Object.assign(window, { path, terrain, system });
+    window.road(demo.start ?? 60);
+  } else await window.row(pictured.slice(0, 2));
+  window.ready = true;
+</script>
+</html>

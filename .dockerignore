@@ -1,0 +1,14 @@
+# Only what the Dockerfile copies.
+*
+!package.json
+!package-lock.json
+!index.html
+!vite.config.ts
+!tsconfig.json
+!THIRD-PARTY-LICENSES.txt
+!tools/ktx2.json
+!public
+!src
+!deploy/nginx.conf
+!deploy/site.mjs
+**/.DS_Store

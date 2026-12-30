@@ -1,0 +1,242 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>The final image</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas id="c"></canvas>
+<script type="module">
+/**
+ * Bloom, speed blur, boost, grade and the picture kept for wet roads, on a test road with a chart beside it.
+ *   /dev/post.html?weather=golden-sunrise&quality=high&spin=1
+ * Helpers, also for tools/shot.mjs --eval:
+ *   fx({ speed, boost, reducedMotion, focus: [x, y] })   weather(id)   quality(level)   resize(w, h, ratio)
+ *   match()      compares the picture with and without post-processing pixel by pixel
+ *   gpu(w, h)    milliseconds of the image passes on the graphics card
+ *   churn(n)     switches size and quality again and again and reports what stays allocated
+ */
+import * as THREE from 'three';
+import { GRAPHICS } from '/src/config/GraphicsConfig.ts';
+import { PostProcessing } from '/src/effects/PostProcessing.ts';
+import { WeatherSystem } from '/src/world/WeatherSystem.ts';
+
+const query = new URLSearchParams(location.search);
+let quality = GRAPHICS[query.get('quality') ?? 'high'];
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: false, preserveDrawingBuffer: true });
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.35, 32000);
+const weather = new WeatherSystem(renderer, scene, quality);
+let post = new PostProcessing(renderer, quality);
+const size = { w: innerWidth, h: innerHeight, ratio: 1 };
+window.resize = (w, h, ratio = 1) => {
+  Object.assign(size, { w, h, ratio });
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(w, h, false);
+  post.setSize(Math.floor(w * ratio), Math.floor(h * ratio));
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+};
+
+// ---- a road between posts and trees, the car, and a chart with greys, colours and lamps of known brightness
+const add = (geometry, material, x, y, z, parent = scene) => {
+  const mesh = new THREE.Mesh(geometry, material.isMaterial ? material : new THREE.MeshStandardMaterial(material));
+  mesh.position.set(x, y, z);
+  mesh.castShadow = mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+};
+const flat = (w, l) => new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2);
+add(flat(900, 2400), { color: new THREE.Color(0.05, 0.085, 0.028), roughness: 0.95 }, 0, -0.05, -1000).castShadow = false;
+for (let i = 0; i < 130; i++) {
+  add(new THREE.BoxGeometry(0.16, 0.9, 0.16), { color: i % 2 ? 0xd9d4c8 : 0xa83a26, roughness: 0.7 }, 5.6, 0.45, 8 - i * 4);
+  if (i % 2) add(new THREE.CylinderGeometry(0.2, 0.32, 7, 10), { color: 0x4a3d2c, roughness: 0.9 }, -8 - (i % 5), 3.5, 8 - i * 4.7);
+  if (i % 2) add(new THREE.IcosahedronGeometry(2.4, 2), { color: new THREE.Color(0.05, 0.12, 0.03), roughness: 0.8, flatShading: true }, -8 - (i % 5), 7.4, 8 - i * 4.7);
+}
+for (let i = 0; i < 60; i++) add(flat(0.14, 4), { color: 0xd8c27a, roughness: 0.6 }, 0, 0.012, 8 - i * 9).castShadow = false;
+
+/** Wet asphalt: finds the mirrored ray in the picture of the last frame. A check of the history, not the game's road. */
+const road = new THREE.ShaderMaterial({
+  fog: true,
+  uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uColor: { value: null }, uDepth: { value: null }, uMatrix: { value: new THREE.Matrix4() }, uOn: { value: 0 } },
+  vertexShader: `
+    #include <fog_pars_vertex>
+    varying vec3 vWorld;
+    void main() {
+      vWorld = ( modelMatrix * vec4( position, 1.0 ) ).xyz;
+      vec4 mvPosition = viewMatrix * vec4( vWorld, 1.0 );
+      gl_Position = projectionMatrix * mvPosition;
+      #include <fog_vertex>
+    }`,
+  fragmentShader: `
+    #include <fog_pars_fragment>
+    varying vec3 vWorld; uniform sampler2D uColor, uDepth; uniform mat4 uMatrix; uniform float uOn;
+    void main() {
+      vec3 dir = reflect( normalize( vWorld - cameraPosition ), vec3( 0.0, 1.0, 0.0 ) );
+      vec3 color = vec3( 0.035 );
+      float mirror = 0.05 + 0.95 * pow( 1.0 - dir.y, 5.0 );
+      for ( int i = 0; i < 60; i ++ ) {
+        if ( uOn < 0.5 ) break;
+        float t = 0.1 * exp( float( i ) * 0.115 );
+        vec4 clip = uMatrix * vec4( vWorld + dir * t, 1.0 );
+        vec3 ndc = clip.xyz / clip.w;
+        if ( clip.w <= 0.0 || max( abs( ndc.x ), abs( ndc.y ) ) > 1.0 ) break;
+        float there = 0.35 * 32000.0 / ( 32000.0 - textureLod( uDepth, ndc.xy * 0.5 + 0.5, 0.0 ).x * ( 32000.0 - 0.35 ) );
+        if ( there < clip.w && clip.w - there < 0.35 + t * 0.12 ) { color = mix( color, textureLod( uColor, ndc.xy * 0.5 + 0.5, 0.0 ).rgb, min( mirror * 2.0, 0.8 ) ); break; }
+      }
+      gl_FragColor = vec4( color, 1.0 );
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      #include <fog_fragment>
+    }`,
+});
+const track = add(flat(10, 2400), road, 0, 0, -1000);
+track.castShadow = false;
+
+const car = new THREE.Group();
+{
+  const paint = new THREE.MeshPhysicalMaterial({ color: 0xa50e12, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.04 });
+  add(new THREE.SphereGeometry(1, 48, 32), paint, 0, 0.62, 0, car).scale.set(0.98, 0.42, 2.25);
+  add(new THREE.SphereGeometry(1, 48, 32), { color: 0x050607, roughness: 0.05 }, 0, 0.92, 0.1, car).scale.set(0.72, 0.42, 1.1);
+  for (const x of [-0.8, 0.8]) for (const z of [-1.4, 1.4]) add(new THREE.CylinderGeometry(0.34, 0.34, 0.26, 32).rotateZ(Math.PI / 2), { color: 0x0b0b0c, roughness: 0.7 }, x, 0.34, z, car);
+  for (const x of [-0.55, 0.55]) add(new THREE.BoxGeometry(0.42, 0.06, 0.05), { color: 0x200000, emissive: new THREE.Color(9, 0.35, 0.15) }, x, 0.72, 2.08, car);
+  scene.add(car);
+}
+const chart = new THREE.Group();
+{
+  const patch = (x, y, color, light) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), light ? new THREE.MeshBasicMaterial({ color: new THREE.Color(...color).multiplyScalar(light) }) : new THREE.MeshStandardMaterial({ color: new THREE.Color(...color), roughness: 0.9 }));
+    m.position.set(x, y, 0.02);
+    chart.add(m);
+  };
+  add(new THREE.PlaneGeometry(4.4, 2.5), { color: 0x0a0a0a, roughness: 1 }, 1.75, 0.95, 0, chart);
+  const colors = [[0.4, 0.09, 0.05], [0.75, 0.3, 0.03], [0.8, 0.62, 0.05], [0.06, 0.26, 0.05], [0.03, 0.12, 0.03], [0.02, 0.2, 0.3], [0.02, 0.06, 0.35], [0.55, 0.3, 0.2]];
+  for (let i = 0; i < 8; i++) {
+    patch(i * 0.5, 0, [0.9, 0.9, 0.9].map((v) => v * 0.56 ** i));
+    patch(i * 0.5, 0.5, colors[i]);
+    patch(i * 0.5, 1.0, [1, 0.82, 0.6], 0.06 * 2 ** i);
+    patch(i * 0.5, 1.5, [0.25, 0.5, 1], 0.06 * 2 ** i);
+  }
+  chart.position.set(-6.4, 1.3, -9);
+  chart.rotation.y = 0.35;
+  scene.add(chart);
+}
+
+// ---- view
+const player = new THREE.Vector3();
+const effects = { speed: 0, boost: 0, focus: new THREE.Vector2(0.5, 0.55), reducedMotion: false };
+camera.position.set(0, 2.3, 5.8);
+camera.rotation.set(-0.06, 0, 0);
+function draw(dt = 1 / 60) {
+  camera.updateMatrixWorld();
+  weather.update(dt, camera, player, 0);
+  road.uniforms.uColor.value = post.historyColor;
+  road.uniforms.uDepth.value = post.historyDepth;
+  road.uniforms.uMatrix.value.copy(post.historyViewProjection);
+  road.uniforms.uOn.value = post.historyColor && frames > 0 ? 1 : 0;
+  post.render(scene, camera, dt, effects);
+  frames++;
+}
+let frames = 0;
+window.fx = ({ focus, ...rest }) => { Object.assign(effects, rest); if (focus) effects.focus.set(...focus); for (let i = 0; i < 3; i++) draw(); };
+window.weather = async (id) => { await weather.load(id); post.setGrade(weather.preset); for (let i = 0; i < 3; i++) draw(); };
+window.quality = (level) => {
+  post.dispose();
+  quality = GRAPHICS[level];
+  post = new PostProcessing(renderer, quality);
+  post.setSize(Math.floor(size.w * size.ratio), Math.floor(size.h * size.ratio));
+  post.setGrade(weather.preset);
+  frames = 0;
+  for (let i = 0; i < 3; i++) draw();
+};
+
+const pixels = () => {
+  const gl = renderer.getContext(), data = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+  renderer.setRenderTarget(null);
+  gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, data);
+  return data;
+};
+window.match = () => {
+  const plain = { ...GRAPHICS.high, msaa: 0, bloom: false, motionBlur: false, ambientOcclusion: false, roadReflections: false };
+  const look = { ...weather.preset, image: { bloom: 0, vignette: 0 } };
+  const shots = [true, false].map((on) => {
+    post.dispose();
+    post = new PostProcessing(renderer, { ...plain, post: on });
+    post.setSize(Math.floor(size.w * size.ratio), Math.floor(size.h * size.ratio));
+    post.setGrade(look);
+    // Same shaders again, now with the other tone mapping.
+    draw(0);
+    draw(0);
+    return pixels();
+  });
+  let sum = 0, worst = 0, off = 0;
+  for (let i = 0; i < shots[0].length; i++) {
+    if (i % 4 === 3) continue;
+    const d = Math.abs(shots[0][i] - shots[1][i]);
+    sum += d;
+    worst = Math.max(worst, d);
+    if (d > 2) off++;
+  }
+  console.log(`[shot] with and without post: mean difference ${(sum / shots[0].length * 4 / 3).toFixed(3)} of 255, worst ${worst}, ${(off / shots[0].length * 400 / 3).toFixed(3)} % of the values differ by more than 2`);
+};
+
+/**
+ * Milliseconds of `work` on the graphics card. It works for a while first, because at rest the chip runs at a low
+ * clock, and the fastest round counts: other programs can only add time.
+ */
+async function timed(work, repeat = 8) {
+  const gl = renderer.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'), results = [];
+  const start = performance.now();
+  while (performance.now() - start < 1600) {
+    const q = gl.createQuery();
+    gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+    for (let i = 0; i < repeat; i++) work();
+    gl.endQuery(ext.TIME_ELAPSED_EXT);
+    gl.flush();
+    results.push(q);
+    if (results.length > 2) while (!gl.getQueryParameter(results[results.length - 3], gl.QUERY_RESULT_AVAILABLE)) await new Promise((r) => setTimeout(r, 0));
+  }
+  while (!gl.getQueryParameter(results.at(-1), gl.QUERY_RESULT_AVAILABLE)) await new Promise((r) => setTimeout(r, 2));
+  const ms = results.slice(results.length >> 1).map((q) => gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6 / repeat).sort((x, y) => x - y);
+  for (const q of results) gl.deleteQuery(q);
+  return ms[0];
+}
+window.gpu = async (w = 1920, h = 1080) => {
+  resize(w, h);
+  const empty = new THREE.Scene();
+  const run = (speed) => () => post.render(empty, camera, 1 / 60, { ...effects, speed, boost: 0 });
+  run(1)();
+  const still = await timed(run(0)), fast = await timed(run(1));
+  const target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: quality.msaa });
+  const bare = await timed(() => { renderer.setRenderTarget(target); renderer.render(empty, camera); });
+  target.dispose();
+  console.log(`[shot] ${quality.level} ${w}x${h}: ${still.toFixed(2)} ms standing, ${fast.toFixed(2)} ms at full speed, of which clearing and resolving an empty picture ${bare.toFixed(2)} ms`);
+};
+window.churn = (n = 6) => {
+  const before = { ...renderer.info.memory };
+  for (let i = 0; i < n; i++) {
+    for (const level of ['low', 'medium', 'ultra', 'high']) window.quality(level);
+    resize(900 + i * 40, 600, 1);
+    draw();
+  }
+  resize(innerWidth, innerHeight, 1);
+  window.quality('high');
+  const after = renderer.info.memory;
+  console.log(`[shot] ${n * 5} switches: textures ${before.textures} -> ${after.textures}, geometries ${before.geometries} -> ${after.geometries}, programs ${renderer.info.programs.length}, gl error ${renderer.getContext().getError()}`);
+};
+Object.assign(window, { scene, camera, renderer, system: weather, draw, timed, THREE });
+
+resize(innerWidth, innerHeight);
+await window.weather(query.get('weather') ?? 'golden-sunrise');
+window.ready = true;
+if (query.has('spin')) {
+  let last = performance.now();
+  const loop = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    effects.speed = 0.5 + 0.5 * Math.sin(now / 2500);
+    camera.position.z -= dt * 60 * effects.speed;
+    if (camera.position.z < -300) camera.position.z = 5.8;
+    car.position.z = camera.position.z - 5.8;
+    player.copy(car.position);
+    draw(dt);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+</script></html>

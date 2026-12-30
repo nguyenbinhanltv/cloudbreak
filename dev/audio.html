@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Audio bench</title>
+<style>
+  :root { color-scheme: dark; font: 14px/1.5 system-ui, sans-serif; }
+  body { margin: 0; padding: 24px; background: #14171a; color: #dfe3e6; display: grid; gap: 20px; max-width: 1080px; }
+  h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  h2 { font-size: 12px; margin: 0 0 8px; font-weight: 600; color: #93a0a8; }
+  p { margin: 0; color: #93a0a8; }
+  button { font: inherit; color: inherit; background: #232a2f; border: 1px solid #343e45; border-radius: 6px; padding: 5px 11px; margin: 0 6px 6px 0; cursor: pointer; }
+  button:hover { background: #2e383f; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #ffb765; outline-offset: 2px; }
+  button[aria-pressed="true"] { background: #7a4a17; border-color: #b0722e; }
+  label { display: inline-grid; grid-template-columns: 80px 150px 44px; align-items: center; margin-right: 18px; }
+  canvas { width: 100%; height: 260px; background: #000; border-radius: 6px; }
+  output { font-variant-numeric: tabular-nums; }
+</style>
+<h1>Audio bench</h1>
+<p>Plays the real AudioManager with a fake car. Free drive: W gas, S brake, Space slide, Shift boost.</p>
+<section><h2>Scenes</h2><div id="scenes"></div></section>
+<section><h2>Single sounds</h2><div id="shots"></div></section>
+<section><h2>Volumes</h2><div id="volumes"></div></section>
+<section><h2>Output: 40 Hz to 16 kHz, 90 dB</h2><canvas id="view" width="1080" height="260"></canvas><output id="meter"></output></section>
+<script type="module">
+import { AudioManager } from '/src/audio/AudioManager.ts';
+import { ENGINE_KINDS } from '/src/audio/dsp/engineProfiles.ts';
+import { SOUND_NAMES } from '/src/audio/dsp/oneshots.ts';
+import { PLACES } from '/tests/audio/places.ts';
+import { Rehearsal } from '/tests/audio/rehearsal.ts';
+import { SCENARIOS, Stage } from '/tests/audio/scenarios.ts';
+
+const STEP = 1 / 60;
+const NOMINAL = { master: 0.8, engine: 0.8, effects: 0.8, ambience: 0.8 };
+
+/** A track with a sound plan of its own is heard with that one, the others with the drafts of the tests. */
+for (const [file, load] of Object.entries(import.meta.glob('/src/tracks/*/sound.ts'))) {
+  const id = file.split('/').at(-2);
+  if (PLACES[id]) PLACES[id].sound = (await load()).sound;
+}
+
+/** Puts a scene on: a small play with a fake car, or the real race simulation on the autopilot. */
+function perform(audio, scene) {
+  if (scene.race) {
+    const game = new Rehearsal(audio, 7, scene.place);
+    return { seconds: scene.seconds, frame: game.frame, events: game.events, step: (dt) => game.step(dt) };
+  }
+  if (scene.begin) scene.begin(audio); else audio.startRace(scene.rivals ?? 0);
+  const stage = new Stage(audio, scene.rivals ?? 0);
+  return { seconds: scene.seconds, frame: stage.frame, step: (dt, t) => { scene.run(stage, t, dt); if (!scene.begin) stage.step(dt); } };
+}
+// `race` is Hải Vân, `race:mapileng` and so on the others.
+const SCENES = { ...SCENARIOS, race: { seconds: 150, race: true } };
+for (const [id, place] of Object.entries(PLACES)) SCENES[`race:${id}`] = { seconds: Math.ceil(35 + place.track.length / 30), race: true, place };
+
+// ---------------------------------------------------------------- offline renders for tools/audio-render.mjs
+
+const encode = (channel) => {
+  const bytes = new Uint8Array(channel.buffer, channel.byteOffset, channel.byteLength);
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return btoa(text);
+};
+
+/** Runs a scene through the real graph, faster than real time. The script steps at 60 Hz of audio time. */
+window.renderScene = async (name, options = {}) => {
+  const scene = SCENES[name];
+  const rate = options.rate ?? 48000;
+  const seconds = options.seconds ?? scene.seconds;
+  const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
+  const audio = new AudioManager({ context: () => ctx });
+  audio.setVolumes({ ...NOMINAL, ...options.volumes });
+  if (options.engine && !ENGINE_KINDS.includes(options.engine)) throw new Error(`no engine "${options.engine}", there are ${ENGINE_KINDS.join(', ')}`);
+  if (options.engine) audio.setPlayerEngine(options.engine);
+  window.stand = 'sounds';
+  await audio.unlock();
+  await audio.bank.loaded;
+  await 0;
+  window.stand = 'render';
+  const play = perform(audio, scene);
+  play.step(STEP, 0);
+  // A step that throws must not leave the render waiting for ever.
+  let problem = null;
+  for (let k = 1; k * STEP < seconds - 0.01; k++) {
+    void ctx.suspend(k * STEP).then(() => {
+      try { if (!problem) play.step(STEP, k * STEP); } catch (error) { problem = error; } finally { void ctx.resume(); }
+    });
+  }
+  const start = performance.now();
+  const buffer = await ctx.startRendering();
+  const ms = performance.now() - start;
+  audio.dispose();
+  if (problem) throw problem;
+  return { rate, ms, events: play.events, left: encode(buffer.getChannelData(0)), right: encode(buffer.getChannelData(1)) };
+};
+
+/** Pure cost of the audio thread: a fixed, busy state without interruptions. Returns percent of one core. */
+window.measureLoad = async (name, at, seconds = 20) => {
+  const scene = SCENARIOS[name];
+  const ctx = new OfflineAudioContext(2, 48000 * seconds, 48000);
+  const audio = new AudioManager({ context: () => ctx });
+  await audio.unlock();
+  await audio.bank.loaded;
+  const play = perform(audio, scene);
+  // Bring the scene to the wanted moment, then hold it; the gate is kept open by hand.
+  for (let t = 0; t < at; t += STEP) play.step(STEP, t);
+  if (!scene.begin) {
+    const { gain } = audio.mixer.world;
+    gain.cancelScheduledValues(0);
+    gain.setValueAtTime(1, 0);
+  }
+  const start = performance.now();
+  await ctx.startRendering();
+  const ms = performance.now() - start;
+  audio.dispose();
+  return (100 * ms) / (seconds * 1000);
+};
+
+// ---------------------------------------------------------------- listening
+
+const volumes = { ...NOMINAL };
+let audio = null;
+let play = null;
+const keys = new Set();
+const $ = (id) => document.getElementById(id);
+
+async function begin() {
+  if (!audio) audio = new AudioManager();
+  audio.setVolumes(volumes);
+  await audio.unlock();
+  await audio.bank?.loaded;
+  if (!audio.analyser && audio.mixer) {
+    audio.analyser = audio.ctx.createAnalyser();
+    audio.analyser.fftSize = 4096;
+    audio.analyser.smoothingTimeConstant = 0.2;
+    audio.mixer.output.connect(audio.analyser);
+  }
+}
+function halt() {
+  play = null;
+  audio?.stopRace();
+  audio?.menuAmbience(false);
+  for (const b of document.querySelectorAll('#scenes button')) b.setAttribute('aria-pressed', 'false');
+}
+const free = { seconds: Infinity, rivals: 3, run: ({ player, rivals, emit, frame }, t, dt) => {
+  if (t < 0.02) rivals.forEach((r, i) => { r.s = 10 + 12 * i; });
+  frame.wall = 0.4;
+  const boost = keys.has('ShiftLeft') ? 3 : 0;
+  if (boost !== player.boostLevel) { emit(boost ? 'boost:start' : 'boost:end', { vehicle: 0, level: boost }); player.boostLevel = boost; }
+  const slide = keys.has('Space') ? 0.85 : 0;
+  if (slide && !player.drifting) emit('drift:start', { vehicle: 0 });
+  player.slide(slide);
+  player.drive(dt, keys.has('KeyW') ? 1 : 0, keys.has('KeyS') ? 0.8 : 0);
+  rivals.forEach((r) => r.drive(dt, r.s > player.s + 15 ? 0.3 : 0.9, r.speed > player.speed + 12 ? 0.4 : 0));
+} };
+function button(parent, label, action) {
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.onclick = () => action(b);
+  parent.append(b);
+}
+for (const [name, scene] of [...Object.entries(SCENES), ['free drive', free]]) {
+  button($('scenes'), name, async (b) => {
+    halt();
+    await begin();
+    play = { ...perform(audio, scene), t: 0 };
+    b.setAttribute('aria-pressed', 'true');
+    b.blur();
+  });
+}
+button($('scenes'), 'stop', halt);
+for (const name of SOUND_NAMES) button($('shots'), name, async () => { await begin(); audio.bank.play(name, audio.mixer.ui, { gain: 1 }); });
+for (const key of Object.keys(volumes)) {
+  const label = document.createElement('label');
+  label.innerHTML = `<span>${key}</span><input type="range" min="0" max="1" step="0.01" value="${volumes[key]}"><output>${volumes[key]}</output>`;
+  label.querySelector('input').oninput = (e) => { volumes[key] = Number(e.target.value); label.querySelector('output').textContent = volumes[key]; audio?.setVolumes(volumes); };
+  $('volumes').append(label);
+}
+addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'Space') e.preventDefault(); });
+addEventListener('keyup', (e) => keys.delete(e.code));
+
+const canvas = $('view');
+const g = canvas.getContext('2d');
+let last = performance.now();
+let bins = null;
+let wave = null;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (play) {
+    play.step(dt, play.t);
+    play.t += dt;
+    if (play.t > play.seconds) halt();
+  }
+  const analyser = audio?.analyser;
+  if (!analyser) return;
+  bins ??= new Float32Array(analyser.frequencyBinCount);
+  wave ??= new Float32Array(analyser.fftSize);
+  analyser.getFloatFrequencyData(bins);
+  analyser.getFloatTimeDomainData(wave);
+  const { width, height } = canvas;
+  g.drawImage(canvas, -2, 0);
+  for (let y = 0; y < height; y++) {
+    const f = 40 * 400 ** (1 - y / height);
+    const v = Math.max(0, Math.min(1, (bins[Math.round((f * analyser.fftSize) / audio.ctx.sampleRate)] + 105) / 90));
+    g.fillStyle = `hsl(${280 - 240 * v} 90% ${v * 62}%)`;
+    g.fillRect(width - 2, y, 2, 1);
+  }
+  let sum = 0;
+  let peak = 0;
+  for (const v of wave) { sum += v * v; peak = Math.max(peak, Math.abs(v)); }
+  const db = (x) => (20 * Math.log10(x + 1e-6)).toFixed(1);
+  $('meter').textContent = `rms ${db(Math.sqrt(sum / wave.length))} dB, peak ${db(peak)} dB, ${play ? play.t.toFixed(1) : '0.0'} s`;
+}
+requestAnimationFrame(frame);
+/** For tools/audio-live.mjs. */
+window.bench = { AudioManager, begin, get audio() { return audio; }, get play() { return play; } };
+window.ready = true;
+</script>
+</html>

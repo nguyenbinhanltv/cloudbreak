@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Kinds of water</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas id="c"></canvas>
+<script type="module">
+/**
+ * Kinds of water over invented land (dev/water-places.ts).
+ *   /dev/water-kinds.html?place=coast|canyon&weather=tropical-noon&quality=high
+ * Helpers: see dev/water-kit.ts.
+ */
+import * as THREE from 'three';
+import { WaterSystem } from '/src/world/WaterSystem.ts';
+import { flat, open, patch, play, quality } from './water-kit.ts';
+import { PLACES } from './water-places.ts';
+
+const query = new URLSearchParams(location.search);
+const place = PLACES[query.get('place') ?? 'coast'];
+const stage = open();
+const { scene, renderer, weather, post } = stage;
+await weather.load(query.get('weather') ?? place.weather);
+post.setGrade(weather.preset);
+for (const p of place.patches) patch(scene, place.heightAt, place.paint, ...p);
+const water = new WaterSystem();
+const road = { x: place.road.map((p) => p[0]), z: place.road.map((p) => p[1]) };
+const t0 = performance.now();
+await water.load({ scene, renderer, path: road, world: { water: place.plan }, quality, assets: stage.assets, terrain: flat(place.heightAt), sunDirection: weather.sunDirection });
+console.log(`[shot] water loaded in ${(performance.now() - t0).toFixed(0)} ms`);
+play(stage, [water], { water });
+at(...place.start);
+window.ready = true;
+</script></html>

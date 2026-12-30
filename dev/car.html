@@ -1,0 +1,289 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>SAO LA</title>
+<style>
+html,body{margin:0;height:100%;background:#101113;overflow:hidden;font:13px system-ui;color:#dfe3e6}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}#sheet{display:none}
+#ui{position:fixed;left:12px;bottom:12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#ui button,#ui select{height:28px;border:1px solid #fff3;border-radius:6px;background:#0008;color:inherit;font:inherit}
+#ui button.swatch{width:28px}
+</style>
+<canvas id="c"></canvas><canvas id="sheet"></canvas><div id="ui"></div>
+<script type="module">
+/**
+ * The car on its own.
+ *   /dev/car.html?env=studio|sky|zebra|<weather id>&quality=high&detail=showroom|player|opponent&paint=0&post=1
+ * Drag to orbit. Helpers for tools/shot.mjs --eval:
+ *   sheet(['chase','rear34'], cols)       several views in one picture (names in VIEWS)
+ *   set({brake:1, steerAngle:.5, bodyRoll:.05, aero:1, boostLevel:3, travel:[..4], spin:1, speed:60, wetness:1, headlights:true})
+ *   paint(index | '#hex')   paints(view)   one tile per colour
+ *   lods()                                full, middle and far model side by side
+ *   play(seconds)                         lets lamps, wing and wheels settle
+ *   garage('menu' | 'garage')             the car in the scene behind the menus
+ */
+import '/src/ui/styles.css';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { AssetManager } from '/src/core/AssetManager.ts';
+import { GRAPHICS } from '/src/config/GraphicsConfig.ts';
+import { PAINTS, VEHICLES } from '/src/config/VehicleConfig.ts';
+import { WEATHERS } from '/src/config/WeatherPresets.ts';
+import { PostProcessing } from '/src/effects/PostProcessing.ts';
+import { WeatherSystem } from '/src/world/WeatherSystem.ts';
+import { VehicleModel } from '/src/vehicle/VehicleModel.ts';
+
+const query = new URLSearchParams(location.search);
+const env = query.get('env') ?? 'studio';
+const quality = GRAPHICS[query.get('quality') ?? 'high'];
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.info.autoReset = false;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 30000);
+const assets = new AssetManager('/');
+assets.maxAnisotropy = quality.anisotropy;
+
+// ---- surroundings
+const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a3b3d, roughness: 0.75 }));
+ground.receiveShadow = true;
+// The game darkens the road below every car; without that a car seems to hover.
+const parked = { value: [0, 1e3, 1e3] };
+ground.material.onBeforeCompile = (shader) => {
+  shader.uniforms.uParked = parked;
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFloor;').replace('#include <project_vertex>', '#include <project_vertex>\nvFloor = transformed;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFloor;\nuniform float uParked[3];').replace('#include <opaque_fragment>', `
+for (int i = 0; i < 3; i++) {
+  vec2 at = abs(vec2(vFloor.x - uParked[i], vFloor.z));
+  vec2 under = at - vec2(0.78, 2.0);
+  float gap = length(max(under, 0.0)) + min(max(under.x, under.y), 0.0);
+  vec2 tyre = (at - vec2(0.83, 1.35)) / vec2(0.2, 0.26);
+  outgoingLight *= 1.0 - max(0.88 * (1.0 - smoothstep(-0.35, 0.5, gap)), 0.97 * exp(-dot(tyre, tyre)));
+}
+#include <opaque_fragment>`);
+};
+scene.add(ground);
+let weather = null;
+let grade = { grade: { gain: [1, 1, 1], contrast: 1.3, saturation: 1, shadows: [1, 1, 1], highlights: [1, 1, 1] }, exposure: 1, image: { bloom: 0.6, vignette: 0.15 } };
+const key = (color, power, x, y, z, size) => {
+  const sun = new THREE.DirectionalLight(color, power);
+  sun.position.set(x, y, z);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: 1, far: 60 });
+  sun.shadow.normalBias = 0.02;
+  sun.shadow.radius = 4;
+  scene.add(sun);
+};
+const surround = (fragment) => {
+  const sky = new THREE.Scene();
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(10, 64, 48), new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 p; float s(float a, float b, float x){ return smoothstep(a, b, x); } void main(){ vec3 d = normalize(p); vec3 c = vec3(0.0); ${fragment} gl_FragColor = vec4(c, 1.0); }`,
+  }));
+  sky.add(dome);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(sky, 0, 0.1, 100, { size: 512 }).texture;
+  scene.background = scene.environment;
+  scene.backgroundBlurriness = 0.35;
+};
+if (env === 'studio') {
+  // Two long soft boxes overhead, a softer one between them, dim walls.
+  surround(`
+    c = vec3(0.035) + 0.09 * s(-0.05, 0.35, d.y) * s(1.0, 0.3, d.y);
+    vec2 q = d.xz / max(d.y, 1e-3) * 3.2;
+    float on = step(0.02, d.y);
+    c += on * 9.0 * s(0.52, 0.38, abs(abs(q.x) - 2.3)) * s(5.0, 4.4, abs(q.y));
+    c += on * 4.5 * s(0.65, 0.5, abs(q.x)) * s(3.4, 2.8, abs(q.y));
+    c += 1.0 * s(0.86, 0.97, abs(d.z)) * s(-0.02, 0.05, d.y) * s(0.5, 0.2, d.y);
+    if (d.y < 0.0) c = vec3(0.045);`);
+  scene.backgroundIntensity = 0.6;
+  key(0xffffff, 1.1, 1.5, 9, 1, 5);
+  ground.material.color.set(0x2a2b2d);
+} else if (env === 'zebra') {
+  // Stripes along the car: every lump or pinch in the bodywork bends them.
+  surround('c = vec3(mix(0.02, 1.6, s(-0.12, 0.12, sin(atan(d.x, abs(d.y) + 1e-4) * 26.0))));');
+  scene.backgroundIntensity = 0.15;
+} else if (env === 'sky') {
+  const sun = new THREE.Vector3(0.75, 0.36, -0.42).normalize();
+  surround(`
+    vec3 sun = vec3(${sun.toArray().map((v) => v.toFixed(4)).join(',')});
+    float k = max(dot(d, sun), 0.0);
+    c = mix(vec3(0.95, 0.74, 0.56), vec3(0.20, 0.36, 0.66), s(0.0, 0.55, d.y)) * 0.9;
+    float wisps = sin(d.x * 6.0 + 2.0 * sin(d.z * 5.0)) * sin(d.z * 8.0 + d.y * 11.0);
+    c += vec3(0.5, 0.42, 0.36) * s(0.1, 0.9, wisps) * s(0.05, 0.3, d.y);
+    c += vec3(1.4, 0.85, 0.42) * pow(k, 14.0) + vec3(60.0, 42.0, 24.0) * s(0.9975, 0.9990, k);
+    if (d.y < 0.0) c = mix(vec3(0.20, 0.17, 0.14), vec3(0.055, 0.060, 0.055), s(0.0, -0.25, d.y));`);
+  scene.backgroundIntensity = 0.8;
+  key(0xffdcb4, 4.2, sun.x * 20, sun.y * 20, sun.z * 20, 6);
+} else {
+  weather = new WeatherSystem(renderer, scene, quality);
+  await weather.load(env);
+  grade = weather.preset;
+}
+const post = query.get('post') === '0' ? null : new PostProcessing(renderer, quality);
+post?.setGrade(grade);
+
+// ---- cars
+const modelPath = query.get('model') ?? 'models/vehicles/saola.glb';
+const rest = () => ({
+  id: 'player', isPlayer: true, position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), velocity: new THREE.Vector3(),
+  s: 0, d: 0, speed: 0, forwardSpeed: 0, lateralSpeed: 0, slipAngle: 0, yawRate: 0, steerAngle: 0, longAccel: 0, latAccel: 0, throttle: 0, brake: 0,
+  spec: VEHICLES.find((v) => modelPath.includes(v.id)) ?? VEHICLES[0],
+  rpm: 0, gear: 1, grounded: true, airTime: 0, drifting: false, driftDistance: 0, energy: 0, boostLevel: 0, bodyRoll: 0, bodyPitch: 0, bodyHeave: 0,
+  aero: 0, scraping: 0, surface: 'asphalt', wetness: 0,
+  wheels: [0, 1, 2, 3].map(() => ({ position: new THREE.Vector3(), spin: 0, suspension: 0, slip: 0, contact: true })),
+});
+const cars = [];
+async function addCar(detail, paintHex, x = 0, distance = null) {
+  const model = await VehicleModel.load(assets, { modelPath, paintHex, detail, quality });
+  const t = rest();
+  t.position.x = x;
+  scene.add(model.root);
+  parked.value[cars.length] = x;
+  cars.push({ model, t, distance });
+  return model;
+}
+const hexOf = (p) => (typeof p === 'string' && p.startsWith('#') ? p : PAINTS[Number(p) || 0].hex);
+await addCar(query.get('detail') ?? 'showroom', hexOf(query.get('paint') ?? 0));
+
+// ---- views in car space: eye, target, vertical field of view
+const VIEWS = {
+  chase: [[0, 2.3, 5.8], [0, 0.92, -5.5], 52], boost: [[0, 2.2, 6.3], [0, 0.92, -8], 64], rear: [[0, 1.15, 6.6], [0, 0.62, 0], 22], rear34: [[3.3, 1.35, 4.9], [0.05, 0.55, 0.35], 26],
+  front34: [[3.5, 1.25, -4.7], [0.05, 0.52, -0.3], 26], side: [[8.5, 0.75, 0], [0, 0.6, 0], 18.5], top: [[0, 11, 0.01], [0, 0.5, 0], 27], front: [[0, 0.95, -7.2], [0, 0.58, 0], 20],
+  high34: [[2.6, 2.9, 3.9], [0.05, 0.6, 0.5], 32], tail: [[1.25, 1.25, 3.9], [0.22, 0.62, 1.9], 32], nose: [[1.35, 0.95, -3.8], [0.32, 0.5, -1.7], 30], wheel: [[3, 0.55, -1.55], [0.9, 0.36, -1.32], 20],
+  wheelr: [[3, 0.6, 1.85], [0.9, 0.37, 1.33], 20], cockpit: [[-1.9, 1.75, -2.6], [-0.15, 0.82, -0.15], 22], lamp: [[2.1, 1.05, -3.3], [0.72, 0.58, -1.88], 14], flank: [[3.4, 1, 0.9], [0.8, 0.52, 0.35], 30],
+  corner: [[2.1, 1.05, 3.7], [0.74, 0.68, 2], 20], haunch: [[3.4, 1.45, 2.6], [0.8, 0.66, 1.25], 22], fender: [[3.3, 1.35, -3.2], [0.75, 0.6, -1.45], 20], pipes: [[0.5, 0.95, 3.6], [0, 0.6, 2.1], 26],
+  menu: [[5, 1.18, -7], [0, 0.62, 0], 24], garage: [[6.8, 1.55, -4.6], [0, 0.55, 0], 24], hood: [[0, 1.02, -0.55], [0, 0.92, -8], 66], low: [[-2.2, 0.35, 4.6], [0, 0.6, 0.6], 34],
+};
+const controls = new OrbitControls(camera, canvas);
+let running = !query.has('still');
+const clock = new THREE.Timer();
+const fx = { speed: 0, boost: 0, focus: new THREE.Vector2(0.5, 0.5), reducedMotion: true };
+const anchor = new THREE.Vector3();
+
+function place(name) {
+  const [eye, at, fov] = typeof name === 'string' ? VIEWS[name] : name;
+  camera.position.set(...eye);
+  controls.target.set(...at);
+  camera.fov = fov;
+  camera.lookAt(...at);
+}
+/** The car stays where it is, but its wheels turn as fast as the telemetry says. */
+const roll = (dt) => cars.forEach(({ t }) => t.wheels.forEach((w, i) => (w.spin += (t.speed / (i < 2 ? 0.345 : 0.36)) * dt)));
+function draw(dt = 0, width = innerWidth, height = innerHeight) {
+  if (canvas.width !== width || canvas.height !== height) {
+    renderer.setSize(width, height, false);
+    post?.setSize(width, height, 1);
+  }
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  roll(dt);
+  for (const { model, t, distance } of cars) model.update(dt, t, distance === null ? camera.position : anchor.set(t.position.x, 0, distance));
+  weather?.update(dt, camera, cars[0].t.position, 0);
+  renderer.info.reset();
+  if (post) post.render(scene, camera, dt || 1 / 60, fx);
+  else renderer.render(scene, camera);
+}
+const stats = () => `calls ${renderer.info.render.calls} tris ${renderer.info.render.triangles} programs ${renderer.info.programs.length} textures ${renderer.info.memory.textures}`;
+function set(o) {
+  const { travel, spin, headlights, ...rest } = o;
+  for (const { model, t } of cars) {
+    Object.assign(t, rest);
+    // Unless told otherwise the wheels stay on the flat ground, however the body leans.
+    t.wheels.forEach((w, i) => (w.suspension = travel?.[i] ?? -t.bodyHeave - t.bodyPitch * (i < 2 ? 1.35 : -1.35) - t.bodyRoll * (i % 2 ? 0.82 : -0.82)));
+    if (spin !== undefined) t.wheels.forEach((w) => (w.spin = spin));
+    if (headlights !== undefined) model.setHeadlights(headlights);
+  }
+  play(1.5);
+}
+function play(seconds) {
+  for (let k = 0; k < seconds * 30; k++) {
+    roll(1 / 30);
+    for (const { model, t } of cars) model.update(1 / 30, t, camera.position);
+  }
+}
+/** Several views in one picture. `prepare(index)` may change the car before each tile. */
+function sheet(names, cols = Math.ceil(Math.sqrt(names.length)), prepare = null) {
+  running = false;
+  const out = document.getElementById('sheet');
+  const rows = Math.ceil(names.length / cols);
+  const w = Math.floor(innerWidth / cols), h = Math.floor(innerHeight / rows);
+  out.width = w * cols;
+  out.height = h * rows;
+  out.style.display = 'block';
+  document.getElementById('ui').style.display = 'none';
+  const g = out.getContext('2d');
+  g.fillRect(0, 0, out.width, out.height);
+  names.forEach((name, i) => {
+    prepare?.(i);
+    place(name);
+    for (let k = 0; k < 2; k++) draw(1 / 60, w, h);
+    g.drawImage(canvas, (i % cols) * w, Math.floor(i / cols) * h);
+  });
+  return stats();
+}
+const paint = (p) => cars.forEach(({ model }) => model.setPaint(hexOf(p)));
+const paints = (view = 'rear34', cols = 3) => sheet(PAINTS.map(() => view), cols, (i) => paint(i));
+async function lods() {
+  while (cars.length) {
+    const { model } = cars.pop();
+    model.root.removeFromParent();
+    model.dispose();
+  }
+  await addCar('opponent', hexOf(0), -2.6, 5);
+  await addCar('opponent', hexOf(0), 0, 40);
+  await addCar('opponent', hexOf(0), 2.6, 200);
+}
+
+let room = null;
+async function garage(pose = 'menu') {
+  running = false;
+  if (!room) {
+    const { GarageScene } = await import('/src/world/GarageScene.ts');
+    room = new GarageScene(renderer, assets, quality);
+    post?.setGrade(GarageScene.grade);
+    await room.load();
+    await room.show(modelPath, hexOf(query.get('paint') ?? 0));
+  }
+  renderer.setSize(innerWidth, innerHeight, false);
+  post?.setSize(innerWidth, innerHeight, 1);
+  room.resize(innerWidth, innerHeight);
+  room.camera.updateProjectionMatrix();
+  room.setPose(pose);
+  for (let k = 0; k < 240; k++) room.update(1 / 30);
+  for (let k = 0; k < 3; k++) {
+    renderer.info.reset();
+    room.render({ render: (scene, camera, dt, fx) => (post ? post.render(scene, camera, dt, fx) : renderer.render(scene, camera)) }, 1 / 60, true);
+  }
+  ui.style.display = 'none';
+  return stats();
+}
+
+// ---- controls for people
+const ui = document.getElementById('ui');
+PAINTS.forEach((p, i) => {
+  const b = Object.assign(document.createElement('button'), { className: 'swatch', title: p.name, onclick: () => paint(i) });
+  b.style.background = p.hex;
+  ui.append(b);
+});
+const select = document.createElement('select');
+for (const id of ['studio', 'sky', 'zebra', ...WEATHERS.map((w) => w.id)]) select.append(new Option(id, id, false, id === env));
+select.onchange = () => { query.set('env', select.value); location.search = query; };
+ui.append(select);
+for (const [label, action] of [['phanh', { brake: 1, aero: 1 }], ['tăng tốc', { boostLevel: 3, aero: 0.1 }], ['đèn', { headlights: true }], ['lái', { steerAngle: 0.5, bodyRoll: 0.04 }], ['nghỉ', { brake: 0, aero: 0, boostLevel: 0, headlights: false, steerAngle: 0, bodyRoll: 0 }]]) {
+  ui.append(Object.assign(document.createElement('button'), { textContent: label, onclick: () => set(action) }));
+}
+Object.assign(window, { sheet, garage, set, play, paint, paints, lods, place, draw, stats, cars, scene, camera, renderer, VIEWS, THREE, addCar });
+place(query.get('view') ?? 'menu');
+(function loop() {
+  requestAnimationFrame(loop);
+  if (!running) return;
+  controls.update();
+  clock.update();
+  draw(Math.min(0.05, clock.getDelta()));
+})();
+window.ready = true;
+</script></html>

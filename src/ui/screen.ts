@@ -1,0 +1,47 @@
+import type { GameCatalog, GameMode, RaceConfig, Settings, TrackRecord } from '../core/types';
+import type { Language } from '../i18n';
+import type { Championship } from '../racing/Championship';
+import type { UIActions } from './UIManager';
+
+export type ScreenName = 'main' | 'tracks' | 'setup' | 'vehicles' | 'garage' | 'challenges' | 'settings' | 'pause' | 'results' | 'photo' | 'season' | 'podium';
+
+/** One full page of the interface. Only the top one is shown and receives input. */
+export interface Screen {
+  readonly el: HTMLElement;
+  /** Element that takes the focus when the screen opens and nothing was focused before. */
+  first(): HTMLElement | null;
+  /** Escape, the B button and the back arrow. */
+  back(): void;
+  /** Q and E, or the shoulder buttons. */
+  tab?(step: 1 | -1): void;
+  /** Start button of a gamepad. */
+  start?(): void;
+  opened?(): void;
+  closed?(): void;
+  /** Photo mode: every key except Escape, Enter and F belongs to the camera. */
+  readonly sharesKeys?: boolean;
+}
+
+/** What the screens may use of the manager. */
+export interface Shell {
+  readonly catalog: GameCatalog;
+  readonly actions: UIActions;
+  /** Edited in place; `startRace` hands out copies. */
+  readonly selection: RaceConfig;
+  /** The weather the player has chosen for a track, by track id. Edited in place. */
+  readonly weathers: Record<string, string>;
+  /** The paint the player has given to a car, by vehicle id. Edited in place. */
+  readonly paints: Record<string, string>;
+  readonly settings: Settings;
+  readonly championship: Championship;
+  /** On touch screens the car accelerates by itself until the player decides otherwise. */
+  autoAccelerates(): boolean;
+  setAutoAccelerate(on: boolean): void;
+  record(trackId: string, mode: GameMode, vehicleId?: string): TrackRecord | null;
+  open(name: ScreenName): void;
+  back(): void;
+  startRace(): void;
+  applySettings(): void;
+  /** Builds every page again in the other language and stays where the player is. */
+  setLanguage(language: Language): void;
+}

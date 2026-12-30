@@ -1,0 +1,240 @@
+/* The championship: its page between two races, the ceremony, and what the results of its races have more than others. */
+
+.vn[data-page='season'] .shade { background: rgb(11 13 15 / 0.955); }
+.vn[data-page='podium'] .shade {
+  background:
+    linear-gradient(90deg, rgb(10 12 14 / 0.92) 0%, rgb(10 12 14 / 0.84) 30%, rgb(10 12 14 / 0.3) 48%, rgb(10 12 14 / 0) 62%),
+    linear-gradient(0deg, rgb(10 12 14 / 0.86) 0%, rgb(10 12 14 / 0.62) 20%, rgb(10 12 14 / 0) 36%);
+}
+
+/* ── The road of the season ────────────────────────────────────────────────────────────────────── */
+
+.page-season > .heading { position: absolute; top: var(--edge-y); left: var(--edge-x); margin: 0; }
+.page-season .heading-detail { display: flex; }
+.page-season .heading-detail > span + span::before { content: ''; display: inline-block; width: 1px; height: 0.78em; margin: 0 calc(17 * var(--u)); background: currentColor; opacity: 0.5; vertical-align: -0.06em; }
+/* Its height goes with its width, so a very wide window must not stretch it. */
+.season-top { position: absolute; top: calc(196 * var(--u)); right: var(--edge-r); left: var(--edge-x); max-width: calc(1712 * var(--u)); }
+.season-plan { display: block; width: 100%; height: auto; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.leg-road { stroke: rgb(248 242 232 / 0.24); stroke-width: 5; }
+.leg-road[data-state='next'] { stroke: rgb(248 242 232 / 0.8); }
+.leg-road[data-state='done'] { stroke: rgb(248 242 232 / 0.16); }
+.leg-link { stroke: rgb(248 242 232 / 0.24); stroke-width: 2.5; stroke-dasharray: 0.1 9; }
+.leg-lit { stroke-width: 6; stroke-dasharray: 100 200; }
+.leg-latest { animation: lit 1.5s var(--ease) 0.4s both; }
+.leg-glint { stroke: #ffb547; stroke-width: 7; stroke-dasharray: 5 200; opacity: 0; animation: glint 4.2s cubic-bezier(0.4, 0, 0.6, 1) 0.5s infinite; }
+.leg-start { fill: var(--graphite); stroke: rgb(248 242 232 / 0.45); stroke-width: 3; }
+.leg-start:not([data-state='coming']) { stroke: var(--white); }
+.leg-finish { stroke: rgb(248 242 232 / 0.45); stroke-width: 5; stroke-linecap: butt; }
+.leg-finish:not([data-state='coming']) { stroke: var(--white); }
+
+.season-legs { display: grid; grid-template-columns: repeat(var(--legs), minmax(0, 1fr)); margin: calc(14 * var(--u)) 0 0; padding: 0; list-style: none; }
+.season-legs li { min-width: 0; padding-right: calc(16 * var(--u)); white-space: nowrap; }
+.season-legs b { display: block; color: var(--soft); font-size: var(--t-body); font-weight: 580; font-stretch: 106%; }
+.season-legs span { color: var(--faint); font: 500 var(--t-small) / 1.3 var(--figures); font-variant-numeric: tabular-nums; }
+.season-legs li[data-state='coming'] b { color: var(--faint); }
+.season-legs li[data-state='next'] :is(b, span) { color: var(--white); }
+.season-legs li[data-state='next'] span { color: var(--amber); font-family: var(--display); }
+.season-legs li[data-state='done'] span { color: var(--white); }
+.season-legs small { margin-left: 0.6em; color: var(--soft); }
+.season-legs .sun { display: inline-block; margin-right: 0.4em; vertical-align: -0.08em; }
+
+/* ── Left: what comes next ─────────────────────────────────────────────────────────────────────── */
+
+.season-next { position: absolute; top: calc(474 * var(--u)); left: var(--edge-x); width: calc(800 * var(--u)); }
+.season-next .track-head h3 { font-size: calc(92 * var(--u)); }
+.season-next .facts { margin-top: calc(28 * var(--u)); gap: calc(14 * var(--u)) calc(44 * var(--u)); }
+.season-note { margin-top: calc(26 * var(--u)); color: var(--soft); font-size: var(--t-small); text-wrap: pretty; }
+.season-note > span { display: block; }
+.season-next .track-subtitle { text-wrap: balance; }
+.season-about { font-size: var(--t-lead); font-weight: 520; line-height: 1.35; text-wrap: balance; }
+.season-next .rows { margin-top: calc(14 * var(--u)); }
+.season-car { min-height: max(38px, calc(52 * var(--u))); display: flex; align-items: center; font-size: var(--t-body); font-weight: 600; }
+.season-best { min-height: 1.45em; margin-top: calc(12 * var(--u)); color: var(--soft); font-size: var(--t-small); }
+.season-rules { margin: calc(8 * var(--u)) 0 0; padding: 0; color: var(--faint); font-size: var(--t-tiny); line-height: 1.42; list-style: none; text-wrap: pretty; }
+.season-rules li + li { margin-top: calc(5 * var(--u)); }
+.page-season > .actions, .page-podium > .actions { position: absolute; bottom: calc(112 * var(--u)); left: var(--edge-x); }
+
+/* Giving up is not among the things one does here: it stands apart and stays quiet until it has the focus. */
+.vn .page-season > .quiet { position: absolute; top: var(--edge-y); right: var(--edge-r); min-height: max(40px, calc(66 * var(--u))); padding: 0 calc(26 * var(--u)); color: var(--soft); font-size: var(--t-small); box-shadow: none; }
+.vn .page-season > .quiet:focus { color: var(--white); }
+.vn .page-season > .quiet[data-asked='1'] { background: var(--red-deep); color: #fff; }
+
+/* ── Right: the points ─────────────────────────────────────────────────────────────────────────── */
+
+.season-table { position: absolute; top: calc(482 * var(--u)); right: var(--edge-r); width: calc(780 * var(--u)); }
+.vn .points-title { padding-bottom: calc(12 * var(--u)); color: var(--faint); font-size: var(--t-small); font-weight: 440; font-stretch: 100%; letter-spacing: 0; }
+.points { --row: calc(54 * var(--u)); position: relative; height: calc(var(--rows) * var(--row) + 1px); margin: 0; padding: 0; border-bottom: 1px solid var(--line); list-style: none; }
+.points li {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: calc(52 * var(--u)) calc(30 * var(--u)) minmax(0, 1fr) calc(230 * var(--u)) calc(76 * var(--u)) calc(84 * var(--u));
+  align-items: center;
+  height: var(--row);
+  padding: 0 calc(14 * var(--u));
+  border-top: 1px solid var(--line);
+  transform: translateY(calc(var(--at) * 100%));
+  white-space: nowrap;
+}
+/* Lines that pass each other must not be read through one another; who climbs passes in front. */
+.points[data-playing] li { background: #0c0e10; transition: transform 0.7s cubic-bezier(0.5, 0, 0.15, 1); }
+.points[data-playing] li[data-rises='1'] { z-index: 1; }
+.points li[data-me], .points[data-playing] li[data-me] { z-index: 2; background: #242628; box-shadow: inset max(3px, calc(5 * var(--u))) 0 var(--red); }
+.page-podium .points li[data-me] { background: rgb(248 242 232 / 0.1); }
+.pt-place { color: var(--faint); font: 500 var(--t-body) / 1 var(--figures); font-variant-numeric: tabular-nums; }
+.pt-move { width: calc(15 * var(--u)); height: calc(12 * var(--u)); opacity: 0; transition: opacity 0.25s linear; }
+.pt-move[data-to='up'] { background: var(--jade); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.pt-move[data-to='down'] { background: var(--red-text); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.points[data-settled='1'] .pt-move[data-to] { opacity: 1; }
+.pt-name { overflow: hidden; font-weight: 520; text-overflow: ellipsis; }
+.pt-about, .pt-car { overflow: hidden; color: var(--faint); font-size: var(--t-small); text-overflow: ellipsis; }
+.pt-gain { color: var(--amber); font: 560 var(--t-small) / 1 var(--figures); font-variant-numeric: tabular-nums; text-align: right; transition: opacity 0.3s linear, transform 0.3s var(--ease); }
+.points[data-gains=''] .pt-gain { opacity: 0; transform: translateX(0.8em); }
+.pt-points { font: 620 calc(29 * var(--u)) / 1 var(--figures); font-variant-numeric: tabular-nums; text-align: right; }
+.points li[data-me] :is(.pt-place, .pt-name) { color: var(--white); font-weight: 640; }
+.points-rivals li { grid-template-columns: minmax(0, 1fr) calc(300 * var(--u)) calc(170 * var(--u)); }
+.points-rivals .pt-about { color: var(--white); }
+.points-rivals .pt-car { text-align: right; }
+
+/* ── Results of a race of the championship ─────────────────────────────────────────────────────── */
+
+.standings[data-points] td:last-child { width: calc(104 * var(--u)); color: var(--amber); }
+.standings[data-points] td:nth-last-child(2) { font: 540 var(--t-body) / 1.4 var(--figures); font-variant-numeric: tabular-nums; text-align: right; }
+.standings[data-points] th { width: 48%; }
+/* A small flag of light: the fastest car of the final sector. */
+.sprint-mark { display: inline-block; width: 0.62em; height: 0.5em; margin-right: 0.4em; background: linear-gradient(90deg, #ff9a3d, #fff3da); clip-path: polygon(0 0, 100% 50%, 0 100%); vertical-align: 0.06em; }
+.sprint-line { display: flex; align-items: baseline; padding: calc(16 * var(--u)) calc(14 * var(--u)) 0; color: var(--soft); font-size: var(--t-small); }
+.sprint-line b { margin-left: auto; color: var(--amber); font: 540 var(--t-body) / 1.4 var(--figures); }
+
+/* ── Ceremony ──────────────────────────────────────────────────────────────────────────────────── */
+
+.podium-head { position: absolute; top: calc(98 * var(--u)); left: var(--edge-x); }
+.podium-name { position: relative; display: flex; align-items: center; gap: calc(24 * var(--u)); width: max-content; margin-top: calc(14 * var(--u)); padding-bottom: calc(18 * var(--u)); }
+.podium-name h2 { font-size: calc(92 * var(--u)); letter-spacing: -0.02em; white-space: nowrap; }
+.podium-name .sun { width: calc(78 * var(--u)); height: calc(78 * var(--u)); animation: sun-up 0.9s var(--ease) 0.5s both; }
+.podium-name .ray { right: 0; bottom: 0; left: calc(-1 * var(--edge-x)); opacity: 1; animation: ray-in 1.1s var(--ease) 0.6s both; }
+.podium-text { margin-top: calc(18 * var(--u)); font-size: var(--t-lead); font-weight: 540; }
+.podium-mine { margin-top: calc(4 * var(--u)); color: var(--soft); font-size: var(--t-body); }
+.podium-mine .sun { display: inline-block; width: 1em; height: 1em; margin-right: 0.45em; vertical-align: -0.12em; }
+.page-podium .season-table { top: calc(400 * var(--u)); right: auto; left: var(--edge-x); width: calc(700 * var(--u)); }
+.page-podium .points { --row: calc(46 * var(--u)); }
+.page-podium .points li { grid-template-columns: calc(52 * var(--u)) 0 minmax(0, 1fr) calc(230 * var(--u)) 0 calc(84 * var(--u)); }
+.page-podium .figures { right: var(--edge-r); bottom: calc(112 * var(--u)); left: calc(var(--edge-x) + 800 * var(--u)); border-top-color: rgb(248 242 232 / 0.3); }
+/* Two lines that grow upwards from the line of the key hints. */
+.podium-best { position: absolute; right: var(--edge-r); bottom: calc(44 * var(--u)); left: calc(var(--edge-x) + 800 * var(--u)); color: var(--soft); font-size: var(--t-small); line-height: 1.4; white-space: nowrap; }
+.podium-best span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.podium-best [data-good] { color: var(--white); font-weight: 600; }
+
+/* ── Narrow windows ────────────────────────────────────────────────────────────────────────────── */
+
+@media (min-height: 657px) and (max-width: 1100px) {
+  .season-next { width: 47%; }
+  .season-next .track-head h3 { font-size: calc(72 * var(--u)); }
+  .season-next .facts { gap: calc(12 * var(--u)) calc(30 * var(--u)); }
+  .season-table { width: 40%; }
+  .points li { grid-template-columns: calc(46 * var(--u)) calc(30 * var(--u)) minmax(0, 1fr) calc(64 * var(--u)) calc(70 * var(--u)); }
+  .points .pt-about { display: none; }
+  .points-rivals li { grid-template-columns: minmax(0, 1fr) auto; }
+  .points-rivals .pt-about { display: block; }
+  .points-rivals .pt-car { display: none; }
+  .page-podium .season-table { width: 42%; }
+  .page-podium .points li { grid-template-columns: calc(46 * var(--u)) 0 minmax(0, 1fr) 0 calc(70 * var(--u)); }
+  .page-podium .figures, .podium-best { left: calc(var(--edge-x) + 46%); }
+  .page-podium .figures .figure:nth-child(n + 4), .podium-best span:nth-child(2) { display: none; }
+}
+/* Enough height: one half below the other. */
+@media (min-height: 1000px) and (max-width: 1100px) {
+  .season-next, .season-table { right: var(--edge-r); left: var(--edge-x); width: auto; }
+  .season-table { top: auto; bottom: calc(230 * var(--u)); }
+  .points li { grid-template-columns: calc(52 * var(--u)) calc(30 * var(--u)) minmax(0, 1fr) calc(230 * var(--u)) calc(76 * var(--u)) calc(84 * var(--u)); }
+  .page-season .points .pt-about, .points-rivals .pt-car { display: block; }
+  .points-rivals li { grid-template-columns: minmax(0, 1fr) calc(300 * var(--u)) calc(170 * var(--u)); }
+}
+
+/* ── Phones held sideways, and low windows on a computer ───────────────────────────────────────── */
+
+@media (max-height: 656px) {
+  .page-season > .heading { margin: 0; }
+  .season-top { top: calc(62 * var(--k)); right: auto; width: 41%; }
+  .season-plan { height: calc(40 * var(--k)); }
+  .leg-road { stroke-width: 9; }
+  .leg-lit { stroke-width: 11; }
+  .leg-glint { stroke-width: 12; }
+  .leg-link { stroke-width: 5; stroke-dasharray: 0.1 15; }
+  .leg-start { stroke-width: 6; r: 9px; }
+  .leg-finish { stroke-width: 9; }
+  .season-legs { margin-top: calc(3 * var(--k)); }
+  .season-legs li { padding-right: 4px; font-size: 12px; line-height: 1.15; }
+  /* Two short lines for each name, and below it only the place. */
+  .season-legs b { min-height: 2.3em; font-size: inherit; font-stretch: 94%; line-height: inherit; white-space: normal; }
+  .season-legs span { display: block; font-size: inherit; line-height: 1.3; }
+  .season-legs li:not([data-state='done']) span { display: none; }
+  .season-legs .sun, .season-legs small { display: none; }
+
+  .season-next { top: calc(128 * var(--k) + 28px); width: 41%; }
+  .page-season[data-state='start'] .season-next { top: calc(108 * var(--k) + 26px); }
+  .season-next .track-head h3 { font-size: calc(32 * var(--k)); }
+  .season-next .facts { margin-top: calc(8 * var(--k)); gap: calc(3 * var(--k)) calc(20 * var(--k)); }
+  .season-note { margin-top: calc(8 * var(--k)); line-height: 1.35; }
+  .season-about { display: none; }
+  .season-next .rows { margin-top: 0; }
+  .season-next .row { padding: calc(2 * var(--k)) 0; grid-template-columns: calc(82 * var(--k)) minmax(0, 1fr); }
+  .season-car { min-height: 32px; }
+  .season-next .row:last-child .row-label { min-height: 32px; }
+  .season-best { min-height: 0; margin-top: calc(5 * var(--k)); }
+  .season-best:empty { display: none; }
+  .season-rules { margin-top: calc(6 * var(--k)); line-height: 1.32; }
+  .season-rules li + li { margin-top: calc(2 * var(--k)); }
+  .page-season > .actions, .page-podium > .actions { bottom: max(calc(16 * var(--k)), var(--inset-b)); }
+  .vn .page-season > .quiet { min-height: 40px; padding: 0 calc(12 * var(--k)); }
+
+  .season-table { top: calc(64 * var(--k)); width: 40.5%; }
+  .vn .points-title { padding-bottom: calc(3 * var(--k)); }
+  .points { --row: calc(28 * var(--k)); }
+  .points li { grid-template-columns: calc(24 * var(--k)) calc(17 * var(--k)) minmax(0, 1fr) calc(40 * var(--k)) calc(34 * var(--k)); padding: 0 calc(8 * var(--k)); font-size: var(--t-small); }
+  .points .pt-about { display: none; }
+  .pt-place { font-size: var(--t-small); }
+  .pt-move { width: calc(9 * var(--k)); height: calc(7 * var(--k)); }
+  .pt-points { font-size: calc(16 * var(--k)); }
+  .points-rivals li { grid-template-columns: minmax(0, 1fr) calc(100 * var(--k)) calc(58 * var(--k)); }
+  .points-rivals .pt-about { display: block; }
+
+  .standings[data-points] td:last-child { width: calc(48 * var(--k)); }
+  .standings[data-points] td:nth-last-child(2) { font-size: var(--t-small); line-height: 1; }
+  .standings[data-points] .standing-car { display: none; }
+  .sprint-line { padding: calc(4 * var(--k)) calc(8 * var(--k)) 0; }
+  .sprint-line b { font-size: var(--t-small); }
+
+  .podium-head { top: var(--edge-y); }
+  .podium-name { gap: calc(12 * var(--k)); margin-top: calc(2 * var(--k)); padding-bottom: calc(6 * var(--k)); }
+  .podium-name h2 { font-size: calc(34 * var(--k)); }
+  .podium-name .sun { width: calc(28 * var(--k)); height: calc(28 * var(--k)); }
+  .podium-text { margin-top: calc(6 * var(--k)); font-size: var(--t-body); }
+  .podium-mine { margin-top: 0; font-size: var(--t-small); }
+  .page-podium .season-table { top: calc(133 * var(--k)); width: 37%; }
+  .page-podium .points { --row: calc(21 * var(--k)); }
+  .page-podium .points-title { display: none; }
+  .page-podium .points li { grid-template-columns: calc(24 * var(--k)) 0 minmax(0, 1fr) 0 calc(34 * var(--k)); }
+  .page-podium .figures { bottom: calc(max(calc(16 * var(--k)), var(--inset-b)) + 18 * var(--k)); left: 50%; }
+  .page-podium .figure:nth-child(n + 4) { display: none; }
+  .podium-best { bottom: max(calc(14 * var(--k)), var(--inset-b)); left: 50%; }
+  .podium-best span:nth-child(2) { display: none; }
+}
+/* The rules need the height more than the outlines do; the names stay. */
+@media (max-height: 656px) and (max-width: 800px), (max-height: 350px) {
+  .page-season[data-state='start'] .season-plan { display: none; }
+  .page-season[data-state='start'] .season-next { top: calc(66 * var(--k) + 28px); }
+}
+@media (max-height: 656px) and (max-width: 740px) {
+  .points-rivals .pt-car { display: none; }
+  .points-rivals li { grid-template-columns: minmax(0, 1fr) auto; }
+  .season-next .fact:last-child { flex-basis: auto; }
+  /* The four levels stay on one line. */
+  .season-next .row { grid-template-columns: calc(70 * var(--k)) minmax(0, 1fr); column-gap: 4px; }
+  .vn .season-next .option { padding: 0 calc(6.5 * var(--k)); }
+  .season-next .options { margin: 0 calc(-6.5 * var(--k)); }
+  /* "Race 3 of 6" says which mode it is; with its name the line would reach the table. */
+  .page-results:has(.standings[data-points]) .result-facts > span:nth-child(2) { display: none; }
+}

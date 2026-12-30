@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Brooks and falls</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas id="c"></canvas>
+<script type="module">
+/**
+ * Flowing water over invented land (dev/stream-places.ts).
+ *   /dev/streams.html?place=cliff|steps|terraces&weather=cloudy-morning&quality=high
+ * Helpers: see dev/water-kit.ts; `streams.sounds`, `streams.triangles`, and stand(x, z, up, target, fov).
+ */
+import * as THREE from 'three';
+import { Streams } from '/src/world/Streams.ts';
+import { flat, open, patch, play, quality } from './water-kit.ts';
+import { STREAM_PLACES } from './stream-places.ts';
+
+const query = new URLSearchParams(location.search);
+const place = STREAM_PLACES[query.get('place') ?? 'cliff'];
+const stage = open();
+const { scene, renderer, weather, post, assets } = stage;
+await weather.load(query.get('weather') ?? place.weather);
+post.setGrade(weather.preset);
+
+// The land wears real textures, projected from three sides.
+const land = patch(scene, place.heightAt, place.paint, 0, -50, 900, 900, 3.6);
+const [rock, soil] = await Promise.all(['granite', 'forestfloor'].map((n) => assets.texture(`textures/surfaces/${n}_albedo.webp`, { srgb: true })));
+land.material.onBeforeCompile = (shader) => {
+  shader.uniforms.uA = { value: rock };
+  shader.uniforms.uB = { value: soil };
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP, vN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vN = normal;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP, vN; uniform sampler2D uA, uB;')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 w = pow( abs( normalize( vN ) ), vec3( 5.0 ) ); w /= w.x + w.y + w.z;
+      vec3 a = texture2D( uA, vP.zy / 7.0 ).rgb * w.x + texture2D( uB, vP.xz / 4.0 ).rgb * w.y + texture2D( uA, vP.xy / 7.0 ).rgb * w.z;
+      diffuseColor.rgb *= a / 0.16;`);
+};
+
+// A road along z = 0, as far as the streams ask for it.
+const path = {
+  def: { shoulder: 0.6 },
+  nearest: (x, z, most) => (Math.abs(z) < most ? { s: x, d: z, dist: Math.abs(z) } : null),
+  sampleAt: () => ({ halfLeft: 3.6, halfRight: 3.6 }),
+};
+const streams = new Streams();
+const t0 = performance.now();
+await streams.load({ scene, renderer, path, world: { streams: place.plan }, quality, assets, terrain: flat(place.heightAt), sunDirection: weather.sunDirection });
+console.log(`[shot] streams loaded in ${(performance.now() - t0).toFixed(0)} ms, ${streams.triangles} triangles, ${streams.group.children.length} meshes: ${streams.group.children.map((m) => m.name).join(' ')}`);
+play(stage, [streams], { streams, ground: place.heightAt, stand: (x, z, up, target, fov) => look([x, place.heightAt(x, z) + up, z], target, fov) });
+run(3);
+look(...place.start);
+window.ready = true;
+</script></html>

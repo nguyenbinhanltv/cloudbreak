@@ -1,0 +1,327 @@
+import { t } from '../i18n';
+import { PerspectiveCamera, Scene, Vector2, Vector3 } from 'three';
+import { CHASE, ChaseCamera } from '../camera/ChaseCamera';
+import { CinematicCamera } from '../camera/CinematicCamera';
+import { PhotoCamera } from '../camera/PhotoCamera';
+import { smoothstep } from '../camera/springs';
+import type { AudioFrame } from '../audio/AudioManager';
+import { Soundscape } from '../audio/Soundscape';
+import { soakOf } from '../config/WeatherPresets';
+import type { AssetManager } from '../core/AssetManager';
+import type { EventBus } from '../core/EventBus';
+import { GameLoop } from '../core/GameLoop';
+import type { TrackWorld } from '../tracks/world';
+import type { Renderer } from '../core/Renderer';
+import type { GameEventMap, GameEventName, RaceConfig, RawInput, Settings, TrackRecord, VehicleId, VehicleTelemetry } from '../core/types';
+import { EffectsSystem, type EffectsFrame } from '../effects/EffectsSystem';
+import { motion } from '../ui/motion';
+import { GhostCar } from '../vehicle/GhostCar';
+import { VehicleModel } from '../vehicle/VehicleModel';
+import { EnvironmentManager } from '../world/EnvironmentManager';
+import type { RoadPath } from '../world/RoadPath';
+import { GhostRecorder, GhostRun } from './Ghost';
+import { RaceManager } from './RaceManager';
+
+type Pair = [Vector3, Vector3];
+interface Body {
+  key: string;
+  model: VehicleModel;
+}
+
+/**
+ * One loaded track with everything that moves on it. The world, the cars' models and the shaders stay in memory
+ * between races, so a restart takes no loading at all.
+ */
+export class RaceSession {
+  readonly scene = new Scene();
+  readonly camera = new PerspectiveCamera(CHASE.fovCruise, 16 / 9, 0.35, 32000);
+  readonly environment: EnvironmentManager;
+  readonly chase: ChaseCamera;
+  readonly cinematic: CinematicCamera;
+  race!: RaceManager;
+  photo: PhotoCamera | null = null;
+
+  private readonly effects: EffectsSystem;
+  private readonly bodies = new Map<VehicleId, Body>();
+  private readonly exhausts = new Map<VehicleId, Pair>();
+  private readonly taillights = new Map<VehicleId, Pair>();
+  /** Time trial only: the best run drives along, and this run is written down. */
+  private ghost: GhostCar | null = null;
+  private recorder: GhostRecorder | null = null;
+  private vehicles: VehicleTelemetry[] = [];
+  private opponents: VehicleTelemetry[] = [];
+  private readonly fx = { speed: 0, boost: 0, focus: new Vector2(0.5, 0.5), reducedMotion: false };
+  private readonly effectsFrame: EffectsFrame;
+  private readonly audioFrame: AudioFrame;
+  private readonly soundscape: Soundscape;
+  private readonly offs: (() => void)[] = [];
+
+  constructor(
+    private readonly renderer: Renderer,
+    private readonly assets: AssetManager,
+    private readonly events: EventBus,
+    private settings: Settings,
+    readonly path: RoadPath,
+    readonly world: TrackWorld,
+    readonly weatherId: string,
+  ) {
+    const { gl, quality } = renderer;
+    this.environment = new EnvironmentManager(gl, this.scene, path, world, assets, quality);
+    this.chase = new ChaseCamera(this.camera, path, settings);
+    this.cinematic = new CinematicCamera(this.camera, path);
+    this.effects = new EffectsSystem({ scene: this.scene, path, quality, wind: world.wind });
+    this.scene.add(this.camera);
+    this.effectsFrame = {
+      camera: this.camera, vehicles: this.vehicles, player: null as unknown as VehicleTelemetry, exhausts: this.exhausts,
+      taillights: this.taillights, sunDirection: this.environment.weather.sunDirection, rain: 0, canopy: 0, reducedMotion: false,
+    };
+    this.audioFrame = {
+      camera: this.camera, player: null as unknown as VehicleTelemetry, opponents: this.opponents, ocean: 0, forest: 0, rain: 0, tunnel: 0,
+      wall: 0, train: null, paused: false, stacked: world.legs !== 'apart',
+    };
+    this.soundscape = new Soundscape(path, world.sound);
+    this.offs.push(renderer.onResize(() => {
+      this.camera.aspect = renderer.aspect;
+      this.camera.updateProjectionMatrix();
+    }));
+  }
+
+  /**
+   * Builds the world, then the grid for `config`, then draws the whole route once so that nothing stalls while racing.
+   * Rejects at the next good moment once `left` says that the player has gone; the session can then be disposed.
+   */
+  async load(config: RaceConfig, best: TrackRecord | null, onProgress: (fraction: number, label: string) => void, left: () => boolean): Promise<void> {
+    await this.environment.load(this.weatherId, (f, label) => onProgress(f * 0.84, label), left);
+    if (left()) throw new Error('left');
+    this.soundscape.addWater(this.environment.streams.sounds);
+    onProgress(0.84, t.loading.grid);
+    await this.newRace(config, best);
+    await this.warmUp((f) => onProgress(0.9 + f * 0.1, t.loading.warmUp), left);
+  }
+
+  /** Puts a fresh field of cars on the grid. Models are reused where the car is the same. */
+  async newRace(config: RaceConfig, best: TrackRecord | null): Promise<void> {
+    this.race?.dispose();
+    this.closePhoto();
+    this.effects.reset();
+    this.race = new RaceManager(this.path, this.events, config, this.settings, best, soakOf(config.weatherId, this.world.weather));
+    const { entries } = this.race;
+    const wanted = new Set(entries.map((e) => e.vehicle.id));
+    for (const [id, body] of this.bodies) {
+      if (wanted.has(id)) continue;
+      body.model.root.removeFromParent();
+      body.model.dispose();
+      this.bodies.delete(id);
+      this.exhausts.delete(id);
+      this.taillights.delete(id);
+    }
+    await Promise.all(
+      entries.map(async ({ vehicle, paintHex }) => {
+        const detail = vehicle.isPlayer ? 'player' : 'opponent';
+        const key = `${vehicle.spec.modelPath}|${detail}`;
+        let body = this.bodies.get(vehicle.id);
+        if (body && body.key !== key) {
+          body.model.root.removeFromParent();
+          body.model.dispose();
+          body = undefined;
+        }
+        if (!body) {
+          const model = await VehicleModel.load(this.assets, {
+            modelPath: vehicle.spec.modelPath, paintHex, detail, quality: this.renderer.quality,
+          });
+          body = { key, model };
+          this.bodies.set(vehicle.id, body);
+          this.scene.add(model.root);
+        } else body.model.setPaint(paintHex);
+        const { headlights } = this.environment.weather.preset;
+        body.model.setHeadlights(headlights > 0, headlights);
+        this.exhausts.set(vehicle.id, [new Vector3(), new Vector3()]);
+        this.taillights.set(vehicle.id, [new Vector3(), new Vector3()]);
+      }),
+    );
+    await this.prepareGhost(config, best);
+    this.vehicles.length = 0;
+    this.opponents.length = 0;
+    for (const { vehicle } of entries) {
+      this.vehicles.push(vehicle.telemetry);
+      if (!vehicle.isPlayer) this.opponents.push(vehicle.telemetry);
+    }
+    const player = this.race.player.telemetry;
+    this.effectsFrame.player = player;
+    this.audioFrame.player = player;
+    this.cinematic.skip();
+    this.chase.snap();
+    this.race.frame(1);
+  }
+
+  private async warmUp(onProgress: (fraction: number) => void, left: () => boolean): Promise<void> {
+    // Whatever a stretch has of its own (plants, buildings, water) stands somewhere in its zone.
+    const { length, zones } = this.path.def;
+    const stations = [0, ...zones.map(({ from, to }) => (Math.max(0, from) + Math.min(length, to)) / 2), length];
+    // Another look into the widest gaps where a road has few zones.
+    while (stations.length < 10) {
+      const gaps = stations.slice(1).map((s, i) => s - stations[i]);
+      const i = gaps.indexOf(Math.max(...gaps));
+      stations.splice(i + 1, 0, stations[i] + gaps[i] / 2);
+    }
+    const eye = this.camera.position;
+    const spot = new Vector3();
+    for (let i = 0; i < stations.length; i++) {
+      // The menu is on the screen by then.
+      if (left()) throw new Error('left');
+      const s = stations[i];
+      this.path.toWorld(s, 0, spot);
+      const heading = this.path.lookup(this.path.heading, s);
+      eye.set(spot.x + Math.sin(heading) * 6, spot.y + 2.3, spot.z + Math.cos(heading) * 6);
+      this.camera.lookAt(spot.x, spot.y + 1.2, spot.z);
+      this.camera.updateMatrixWorld();
+      this.environment.update(0, this.camera, { position: spot, s, speed: 0, free: false, pixels: this.renderer.picture.y });
+      this.renderer.beginFrame();
+      this.renderer.render(this.scene, this.camera, 1 / 60, this.fx);
+      this.renderer.endFrame(1, false);
+      onProgress((i + 1) / stations.length);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    this.environment.landmarks.reset?.();
+    this.chase.snap();
+  }
+
+  setSettings(settings: Settings): void {
+    this.settings = settings;
+    this.chase.setSettings(settings);
+    this.race?.setSettings(settings);
+  }
+
+  onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K]): void {
+    this.effects.onEvent(name, payload);
+    const me = this.race?.player.id;
+    if (!('vehicle' in payload) || payload.vehicle !== me) return;
+    const { chase } = this;
+    if (name === 'land') chase.land((payload as GameEventMap['land']).impact);
+    else if (name === 'collision') chase.hit((payload as GameEventMap['collision']).impact);
+    else if (name === 'boost:start') chase.kick(0.6);
+    else if (name === 'boost:level') chase.kick(1);
+    else if (name === 'respawn') chase.snap();
+  }
+
+  fixed(dt: number, raw: RawInput): void {
+    const { race, recorder } = this;
+    race.fixed(dt, raw);
+    if (!recorder || race.time < 0) return;
+    const { position, quaternion } = race.player.telemetry;
+    recorder.sample(race.time, position, quaternion);
+  }
+
+  /** The run just driven, for the record. Null outside the time trial. */
+  recordedRun(): string | null {
+    return this.recorder?.encode() ?? null;
+  }
+
+  private async prepareGhost(config: RaceConfig, best: TrackRecord | null): Promise<void> {
+    const solo = config.mode === 'timeTrial';
+    this.recorder = solo ? new GhostRecorder() : null;
+    const run = solo ? GhostRun.decode(best?.ghost) : null;
+    // The record may have been driven in another car than the one before it.
+    if (run && this.ghost?.vehicleId !== best!.vehicleId) {
+      this.ghost?.dispose();
+      this.ghost = await GhostCar.load(this.assets, this.renderer.quality, best!.vehicleId);
+      this.scene.add(this.ghost.root);
+    }
+    if (this.ghost) this.ghost.run = run;
+  }
+
+  openPhoto(): void {
+    this.photo ??= new PhotoCamera(this.camera, this.path, this.renderer.canvas, this.race.player.telemetry);
+  }
+
+  closePhoto(): void {
+    if (!this.photo) return;
+    this.photo.dispose();
+    this.photo = null;
+    this.chase.snap();
+  }
+
+  /** `dt` is simulated time (0 while paused), `real` is wall-clock time, `alpha` the interpolation factor. */
+  frame(dt: number, real: number, alpha: number): void {
+    const { race, camera } = this;
+    race.frame(alpha);
+    const me = race.player.telemetry;
+    const { reduced } = motion;
+    let focus = me.position;
+    let s = me.s;
+    let scripted = false;
+    let aloft = false;
+    if (this.photo) this.photo.update(real);
+    else {
+      scripted = this.cinematic.update(real, me);
+      if (!scripted) this.chase.update(dt, me);
+      else if (camera.position.distanceToSquared(me.position) > 60 * 60) {
+        // Aerial shots: light and detail belong where the camera looks.
+        aloft = true;
+        focus = this.cinematic.subject;
+        s = this.path.nearest(focus.x, focus.z, 600, this.world.legs === 'apart' ? undefined : focus.y)?.s ?? s;
+      }
+    }
+
+    const { weather } = this.environment;
+    const { along } = weather.preset;
+    for (const { vehicle } of race.entries) {
+      const model = this.bodies.get(vehicle.id)!.model;
+      if (along?.headlights) model.dimHeadlights(weather.headlightsAt(vehicle.telemetry.s));
+      model.update(dt, vehicle.telemetry, camera.position);
+      model.getExhausts(this.exhausts.get(vehicle.id)!);
+      model.getTaillights(this.taillights.get(vehicle.id)!);
+    }
+    // The clock stands at the end of the last step, the picture `1 - alpha` of a step before it.
+    this.ghost?.update(dt, race.time - (1 - alpha) * GameLoop.STEP, camera, me.position);
+    const { environment } = this;
+    // Shots beside the car stand on the road like the chase camera: with legs one below the other, what the mountain hides stays out.
+    const free = this.photo !== null || aloft || (scripted && this.world.legs === 'apart');
+    environment.update(dt, camera, { position: focus, s, speed: me.speed, free, pixels: this.renderer.picture.y });
+
+    if (along) this.renderer.post.adapt(weather.exposure);
+
+    const canopy = this.path.lookup(this.path.canopy, s);
+    const e = this.effectsFrame;
+    e.canopy = canopy;
+    e.rain = environment.weather.rain;
+    e.reducedMotion = reduced;
+    this.effects.update(dt, e);
+
+    const fast = smoothstep(90, 250, me.speed * 3.6);
+    const { fx } = this;
+    fx.speed = scripted || this.photo ? 0 : fast;
+    fx.boost = scripted || this.photo ? 0 : fx.boost + (me.boostLevel / 3 - fx.boost) * Math.min(1, dt * 7);
+    fx.focus.copy(this.chase.focus);
+    fx.reducedMotion = reduced;
+  }
+
+  render(real: number): void {
+    const { post } = this.renderer;
+    this.environment.road.setSceneHistory(post.historyColor, post.historyDepth, post.historyViewProjection);
+    this.renderer.render(this.scene, this.camera, real, this.fx);
+  }
+
+  /** What the ears get, from where the camera is. */
+  audio(paused: boolean): AudioFrame {
+    const f = this.audioFrame;
+    f.rain = this.environment.weather.rain;
+    this.soundscape.listen(f);
+    f.train = this.environment.landmarks.trainPosition;
+    f.paused = paused;
+    return f;
+  }
+
+  dispose(): void {
+    this.closePhoto();
+    this.race?.dispose();
+    for (const { model } of this.bodies.values()) model.dispose();
+    this.bodies.clear();
+    this.ghost?.dispose();
+    this.ghost = null;
+    this.effects.dispose();
+    this.environment.dispose();
+    for (const off of this.offs) off();
+    this.scene.clear();
+  }
+}

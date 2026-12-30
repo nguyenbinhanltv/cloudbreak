@@ -1,0 +1,612 @@
+import { AudioManager } from '../audio/AudioManager';
+import { DIFFICULTIES, FLOW, PLAYABLE_MODES, TRACKS, buildCatalog, pathOf } from '../config/GameConfig';
+import { PAINTS, VEHICLES } from '../config/VehicleConfig';
+import { t } from '../i18n';
+import { Championship } from '../racing/Championship';
+import type { RaceSession } from '../racing/RaceSession';
+import { hasWorld, loadWorld } from '../tracks/worlds';
+import { readKeyboard } from '../ui/keys';
+import { motion } from '../ui/motion';
+import { UIManager } from '../ui/UIManager';
+import { GarageScene } from '../world/GarageScene';
+import { installAtmosphere } from '../world/atmosphere';
+import { AssetManager } from './AssetManager';
+import { BackButton } from './BackButton';
+import { EventBus } from './EventBus';
+import { GameLoop } from './GameLoop';
+import { within } from './patience';
+import { InputManager, createRawInput, type InputAction } from './InputManager';
+import { textureLimits } from './ktx2/limits';
+import { Renderer } from './Renderer';
+import { DEFAULT_SELECTION, type SaveData } from './SaveData';
+import type { GameCatalog, GameMode, QualityLevel, RaceConfig, SeasonEntry, Settings, TrackCard, TrackRecord } from './types';
+
+export type Stage = 'boot' | 'menu' | 'loading' | 'intro' | 'race' | 'finish' | 'results';
+
+/** Everything a race needs and the menu does not: road, land, plants, water, rivals. */
+const raceCode = (): Promise<typeof import('../racing/RaceSession')> => import('../racing/RaceSession');
+
+/** Seconds in which this code has to arrive once somebody waits for it. */
+const CODE_PATIENCE = 30;
+
+/** Seconds of stuttering after which a lower graphics level is offered, and which one. */
+const STRAIN = 7;
+const LOWER: Partial<Record<QualityLevel, QualityLevel>> = { ultra: 'high', high: 'medium', medium: 'low' };
+
+/** A championship race is driven like a quick race, so both share one personal best. */
+const bookOf = (mode: GameMode): GameMode => (mode === 'championship' ? 'quick' : mode);
+
+/** Owns the systems and moves the player from the menu through the race to the results and back. */
+export class Game {
+  stage: Stage = 'boot';
+  paused = false;
+  session: RaceSession | null = null;
+
+  readonly renderer: Renderer;
+  readonly loop: GameLoop;
+  readonly events = new EventBus();
+  readonly input = new InputManager();
+  readonly championship: Championship;
+
+  private readonly assets = new AssetManager();
+  private readonly audio = new AudioManager({ light: () => this.renderer.quality.level === 'low' });
+  private readonly catalog: GameCatalog;
+  private readonly raw = createRawInput();
+  private garage!: GarageScene;
+  private ui!: UIManager;
+  private backButton!: BackButton;
+  private sessionKey = '';
+  /** Track whose world is, or was last, in memory. */
+  private place = '';
+  private config: RaceConfig;
+  private finishClock = 0;
+  private hudHidden = false;
+  /** Rises with every request to load or leave, so that an outdated load can tell that it is outdated. */
+  private ticket = 0;
+  /** The load under way, or the last one. The next one waits for its end: two at a time would take each other's files away. */
+  private loading: Promise<void> = Promise.resolve();
+  /** The window has lost the keyboard to another one. */
+  private away = false;
+  /** What keepSelection() last saw. */
+  private kept = '';
+  private soundAsked = false;
+  private refusalTold = false;
+  /** Seconds the picture has stuttered on the road, and the levels for which something was said about it. */
+  private strain = 0;
+  private readonly strainTold = new Set<QualityLevel>();
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    private readonly uiRoot: HTMLElement,
+    readonly save: SaveData,
+    /** Lets tracks in that are not finished yet, as soon as they have a world. */
+    unfinished = false,
+  ) {
+    // Before any material is compiled: every shader gets the same air.
+    installAtmosphere();
+    this.renderer = new Renderer(canvas, this.save.settings.quality);
+    this.limitTextures();
+    this.catalog = buildCatalog(unfinished ? hasWorld : undefined);
+    for (const [track, id] of Object.entries(save.weathers)) if (!this.hasWeather(id)) delete save.weathers[track];
+    for (const [car, id] of Object.entries(save.paints)) if (!PAINTS.some((p) => p.id === id)) delete save.paints[car];
+    this.config = this.validated(this.save.selection);
+    this.championship = new Championship({ tracks: this.catalog.tracks, vehicles: VEHICLES, saved: save.championship, save: () => save.save() });
+    this.loop = new GameLoop({ fixed: (dt) => this.fixed(dt), frame: (dt, alpha) => this.frame(dt, alpha) });
+    this.events.tap((name, payload) => {
+      this.ui.onEvent(name, payload);
+      this.audio.onEvent(name, payload);
+      this.session?.onEvent(name, payload);
+    });
+    this.events.on('finish', ({ vehicle }) => {
+      if (vehicle === this.session?.race.player.id) this.onFinish();
+    });
+  }
+
+  async start(): Promise<void> {
+    const { renderer, assets, save } = this;
+    this.garage = new GarageScene(renderer.gl, assets, renderer.quality);
+    await this.garage.load();
+    await this.showInGarage(this.config.vehicleId, this.config.paintId);
+    renderer.onResize((w, h) => this.garage.resize(w, h));
+    // Before the menu exists: its keys never reach a listener that was added later, and sound may only start from one.
+    const unlock = (): void => void this.audio.unlock();
+    window.addEventListener('pointerdown', unlock, { capture: true });
+    window.addEventListener('keydown', unlock, { capture: true });
+    await readKeyboard();
+    this.backButton = new BackButton(() => this.goBack());
+    this.ui = new UIManager(this.uiRoot, {
+      catalog: this.catalog,
+      settings: save.settings,
+      selection: { ...this.config, opponents: this.config.opponents || DEFAULT_SELECTION.opponents },
+      weathers: save.weathers,
+      paints: save.paints,
+      championship: this.championship,
+      records: (trackId, mode, vehicleId) => save.record(trackId, mode, vehicleId),
+      actions: {
+        startRace: (config) => void this.startRace(config),
+        startSeasonRace: (next) => void this.startSeasonRace(next),
+        pageOpened: () => this.keepWayBack(),
+        resume: () => this.resume(),
+        restart: () => void this.restart(),
+        quitToMenu: () => this.toMenu(),
+        pause: () => this.pause(),
+        respawn: () => this.onAction('respawn'),
+        previewVehicle: (vehicleId, paintId) => void this.showInGarage(vehicleId, paintId),
+        showWinner: (vehicleId, paintHex) => void this.garage.show(VEHICLES.find((v) => v.id === vehicleId) ?? VEHICLES[0], paintHex),
+        setGarage: (pose) => this.garage.setPose(pose),
+        applySettings: (settings) => this.applySettings(settings),
+        photoMode: (on) => this.setPhoto(on),
+        capturePhoto: () => void this.capturePhoto(),
+        uiSound: (kind) => {
+          this.audio.ui(kind);
+          if (kind !== 'move') this.unlockByPad();
+        },
+      },
+    });
+    this.kept = this.choices(this.ui.selection);
+    save.onRefused = () => {
+      if (this.refusalTold || document.hidden) return;
+      this.refusalTold = true;
+      this.ui.say(t.loading.notSaved);
+    };
+    this.input.touch = this.ui.touchInput;
+    this.input.onAction((action) => this.onAction(action));
+    this.input.onPadLost = () => {
+      if (this.stage !== 'race' || this.paused) return;
+      this.pause();
+      this.ui.say(t.race.padLost);
+    };
+    this.audio.setVolumes(save.settings.volume);
+    renderer.canvas.addEventListener('pointerdown', () => this.stage === 'intro' && this.onAction('skip'));
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) return;
+      if (this.stage === 'race') this.pause();
+      this.keepSelection(this.ui.selection);
+    });
+    window.addEventListener('pagehide', () => this.keepSelection(this.ui.selection));
+    // Another window in front, or a click beside a frame the game runs in: the picture stays, but no key arrives any more.
+    window.addEventListener('blur', () => {
+      this.away = true;
+      this.pause();
+    });
+    window.addEventListener('focus', () => (this.away = false));
+    // Another tab has saved something.
+    window.addEventListener('storage', () => save.adopt());
+    this.toMenu();
+    this.loop.start();
+    // Fetched while the player looks at the menu. If that fails, the race asks again and says so.
+    setTimeout(() => void raceCode().catch(() => undefined), 1500);
+  }
+
+  /** Buttons of a gamepad send no event that could start the sound. Whether they are allowed to is up to the browser. */
+  private unlockByPad(): void {
+    void this.audio.unlock();
+    if (this.soundAsked) return;
+    this.soundAsked = true;
+    setTimeout(() => this.audio.muzzled && this.ui.say(t.loading.sound), 1500);
+  }
+
+  /** The graphics card is gone: nothing can be drawn or played any more. */
+  halt(): void {
+    this.loop.stop();
+    this.input.enabled = false;
+    this.audio.dispose();
+    // The menus may not be there yet.
+    (this.ui as UIManager | undefined)?.halt();
+  }
+
+  private limitTextures(): void {
+    this.assets.setLimits(textureLimits(this.renderer.quality, this.renderer.gl));
+  }
+
+  private hasWeather(id: string): boolean {
+    return this.catalog.weathers.some((w) => w.id === id);
+  }
+
+  /** Old saves may name a car or track that no longer exists; names left empty take what fits the track. */
+  private validated(c: RaceConfig): RaceConfig {
+    const open = this.catalog.tracks.filter((t) => t.available);
+    const track = open.find((t) => t.id === c.trackId) ?? open[0];
+    const car = VEHICLES.find((v) => v.id === c.vehicleId) ?? VEHICLES[0];
+    return {
+      ...c,
+      trackId: track.id,
+      vehicleId: car.id,
+      paintId: car.id === c.vehicleId && PAINTS.some((p) => p.id === c.paintId) ? c.paintId : (this.save.paints[car.id] ?? car.paintId),
+      weatherId: track.id === c.trackId && this.hasWeather(c.weatherId) ? c.weatherId : (this.save.weathers[track.id] ?? track.weather),
+      mode: PLAYABLE_MODES.includes(c.mode) ? c.mode : 'quick',
+      difficulty: DIFFICULTIES.includes(c.difficulty) ? c.difficulty : 'normal',
+      opponents: Math.min(7, Math.max(0, Math.round(Number(c.opponents)) || 0)),
+    };
+  }
+
+  /**
+   * Car, paint and race setup survive a reload. Solo modes race without opponents, which must not become the next race's setup.
+   * A tab in which nothing was chosen stores nothing: another one may have moved on.
+   */
+  private keepSelection(c: RaceConfig): void {
+    const choices = this.choices(c);
+    if (choices === this.kept) return;
+    this.kept = choices;
+    const { selection } = this.save;
+    Object.assign(selection, c, { opponents: c.opponents || selection.opponents || DEFAULT_SELECTION.opponents });
+    this.save.save();
+  }
+
+  private choices(c: RaceConfig): string {
+    return JSON.stringify([c, this.save.weathers, this.save.paints]);
+  }
+
+  private trackCard(id: string): TrackCard {
+    return this.catalog.tracks.find((t) => t.id === id) ?? this.catalog.tracks[0];
+  }
+
+  private async showInGarage(vehicleId: string, paintId: string): Promise<void> {
+    const spec = VEHICLES.find((v) => v.id === vehicleId) ?? VEHICLES[0];
+    const paint = PAINTS.find((p) => p.id === paintId) ?? PAINTS[0];
+    await this.garage.show(spec, paint.hex);
+  }
+
+  // ── Flow ────────────────────────────────────────────────────────────────────────────────────────
+
+  async startRace(request: RaceConfig): Promise<void> {
+    if (this.stage === 'loading') return;
+    const config = this.validated(request);
+    this.keepSelection(config);
+    await this.enter(config);
+  }
+
+  /** The last race of the season again as long as its result is open, or with `next` always the one after it. */
+  async startSeasonRace(next = false): Promise<void> {
+    const race = this.championship.entry(next);
+    if (!race || this.stage === 'loading') return;
+    this.keepSelection(this.ui.selection);
+    await this.enter(this.seasonConfig(race));
+  }
+
+  /** The player's present car, and everything else as the season says. */
+  private seasonConfig({ trackId, entry }: { trackId: string; entry: SeasonEntry }): RaceConfig {
+    return {
+      ...this.validated({ ...this.ui.selection, trackId, weatherId: this.trackCard(trackId).weather }),
+      mode: 'championship', difficulty: this.championship.season!.difficulty, opponents: entry.field.length, season: entry,
+    };
+  }
+
+  private async enter(request: RaceConfig): Promise<void> {
+    // Every race draws its rivals anew; driving the same one again (restart) keeps them.
+    const config = (this.config = { ...request, draw: request.draw ?? Math.floor(Math.random() * 1e9) });
+    const ticket = ++this.ticket;
+    this.stage = 'loading';
+    this.setPaused(false);
+    this.audio.menuAmbience(false);
+    // The cars of the last race would go on computing, unheard, through the whole loading.
+    this.audio.stopRace();
+    this.ui.showLoading(this.trackCard(config.trackId), config);
+    goFullscreenOnPhones();
+    this.keepWayBack();
+    // Let the loading screen appear before the heavy work begins.
+    await nextFrames(2);
+    await (this.loading = this.loading.then(() => this.load(config, ticket)));
+  }
+
+  /** Never throws. Leaving the loading screen raises the ticket, which ends the work before its next part. */
+  private async load(config: RaceConfig, ticket: number): Promise<void> {
+    if (ticket !== this.ticket) return;
+    this.garage.rest();
+    const track = TRACKS.find((t) => t.id === config.trackId)!;
+    let session: RaceSession | null = null;
+    let fetched = false;
+    try {
+      const best = this.save.reference(track.id, bookOf(config.mode), config.vehicleId);
+      const key = `${track.id}|${config.weatherId}|${this.renderer.quality.level}`;
+      if (this.session && this.sessionKey === key) {
+        fetched = true;
+        await this.session.newRace(config, best);
+        this.ui.setLoading(1, t.loading.ready);
+      } else {
+        this.session?.dispose();
+        this.session = null;
+        // A new track finds an empty memory; another weather over the same one finds its pictures again.
+        if (this.place !== track.id) this.assets.releasePlace();
+        this.place = track.id;
+        this.limitTextures();
+        this.assets.takeLost();
+        const left = (): boolean => ticket !== this.ticket;
+        const [code, world] = await within(CODE_PATIENCE, Promise.all([raceCode(), loadWorld(track.id)]), left);
+        fetched = true;
+        session = new code.RaceSession(this.renderer, this.assets, this.events, this.save.settings, pathOf(track), world, config.weatherId);
+        await session.load(config, best, (f, label) => left() || this.ui.setLoading(f, label), left);
+        this.session = session;
+        // With stand-ins in it the track is good for this race only.
+        const lost = this.assets.takeLost();
+        this.sessionKey = lost ? '' : key;
+        if (lost && ticket === this.ticket) this.ui.say(t.loading.partly);
+      }
+      if (ticket === this.ticket) this.beginIntro(this.trackCard(track.id), config);
+    } catch (error) {
+      if (session !== this.session) session?.dispose();
+      this.failed(error, ticket, fetched);
+    }
+  }
+
+  /** Back to the menu with a word about it, or silently when the player has left already. */
+  private failed(error: unknown, ticket: number, fetched = true): void {
+    this.session?.dispose();
+    this.session = null;
+    this.sessionKey = '';
+    if (ticket !== this.ticket) return;
+    console.error('Loading the track failed', error);
+    this.toMenu();
+    // Code that did not arrive: some browsers never ask for it again on the same page, and after an update it has another name.
+    if (fetched) this.ui.say(t.loading.failed);
+    else this.ui.say(t.loading.failedCode, { label: t.loading.reload, go: () => location.reload() });
+  }
+
+  private beginIntro(card: TrackCard, config: RaceConfig): void {
+    const session = this.session!;
+    // The next race of the season is on the grid: from now on the last one stands.
+    if (config.season && config.season.round > this.championship.settled + 1) this.championship.accept();
+    this.renderer.post.setGrade(session.environment.weather.preset);
+    this.ui.setMinimap({ points: minimapPoints(session.path), start: MAP_START, ownLeg: session.world.legs !== 'apart' });
+    this.audio.startRace(session.race.entries.length - 1, session.race.player.spec.voice);
+    this.ui.hideLoading();
+    if (motion.reduced) {
+      this.toGrid();
+      return;
+    }
+    this.stage = 'intro';
+    this.input.enabled = true;
+    this.loop.timeScale = 1;
+    session.cinematic.playIntro();
+    this.ui.showRaceIntro(card, config);
+  }
+
+  private toGrid(): void {
+    const session = this.session!;
+    this.stage = 'race';
+    this.finishClock = 0;
+    this.hudHidden = false;
+    this.loop.timeScale = 1;
+    this.input.enabled = true;
+    session.cinematic.skip();
+    session.chase.snap();
+    session.race.startCountdown();
+    this.ui.showHUD();
+    // Nobody at the wheel: the loading took its time, and the player is somewhere else. Not every browser reports the return.
+    if (this.away && !document.hasFocus()) this.pause();
+  }
+
+  async restart(): Promise<void> {
+    if (!this.session || this.stage === 'loading') return;
+    const race = this.config.mode === 'championship' ? this.championship.entry() : null;
+    if (race && race.trackId !== this.config.trackId) {
+      // The season was driven on in another tab: here too it goes on with the next pass, on its own road.
+      this.audio.stopRace();
+      await this.enter(this.seasonConfig(race));
+      return;
+    }
+    if (race) this.config = this.seasonConfig(race);
+    const ticket = ++this.ticket;
+    this.setPaused(false);
+    this.stage = 'loading';
+    this.audio.stopRace();
+    try {
+      await this.session.newRace(this.config, this.save.reference(this.config.trackId, bookOf(this.config.mode), this.config.vehicleId));
+    } catch (error) {
+      this.failed(error, ticket);
+      return;
+    }
+    if (ticket !== this.ticket) return;
+    this.audio.startRace(this.session.race.entries.length - 1, this.session.race.player.spec.voice);
+    this.toGrid();
+  }
+
+  toMenu(): void {
+    this.ticket++;
+    this.setPaused(false);
+    this.session?.closePhoto();
+    this.stage = 'menu';
+    this.input.enabled = false;
+    this.loop.timeScale = 1;
+    this.audio.stopRace();
+    this.audio.menuAmbience(true);
+    this.garage.setPose('menu');
+    this.renderer.post.setGrade(GarageScene.grade);
+    void this.showInGarage(this.config.vehicleId, this.config.paintId);
+    this.ui.hideHUD();
+    this.ui.showMenu();
+  }
+
+  pause(): void {
+    if (this.stage !== 'race' || this.paused) return;
+    this.setPaused(true);
+    this.input.enabled = false;
+    this.ui.showPause();
+  }
+
+  resume(): void {
+    if (!this.paused) return;
+    this.session?.closePhoto();
+    this.ui.hidePause();
+    this.setPaused(false);
+    this.input.enabled = true;
+    this.keepWayBack();
+  }
+
+  /** The Back button of a phone or a browser does what Escape does. False on the main menu, where it leaves the game. */
+  private goBack(): boolean {
+    if (this.stage === 'intro' || (this.stage === 'race' && !this.paused)) this.onAction('pause');
+    else if (!this.ui.goBack()) return false;
+    this.keepWayBack();
+    return true;
+  }
+
+  /** On the road there are two steps back, so that the pause page has one of its own. */
+  private keepWayBack(): void {
+    this.backButton.reach(this.stage === 'menu' ? this.ui.depth : this.paused ? 1 : 2);
+  }
+
+  private setPaused(on: boolean): void {
+    this.paused = on;
+    this.loop.timeScale = on ? 0 : 1;
+  }
+
+  private onFinish(): void {
+    const session = this.session!;
+    this.stage = 'finish';
+    this.finishClock = 0;
+    this.hudHidden = false;
+    this.input.enabled = false;
+    const pace = motion.reduced ? 1 : FLOW.finishSlowMotion;
+    this.loop.timeScale = pace;
+    session.cinematic.playFinish(session.race.player.telemetry, pace);
+  }
+
+  /** At the camera cut after the finish the rest of the race is played out unseen, so the standings are real. */
+  private showResults(): void {
+    const { race } = this.session!;
+    this.stage = 'results';
+    this.loop.timeScale = 1;
+    race.settle();
+    const { config } = race;
+    const run: TrackRecord = {
+      time: race.finishTime ?? race.time, splits: [...race.splits], vehicleId: config.vehicleId, date: new Date().toISOString(),
+    };
+    if (config.mode === 'drift') run.driftScore = race.results(null, false).driftScore;
+    const ghost = this.session!.recordedRun();
+    if (ghost) run.ghost = ghost;
+    const { previous, isRecord } = this.save.submit(config.trackId, bookOf(config.mode), run);
+    const results = race.results(previous, isRecord);
+    if (config.mode === 'championship') this.championship.submit(results);
+    this.ui.hideHUD();
+    this.ui.showResults(results);
+  }
+
+  private onAction(action: InputAction): void {
+    const { session } = this;
+    if (!session) return;
+    if (this.stage === 'intro') {
+      if (action !== 'camera') this.toGrid();
+      return;
+    }
+    if (this.stage !== 'race' || this.paused) return;
+    if (action === 'pause') this.pause();
+    else if (action === 'camera') session.chase.cycle();
+    else if (action === 'respawn') {
+      session.race.respawnPlayer();
+      this.ui.carReset();
+    }
+  }
+
+  applySettings(settings: Settings): void {
+    Object.assign(this.save.settings, structuredClone(settings));
+    this.save.save();
+    this.audio.setVolumes(settings.volume);
+    this.session?.setSettings(this.save.settings);
+    const before = this.renderer.quality;
+    this.renderer.setQuality(settings.quality);
+    if (this.renderer.quality !== before) {
+      this.strain = 0;
+      // Resolution, shadows and post effects change at once; plants and terrain detail with the next race.
+      this.renderer.post.setGrade(this.session && this.stage !== 'menu' ? this.session.environment.weather.preset : GarageScene.grade);
+    }
+  }
+
+  private setPhoto(on: boolean): void {
+    if (!this.session || !this.paused) return;
+    if (on) this.session.openPhoto();
+    else this.session.closePhoto();
+  }
+
+  private async capturePhoto(): Promise<void> {
+    if (!this.session) return;
+    this.draw(0);
+    const blob = await this.renderer.capture();
+    if (!blob) return;
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `cloudbreak-${this.config.trackId}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  }
+
+  // ── Every frame ─────────────────────────────────────────────────────────────────────────────────
+
+  private fixed(dt: number): void {
+    if (this.stage === 'race' || this.stage === 'finish' || this.stage === 'results') this.session!.fixed(dt, this.raw);
+  }
+
+  private frame(dt: number, alpha: number): void {
+    if (this.stage === 'boot' || this.stage === 'loading') return;
+    this.input.read(this.raw);
+    const { renderer } = this;
+    renderer.beginFrame();
+    if (this.stage === 'menu') {
+      this.garage.update(dt);
+      this.garage.render(renderer, dt, motion.reduced);
+      renderer.endFrame(dt, true);
+      return;
+    }
+    const session = this.session!;
+    if (this.stage === 'intro' && !session.cinematic.playing) this.toGrid();
+    session.frame(dt * this.loop.timeScale, dt, alpha);
+    if (this.stage === 'finish') {
+      this.finishClock += dt;
+      if (!this.hudHidden && this.finishClock > FLOW.hudFadeAfterFinish) {
+        this.hudHidden = true;
+        this.ui.hideHUD();
+      }
+      if (session.cinematic.shot > 0) this.showResults();
+    }
+    if (this.stage === 'race' && !this.paused) this.watchPace(dt);
+    if (this.stage === 'race' || this.stage === 'finish') this.ui.updateHUD(session.race.snapshot, dt);
+    this.audio.update(dt, session.audio(this.paused));
+    session.render(dt);
+    renderer.endFrame(dt, !this.paused);
+  }
+
+  /** "Auto" goes by what the device says about itself. The road shows what it can do, so the next lower level is offered there, once. */
+  private watchPace(dt: number): void {
+    const { quality, strained } = this.renderer;
+    this.strain = strained ? this.strain + dt : 0;
+    const lower = LOWER[quality.level];
+    // Who took the first offer is no longer on "Auto" and may get a second one.
+    const asked = this.save.settings.quality === 'auto' || this.strainTold.size > 0;
+    if (this.strain < STRAIN || !lower || !asked || this.strainTold.has(quality.level)) return;
+    this.strainTold.add(quality.level);
+    this.ui.offerQuality(lower);
+  }
+
+  /** Redraws the race without moving it. */
+  private draw(dt: number): void {
+    this.renderer.beginFrame();
+    this.session!.render(dt);
+    this.renderer.endFrame(0, false);
+  }
+}
+
+/** Station where the road on the map begins, just behind the grid. */
+const MAP_START = -40;
+
+function minimapPoints(path: ReturnType<typeof pathOf>): [number, number][] {
+  const points: [number, number][] = [];
+  for (let s = MAP_START; s <= path.def.length + 60; s += 10) points.push([path.lookup(path.x, s), path.lookup(path.z, s)]);
+  return points;
+}
+
+function nextFrames(n: number): Promise<void> {
+  return new Promise((resolve) => {
+    const step = (left: number): void => void (left ? requestAnimationFrame(() => step(left - 1)) : resolve());
+    step(n);
+  });
+}
+
+/** Phones play in landscape without browser bars. Called from the tap that starts the race; refusal is fine. */
+function goFullscreenOnPhones(): void {
+  if (!window.matchMedia('(pointer: coarse)').matches || document.fullscreenElement) return;
+  const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+  document.documentElement
+    .requestFullscreen?.({ navigationUI: 'hide' })
+    .then(() => orientation.lock?.('landscape'))
+    .catch(() => undefined);
+}

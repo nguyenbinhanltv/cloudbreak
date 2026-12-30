@@ -1,0 +1,505 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>Effects</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;left:12px;top:10px;font:12px/1.5 ui-monospace,monospace;color:#fff;text-shadow:0 1px 3px #000}#hud button{font:inherit;margin:0 4px 4px 0}</style>
+<canvas id="c"></canvas><div id="hud"></div>
+<script type="module">
+/**
+ * All effects on the real road and in the real light, with scripted cars.
+ *   /dev/effects.html?quality=high&post=0&weather=golden-sunrise&hud=1&play=boost-3
+ * Helpers, also for tools/shot.mjs --eval:
+ *   show(name, t, {fps, cam, calm, off})   freeze a script t seconds after its start, simulated in fixed steps
+ *   step(frames, fps)                      a few frames further
+ *   play(name)                             run it live
+ *   measure(name, t, {rounds, each})       cost of the effects at that moment, `each` layer by layer
+ * ?car=real puts the game's own car model in place of the stand-ins.
+ * cam: chase, side, front, top, low or [x, y, z] in the car's axes (right, up, back).
+ */
+import * as THREE from 'three';
+import { AssetManager } from '/src/core/AssetManager.ts';
+import { GRAPHICS } from '/src/config/GraphicsConfig.ts';
+import { VEHICLES } from '/src/config/VehicleConfig.ts';
+import { ChaseCamera } from '/src/camera/ChaseCamera.ts';
+import { motion } from '/src/ui/motion.ts';
+import { EffectsSystem } from '/src/effects/EffectsSystem.ts';
+import { PostProcessing } from '/src/effects/PostProcessing.ts';
+import { HaiVan } from '/src/tracks/HaiVan.ts';
+import { RoadGenerator } from '/src/world/RoadGenerator.ts';
+import { loadWorld } from '/src/tracks/worlds.ts';
+import { RoadPath } from '/src/world/RoadPath.ts';
+import { WeatherSystem } from '/src/world/WeatherSystem.ts';
+import { VehicleModel } from '/src/vehicle/VehicleModel.ts';
+
+const query = new URLSearchParams(location.search);
+const quality = { ...GRAPHICS[query.get('quality') ?? 'high'] };
+if (query.has('post')) quality.post = query.get('post') !== '0';
+
+// Repeatable pictures.
+let seed = 1;
+const seeded = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+Math.random = seeded;
+
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: !quality.post, powerPreference: 'high-performance' });
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.info.autoReset = false;
+const post = new PostProcessing(renderer, quality);
+post.setSize(innerWidth, innerHeight, 1);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.35, 32000);
+const path = new RoadPath(HaiVan);
+const weather = new WeatherSystem(renderer, scene, quality);
+await weather.load(query.get('weather') ?? 'golden-sunrise');
+
+// ---------------------------------------------------------------- landscape
+const terrain = {
+  heightAt(x, z) {
+    const n = path.nearest(x, z, 160);
+    if (!n) return 0;
+    const q = path.sampleAt(n.s);
+    const o = Math.abs(n.d) - (n.d < 0 ? q.halfLeft : q.halfRight) - HaiVan.shoulder;
+    const wall = path.wallHeight(n.s, n.d < 0 ? 'left' : 'right');
+    if (o < 0) return q.y - 0.6;
+    return wall > 0.5 ? q.y + wall + o * 0.7 : q.y - 0.3 - o * 0.6;
+  },
+  normalAt: (_x, _z, out) => out.set(0, 1, 0),
+  masksAt: (_x, _z, out) => Object.assign(out, { forest: 1, rock: 0, sand: 0, flow: 0 }),
+};
+const assets = new AssetManager('/');
+assets.maxAnisotropy = quality.anisotropy;
+const road = new RoadGenerator();
+await road.load({ scene, renderer, path, world: await loadWorld('haivan'), quality, assets, terrain, sunDirection: weather.sunDirection });
+road.setWetness(Number(query.get('wet') ?? 0.4));
+{
+  // Hillside on the left, drop to the sea on the right.
+  const steps = 420, cols = 12, position = [], color = [], index = [], p = { x: 0, y: 0, z: 0 };
+  for (const side of [-1, 1]) {
+    const base = position.length / 3;
+    for (let i = 0; i <= steps; i++) {
+      const s = path.sMin + ((path.sMax - path.sMin) * i) / steps, q = path.sampleAt(s);
+      for (let c = 0; c <= cols; c++) {
+        const o = Math.pow(c / cols, 2.2) * 150, bump = seeded() * Math.min(7, o * 0.35);
+        path.toWorld(s, side * ((side < 0 ? q.halfLeft : q.halfRight) + HaiVan.shoulder + 1 + o), p);
+        position.push(p.x, side < 0 ? q.y - 0.4 + o * 0.85 + bump : q.y - 0.6 - o * 0.9 + bump, p.z);
+        const m = 0.5 + seeded() * 0.8;
+        color.push(0.03 * m, 0.06 * m, 0.016 * m);
+        if (i && c) {
+          const a = base + i * (cols + 1) + c, b = a - cols - 1;
+          side < 0 ? index.push(a, a - 1, b, b, a - 1, b - 1) : index.push(a, b, a - 1, b, b - 1, a - 1);
+        }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  const land = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }));
+  land.receiveShadow = true;
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x06222e, roughness: 0.28 }));
+  scene.add(land, sea);
+  // Trees whose crowns reach over the road where the track says there is a canopy.
+  const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshStandardMaterial({ color: 0x1d3a12, roughness: 0.9 }), 2600);
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.3, 9, 7), new THREE.MeshStandardMaterial({ color: 0x4a3c2c, roughness: 1 }), 520);
+  const m = new THREE.Matrix4(), rot = new THREE.Quaternion(), size = new THREE.Vector3(), at = new THREE.Vector3();
+  let nc = 0, nt = 0;
+  for (let s = path.sMin + 4; s < path.sMax - 4 && nt < 520; s += 3.6) {
+    const cover = path.lookup(path.canopy, s);
+    for (const side of [-1, 1]) {
+      if (seeded() > cover * 0.95) continue;
+      const q = path.sampleAt(s);
+      path.toWorld(s, side * ((side < 0 ? q.halfLeft : q.halfRight) + 3.2 + seeded() * 3.5), p);
+      trunks.setMatrixAt(nt++, m.makeTranslation(p.x, q.y + 3.4, p.z));
+      for (let k = 0; k < 5 && nc < 2600; k++) {
+        at.set(p.x + (seeded() - 0.5) * 7, q.y + 7.4 + seeded() * 3.4, p.z + (seeded() - 0.5) * 7);
+        size.set(1.2 + seeded() * 1.7, 0.6 + seeded() * 0.8, 1.2 + seeded() * 1.7);
+        crowns.setMatrixAt(nc++, m.compose(at, rot, size));
+      }
+    }
+  }
+  crowns.count = nc;
+  trunks.count = nt;
+  for (const t of [crowns, trunks]) { t.castShadow = t.receiveShadow = true; t.frustumCulled = false; scene.add(t); }
+}
+
+// ---------------------------------------------------------------- stand-in cars
+const COLORS = [0xc8261b, 0xedebe4, 0xf2b51d, 0x15294f, 0x0b6b4b, 0xb4babf, 0xe4641a, 0x6b3a86];
+function buildCar(color) {
+  const car = new THREE.Group();
+  const side = new THREE.Shape();
+  side.moveTo(-2.06, 0.3);
+  side.lineTo(1.98, 0.36);
+  side.bezierCurveTo(2.08, 0.46, 2.08, 0.62, 2.0, 0.76);
+  side.bezierCurveTo(1.6, 0.84, 1.3, 0.82, 0.95, 0.8);
+  side.lineTo(-1.0, 0.7);
+  side.bezierCurveTo(-1.5, 0.66, -1.95, 0.56, -2.06, 0.42);
+  const body = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(side, { depth: 1.5, bevelSize: 0.1, bevelThickness: 0.17, bevelSegments: 6, curveSegments: 16 }).rotateY(-Math.PI / 2).translate(0.75, 0, 0),
+    new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05 }),
+  );
+  const roof = new THREE.Shape();
+  roof.moveTo(-0.75, 0.78);
+  roof.bezierCurveTo(-0.2, 1.16, 0.2, 1.2, 0.5, 1.18);
+  roof.bezierCurveTo(0.95, 1.14, 1.35, 1.0, 1.65, 0.86);
+  const cabin = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(roof, { depth: 1.12, bevelSize: 0.05, bevelThickness: 0.14, bevelSegments: 4, curveSegments: 10 }).rotateY(-Math.PI / 2).translate(0.56, 0, 0),
+    new THREE.MeshPhysicalMaterial({ color: 0x0a0d10, roughness: 0.08, metalness: 0.4 }),
+  );
+  const lamp = new THREE.MeshStandardMaterial({ color: 0x200000, emissive: 0xff1408, emissiveIntensity: 1.5 });
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.06), lamp).translateY(0.74).translateZ(2.17);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.75 });
+  const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.2, 0.2), dark).translateY(0.32).translateZ(2.06);
+  car.add(body, cabin, bar, diffuser);
+  for (const x of [-0.45, 0.45]) {
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.16, 20, 1, true).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 1, roughness: 0.3, side: 2 }));
+    pipe.position.set(x, 0.35, 2.18);
+    car.add(pipe);
+  }
+  const tyre = new THREE.CylinderGeometry(0.35, 0.35, 0.27, 32).rotateZ(Math.PI / 2), rim = new THREE.CylinderGeometry(0.23, 0.23, 0.28, 12).rotateZ(Math.PI / 2);
+  car.wheels = [[-0.86, -1.35], [0.86, -1.35], [-0.86, 1.35], [0.86, 1.35]].map(([x, z]) => {
+    const w = new THREE.Group();
+    w.add(new THREE.Mesh(tyre, dark), new THREE.Mesh(rim, new THREE.MeshStandardMaterial({ color: 0x9a9a9a, metalness: 0.9, roughness: 0.3 })));
+    w.position.set(x, 0.35, z);
+    car.add(w);
+    return w;
+  });
+  car.lamp = lamp;
+  car.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  scene.add(car);
+  return car;
+}
+
+const V = () => new THREE.Vector3();
+const lerp = (a, b, t) => a + (b - a) * t;
+const ramp = (a, b, t) => { const x = Math.min(1, Math.max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
+const coord = { s: 0, d: 0 }, probe = V(), fwd = V(), rgt = V(), upv = V(), basis = new THREE.Matrix4();
+
+class Car {
+  constructor(i) {
+    this.i = i;
+    this.model = buildCar(COLORS[i]);
+    this.exhausts = [V(), V()];
+    this.lamps = [V(), V()];
+    this.old = V();
+    this.t = {
+      spec: VEHICLES[0], id: `car${i}`, isPlayer: i === 0, position: V(), quaternion: new THREE.Quaternion(), velocity: V(), s: 0, d: 0, speed: 0, forwardSpeed: 0, lateralSpeed: 0,
+      slipAngle: 0, yawRate: 0, steerAngle: 0, longAccel: 0, latAccel: 0, throttle: 1, brake: 0, rpm: 0.7, gear: 5, grounded: true, airTime: 0, drifting: false,
+      driftDistance: 0, energy: 50, boostLevel: 0, bodyRoll: 0, bodyPitch: 0, bodyHeave: 0, aero: 0, scraping: 0, surface: 'asphalt', wetness: 0,
+      wheels: [0, 1, 2, 3].map(() => ({ position: V(), spin: 0, suspension: 0, slip: 0, contact: true })),
+    };
+  }
+  start(s, d, v) {
+    Object.assign(this, { s, d, v, nose: 0, y: 0, vy: 0, grade: null, wet: null, air: 0, target: d, pull: 1.6, slipOf: null, fresh: true, vd: 0 });
+    Object.assign(this.t, { boostLevel: 0, brake: 0, throttle: 1, scraping: 0, drifting: false, grounded: true, airTime: 0, surface: 'asphalt' });
+    this.model.visible = true;
+  }
+  /** One small time step of the script's kinematics. */
+  move(dt) {
+    this.vd += (Math.max(-7, Math.min(7, (this.target - this.d) * this.pull)) - this.vd) * Math.min(1, dt * 6);
+    this.d += this.vd * dt;
+    this.s += (this.v * dt) / Math.max(0.5, 1 + this.d * path.curvatureAt(this.s));
+  }
+  sync(dt, now, emit) {
+    const t = this.t, P = t.position;
+    path.toWorld(this.s, this.d, P);
+    const ground = path.surfaceY(this.s, this.d);
+    this.rise ??= 0;
+    if (t.grounded) {
+      const climb = this.fresh ? 0 : (ground - this.oldGround) / Math.max(dt, 1e-4);
+      if (!this.fresh && ground < this.oldGround - 0.5) { t.grounded = false; this.y = this.oldGround; this.vy = Math.max(3, this.rise); emit('jump', { vehicle: t.id }); }
+      else { this.rise = climb; this.y = ground; }
+    }
+    if (!t.grounded) {
+      this.vy -= 9.8 * 1.15 * dt;
+      this.y += this.vy * dt;
+      t.airTime += dt;
+      if (this.y <= ground) {
+        emit('land', { vehicle: t.id, airTime: t.airTime, distance: t.airTime * this.v, impact: -this.vy, clean: true });
+        Object.assign(this, { y: ground, vy: 0 });
+        t.grounded = true;
+        t.airTime = 0;
+      } else this.slopeF -= this.slopeF * Math.min(1, dt * 2.2);
+    }
+    this.oldGround = ground;
+    P.y = this.y;
+    if (this.fresh) { this.old.copy(P); t.velocity.set(0, 0, 0); path.toWorld(this.s + 0.5, this.d, probe); t.velocity.subVectors(probe.setY(P.y), P).setLength(this.v); }
+    else if (dt > 0) t.velocity.subVectors(P, this.old).divideScalar(dt);
+    this.fresh = false;
+    this.old.copy(P);
+    const travel = Math.atan2(-t.velocity.x, -t.velocity.z), yaw = travel + this.nose;
+    const at = (f, r) => { const q = path.project(P.x - Math.sin(yaw) * f + Math.cos(yaw) * r, P.z - Math.cos(yaw) * f - Math.sin(yaw) * r, this.s, coord); return path.surfaceY(q.s, q.d); };
+    if (t.grounded) { this.slopeF = path.rampHeight(this.s, this.d) > 0.01 ? (path.surfaceY(this.s, this.d) - path.surfaceY(this.s - 1, this.d)) : (at(1.35, 0) - at(-1.35, 0)) / 2.7; this.slopeR = Math.tan(path.lookup(path.bank, this.s)); }
+    fwd.set(-Math.sin(yaw), this.slopeF, -Math.cos(yaw)).normalize();
+    rgt.set(Math.cos(yaw), this.slopeR, -Math.sin(yaw)).normalize();
+    upv.crossVectors(rgt, fwd).normalize();
+    rgt.crossVectors(fwd, upv);
+    t.quaternion.setFromRotationMatrix(basis.makeBasis(rgt, upv, fwd.clone().negate()));
+    const q = path.project(P.x, P.z, this.s, coord), half = path.sampleAt(q.s);
+    Object.assign(t, { s: q.s, d: q.d, speed: this.v, forwardSpeed: this.v * Math.cos(this.nose), lateralSpeed: this.v * Math.sin(this.nose), slipAngle: this.nose });
+    t.drifting = Math.abs(this.nose) > 0.14;
+    t.wetness = this.wet ?? path.lookup(path.wetness, q.s) * weather.wetness;
+    t.surface = !t.grounded ? 'air' : path.rampHeight(q.s, q.d) > 0.01 ? 'ramp' : Math.abs(q.d) + 0.85 > (q.d < 0 ? half.halfLeft : half.halfRight) ? 'shoulder' : 'asphalt';
+    const slide = Math.min(1, Math.max(0, (Math.abs(this.nose) - 0.06) / 0.28));
+    [[-0.83, 1.35], [0.83, 1.35], [-0.81, -1.35], [0.81, -1.35]].forEach(([r, f], i) => {
+      const w = t.wheels[i];
+      w.position.set(P.x - Math.sin(yaw) * f + Math.cos(yaw) * r, 0, P.z - Math.cos(yaw) * f - Math.sin(yaw) * r);
+      const c = path.project(w.position.x, w.position.z, this.s, coord);
+      w.position.y = path.surfaceY(c.s, c.d);
+      w.contact = t.grounded;
+      w.slip = t.grounded ? Math.max(i > 1 ? slide : slide * 0.55, t.brake * (i > 1 ? 0.21 : 0.35)) : 0;
+      this.model.wheels[i].rotation.x -= (this.v / 0.35) * dt;
+    });
+    this.model.wheels[0].rotation.y = this.model.wheels[1].rotation.y = -this.nose * 0.8;
+    this.model.position.copy(P);
+    this.model.quaternion.copy(t.quaternion);
+    this.model.lamp.emissiveIntensity = t.brake > 0.1 ? 4 : 1.4;
+    this.model.updateMatrixWorld();
+    if (this.real) {
+      this.model.visible = false;
+      this.real.update(dt, t, camera.position);
+      this.real.getExhausts(this.exhausts);
+      this.real.getTaillights(this.lamps);
+    } else for (const i of [0, 1]) {
+      this.exhausts[i].set(i ? 0.45 : -0.45, 0.35, 2.26).applyMatrix4(this.model.matrixWorld);
+      this.lamps[i].set(i ? 0.66 : -0.66, 0.74, 2.2).applyMatrix4(this.model.matrixWorld);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- scripts: (cars, t, emit) each small step
+const drift = (dir, wet, s0 = 560, v = 33) => ({
+  start: (c) => { c[0].start(s0, 0, v); c[0].wet = wet; return 1; },
+  step: (c, t) => { c[0].nose = dir * 0.42 * ramp(0.4, 0.9, t) * (1 - ramp(3.6, 4.2, t)); c[0].target = -dir * 1.6 * ramp(0.4, 1.5, t); },
+});
+const boost = (level, v) => ({
+  start: (c) => { c[0].start(2230, 1.2, v); c[1].start(2262, -2.6, v); c[0].wet = c[1].wet = level === 2 ? 0.7 : 0.15; return 2; },
+  step: (c, t, emit) => {
+    const now = t < 0.5 ? 0 : t < 1.1 ? 1 : t < 1.7 ? Math.min(2, level) : level;
+    if (now > c[0].t.boostLevel) emit(c[0].t.boostLevel ? 'boost:level' : 'boost:start', { vehicle: 'car0', level: now });
+    c[0].t.boostLevel = now;
+  },
+});
+const SCRIPTS = {
+  'drift-left': drift(1, 0.05),
+  'drift-right': drift(-1, 0.05),
+  'drift-wet': drift(1, 0.9),
+  'drift-shade': drift(1, 0.05, 40),
+  'drift-sun': drift(1, 0.05, 2700, 36),
+  'rival-drift': {
+    start: (c) => { c[0].start(560, -1.5, 33); c[1].start(576, 1, 33); c[0].wet = c[1].wet = 0.05; return 2; },
+    step: (c, t) => { c[1].nose = 0.42 * ramp(0.3, 0.8, t); },
+  },
+  'fast-drift': drift(1, 0.05, 2690, 75),
+  'ramp-drift': { start: (c) => { c[0].start(2772, 5, 22); c[0].wet = 0.05; return 1; }, step: (c, t) => { c[0].nose = 0.42 * ramp(0.1, 0.5, t); } },
+  spray: { start: (c) => { c[0].start(1700, 0, 58); c[1].start(1716, -2.4, 58); c[2].start(1734, 2.4, 58); for (const x of c) x.wet = 0.9; return 3; }, step() {} },
+  'boost-1': boost(1, 62),
+  'boost-2': boost(2, 68),
+  'boost-3': boost(3, 75),
+  brake: {
+    start: (c) => { c[0].start(2230, 0, 70); c[1].start(2252, -2.5, 70); c[2].start(2275, 2.4, 70); for (const x of c) x.wet = 0.1; return 3; },
+    step: (c, t, _e, dt) => { for (const x of c.slice(0, 3)) { x.t.brake = t > 1 ? 1 : 0; x.t.throttle = 0; if (t > 1) x.v = Math.max(18, x.v - 14 * dt); } },
+  },
+  jump: { start: (c) => { c[0].start(2796 - 60, 5, 60); c[0].wet = 0.1; return 1; }, step() {} },
+  shoulder: { start: (c) => { c[0].start(2250, 0, 48); c[1].start(2268, 0, 48); c[0].wet = c[1].wet = 0.05; return 2; }, step: (c) => { for (const x of c.slice(0, 2)) x.target = path.sampleAt(x.s).halfRight - 0.2; } },
+  scrape: {
+    start: (c) => { c[0].start(2250, 0, 50); c[0].target = c[0].d = path.sampleAt(2250).halfRight + 0.14; c[0].wet = 0.05; return 1; },
+    step: (c, t) => { c[0].target = path.sampleAt(c[0].s).halfRight + 0.14; c[0].t.scraping = t > 0.3 ? 1 : 0; },
+  },
+  'scrape-left': {
+    start: (c) => { c[0].start(700, 0, 38); c[0].target = c[0].d = -path.sampleAt(700).halfLeft - 0.14; c[0].wet = 0.05; return 1; },
+    step: (c, t) => { c[0].target = -path.sampleAt(c[0].s).halfLeft - 0.14; c[0].t.scraping = t > 0.3 ? 0.8 : 0; },
+  },
+  crash: {
+    start: (c) => { c[0].start(2250, 0, 45); c[0].wet = 0.05; c[0].hit = false; return 1; },
+    step: (c, t, emit) => {
+      const edge = path.sampleAt(c[0].s).halfRight + 0.14;
+      c[0].pull = 5;
+      c[0].target = c[0].hit ? edge - 2.5 : edge + 2;
+      if (!c[0].hit && c[0].d > edge) {
+        c[0].hit = true;
+        c[0].vd = -4;
+        const p = V();
+        path.toWorld(c[0].s + 1.6, edge + 0.95, p);
+        const h = path.sampleAt(c[0].s).heading;
+        emit('collision', { vehicle: 'car0', other: null, kind: 'barrier', impact: 8, point: p.setY(p.y + 0.45), normal: new THREE.Vector3(-Math.cos(h), 0, Math.sin(h)) });
+      }
+      c[0].t.scraping = c[0].hit && c[0].d > edge - 0.12 ? 1 : 0;
+    },
+  },
+  forest: { start: (c) => { c[0].start(60, 0.5, 38); c[1].start(84, -2, 38); c[2].start(104, 2.2, 38); for (const x of c) x.wet = 0.12; return 3; }, step() {} },
+  still: { start: (c) => { c[0].start(120, 0, 0.01); c[1].start(132, -2.4, 0.01); c[0].wet = c[1].wet = 0.1; return 2; }, step() {} },
+  speed: { start: (c) => { c[0].start(2250, 0, 72); c[1].start(2290, 2.5, 72); c[0].wet = c[1].wet = 0.1; return 2; }, step() {} },
+  rain: { rain: 0.8, start: (c) => { c[0].start(1700, 0, 55); c[1].start(1722, -2.4, 55); for (const x of c) x.wet = 1; return 2; }, step() {} },
+  'rain-slow': { rain: 0.8, start: (c) => { c[0].start(1700, 0, 8); c[1].start(1712, -2.4, 8); for (const x of c) x.wet = 1; return 2; }, step() {} },
+  pack: {
+    start: (c) => { c.forEach((x, i) => { x.start(520 + (i ? 6 + i * 8 : 0), i ? (i % 2 ? -2.6 : 2.4) : 0, 40); x.wet = i % 3 === 2 ? 0.8 : 0.1; }); return 8; },
+    step: (c, t) => { c.forEach((x, i) => { x.nose = (i % 4 === 3 ? 0 : 0.4) * ramp(0.3 + i * 0.05, 0.8 + i * 0.05, t); x.t.boostLevel = i % 2 && t > 1 ? 3 : i === 0 && t > 1.2 ? 2 : 0; x.t.scraping = i === 7 && t > 1 ? 1 : 0; }); },
+  },
+};
+
+// ---------------------------------------------------------------- picture
+const settings = { camera: { distance: 1, height: 1, fov: 1, shake: 0.4 } };
+const chase = new ChaseCamera(camera, path, settings);
+post.setGrade(weather.preset);
+const lens = { speed: 0, boost: 0, focus: chase.focus, reducedMotion: false };
+
+const cars = COLORS.map((_, i) => new Car(i));
+if (query.get('car') === 'real') {
+  await Promise.all(cars.map(async (c, i) => {
+    c.real = await VehicleModel.load(assets, { modelPath: 'models/vehicles/saola.glb', paintHex: COLORS[i], detail: i ? 'opponent' : 'player', quality });
+    scene.add(c.real.root);
+  }));
+}
+let effects = new EffectsSystem({ scene, path, quality });
+const maps = { exhausts: new Map(cars.map((c) => [c.t.id, c.exhausts])), taillights: new Map(cars.map((c) => [c.t.id, c.lamps])) };
+const frame = { camera, vehicles: [], player: cars[0].t, ...maps, sunDirection: weather.sunDirection, rain: 0, canopy: 0, reducedMotion: false };
+let script = SCRIPTS['drift-left'], time = 0, count = 1, view = 'chase';
+const SUB = 1 / 480;
+
+const emit = (name, payload) => {
+  log.push(`${name}@${time.toFixed(2)}`);
+  effects.onEvent(name, payload);
+  if (payload.vehicle !== 'car0') return;
+  if (name === 'land') chase.land(payload.impact);
+  if (name === 'collision') chase.hit(payload.impact);
+  if (name === 'boost:start' || name === 'boost:level') chase.kick(payload.level / 3);
+};
+function advance(dt) {
+  for (let left = dt; left > 1e-9; left -= SUB) {
+    const h = Math.min(SUB, left);
+    time += h;
+    script.step(cars, time, emit, h);
+    for (let i = 0; i < count; i++) cars[i].move(h);
+  }
+  for (let i = 0; i < count; i++) cars[i].sync(dt, time, emit);
+  const me = cars[0];
+  if (view === 'chase') chase.update(dt, me.t);
+  else {
+    const at = Array.isArray(view) ? view : { side: [5.2, 1.3, 1.4], front: [1.8, 1.2, -7], top: [0, 9, 2], low: [-2.2, 0.55, 5] }[view];
+    camera.fov = 50;
+    camera.position.set(...at).applyMatrix4(me.model.matrixWorld);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(probe.set(0, 0.5, 0.9).applyMatrix4(me.model.matrixWorld));
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+  }
+  weather.update(dt, camera, me.t.position, path.lookup(path.mist, me.t.s));
+  const followed = view === 'chase';
+  lens.speed = followed ? ramp(90, 250, me.t.speed * 3.6) : 0;
+  lens.boost += ((followed ? me.t.boostLevel / 3 : 0) - lens.boost) * Math.min(1, dt * 7);
+  lens.reducedMotion = frame.reducedMotion;
+  frame.rain = script.rain ?? 0;
+  frame.canopy = path.lookup(path.canopy, me.t.s);
+  const t0 = performance.now();
+  effects.update(dt, frame);
+  cpu.push(performance.now() - t0);
+}
+const cpu = [], log = [];
+function draw() {
+  renderer.info.reset();
+  post.render(scene, camera, 1 / 60, lens);
+}
+function begin(name) {
+  if (!SCRIPTS[name]) throw new Error(`no script ${name}: ${Object.keys(SCRIPTS)}`);
+  script = SCRIPTS[name];
+  seed = 12345;
+  time = 0;
+  count = script.start(cars);
+  cars.forEach((c, i) => { c.model.visible = i < count && !c.real; if (c.real) c.real.root.visible = i < count; });
+  frame.vehicles = cars.slice(0, count).map((c) => c.t);
+  effects.reset();
+  chase.snap();
+  cpu.length = log.length = 0;
+  lens.boost = 0;
+}
+const layers = () => scene.getObjectByName('effects').children;
+const report = () => `calls ${renderer.info.render.calls} tris ${renderer.info.render.triangles} | effects ${layers().filter((m) => m.visible).map((m) => `${m.name.slice(3)}:${m.geometry.instanceCount ?? m.geometry.drawRange.count / 3}`).join(' ')} ${log.join(' ')}`;
+
+function show(name, t, o = {}) {
+  view = o.cam ?? 'chase';
+  frame.reducedMotion = motion.reduced = !!o.calm;
+  begin(name);
+  const fps = o.fps ?? 60;
+  for (let i = 0, n = Math.round(t * fps); i < n; i++) advance(1 / fps);
+  for (const m of layers()) if (o.off?.includes(m.name.slice(3)) || (o.only && !o.only.includes(m.name.slice(3)))) m.visible = false;
+  draw();
+  return report();
+}
+function step(frames = 1, fps = 60) {
+  for (let i = 0; i < frames; i++) advance(1 / fps);
+  draw();
+  return report();
+}
+
+/**
+ * Milliseconds: effects.update on the CPU and the effects alone on the GPU, in the same kind of target as the game.
+ * They are drawn many times per query without the scene, so nothing is hidden behind cars (an upper bound), and the
+ * fastest of many rounds counts, because other programs share the GPU.
+ */
+async function measure(name, t, { rounds = 30, each = false, repeat = 6 } = {}) {
+  show(name, t);
+  const update = cpu.slice(-60).sort((a, b) => a - b), mean = update.reduce((a, b) => a + b, 0) / update.length;
+  const gl = renderer.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  const all = layers(), shown = all.map((m) => m.visible), names = all.filter((m) => m.visible).map((m) => m.name.slice(3));
+  const sets = [() => false, () => true, ...(each ? names.map((n) => (m) => m === n) : [])], best = sets.map(() => Infinity);
+  const others = scene.children.filter((o) => o.visible && !o.isLight && o.name !== 'effects');
+  const target = new THREE.WebGLRenderTarget(renderer.domElement.width, renderer.domElement.height, { type: quality.post ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: quality.msaa });
+  others.forEach((o) => { o.visible = false; });
+  renderer.shadowMap.autoUpdate = false;
+  for (let r = 0; r < rounds; r++) {
+    for (let k = 0; k < sets.length; k++) {
+      all.forEach((m, i) => { m.visible = shown[i] && sets[k](m.name.slice(3)); });
+      const q = gl.createQuery();
+      renderer.setRenderTarget(target);
+      gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+      for (let i = 0; i < repeat; i++) renderer.render(scene, camera);
+      gl.endQuery(ext.TIME_ELAPSED_EXT);
+      gl.flush();
+      while (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) await new Promise((done) => setTimeout(done, 1));
+      best[k] = Math.min(best[k], gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6 / repeat);
+      gl.deleteQuery(q);
+    }
+  }
+  renderer.setRenderTarget(null);
+  renderer.shadowMap.autoUpdate = true;
+  others.forEach((o) => { o.visible = true; });
+  all.forEach((m, i) => { m.visible = shown[i]; });
+  target.dispose();
+  draw();
+  const parts = each ? ` (${names.map((n, i) => `${n} ${(best[i + 2] - best[0]).toFixed(2)}`).join(', ')})` : '';
+  return `${name}@${t}: cpu mean ${mean.toFixed(3)} max ${update.at(-1).toFixed(2)} ms | gpu effects ${(best[1] - best[0]).toFixed(2)} ms${parts} | ${report()}`;
+}
+
+let live = 0;
+function play(name) {
+  cancelAnimationFrame(live);
+  begin(name);
+  let last = performance.now();
+  const loop = (now) => {
+    live = requestAnimationFrame(loop);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (time > 5) begin(name);
+    if (dt > 0) advance(dt);
+    draw();
+  };
+  live = requestAnimationFrame(loop);
+}
+if (query.get('hud')) {
+  const hud = document.getElementById('hud');
+  for (const name of Object.keys(SCRIPTS)) {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.onclick = () => play(name);
+    hud.append(b);
+  }
+}
+const remake = () => { effects.dispose(); effects = new EffectsSystem({ scene, path, quality }); return scene.getObjectsByProperty('name', 'effects').length; };
+Object.assign(window, { show, step, play, measure, remake, scene, camera, renderer, weather, path, cars, frame, THREE });
+// A getter, because `remake` replaces the system.
+Object.defineProperty(window, 'effects', { get: () => effects });
+if (query.get('hud')) play(query.get('play') ?? 'drift-left');
+else show('still', 0.2);
+window.ready = true;
+</script></html>

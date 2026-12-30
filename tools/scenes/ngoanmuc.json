@@ -1,0 +1,10 @@
+{
+  "places": { "copper-columns": 150, "first-meeting": 470, "reveal": 1085, "gate": 1385, "piers": 1500, "penstock-drop": 2100, "everything-above": 2870, "last-gate": 3170 },
+  "signature": 1085,
+  "straight": 2320,
+  "hairpin": 1560,
+  "drift": { "s": 1842, "d": 2, "kmh": 96, "steer": -1 },
+  "nitro": { "from": 3010, "d": -1, "kmh": 205, "to": 3205 },
+  "finish": 3400,
+  "aerial": { "eye": [-960, 250, 250], "target": [-560, 185, 0], "fov": 44 }
+}

@@ -1,0 +1,10 @@
+{
+  "places": { "fog-forest": 380, "moss-bends": 1130, "five-fingers": 1960, "sky-straight": 2250, "silver-falls": 2880, "sunrise-walls": 3480, "hamlet": 3950 },
+  "signature": 1580,
+  "straight": 2250,
+  "hairpin": 2362,
+  "drift": { "s": 1092, "d": -1.5, "kmh": 112, "steer": -1 },
+  "nitro": { "from": 2130, "d": 1, "kmh": 205, "to": 2290 },
+  "finish": 4120,
+  "aerial": { "eye": [815, 374, -1085], "target": [150, 338, -1240], "fov": 44 }
+}

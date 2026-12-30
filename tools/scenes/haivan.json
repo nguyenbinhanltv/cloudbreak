@@ -1,0 +1,9 @@
+{
+  "places": { "forest": 330, "esses": 745, "ravine": 915, "switchback": 1520, "summit": 1830, "ocean": 1965, "viaduct": 2235, "langco": 3330 },
+  "straight": 2660,
+  "hairpin": 1365,
+  "drift": { "s": 1322, "d": 2.4, "kmh": 95, "steer": -1 },
+  "nitro": { "from": 2560, "d": 1, "kmh": 210, "to": 2735 },
+  "jump": { "s": 2740, "d": 5, "kmh": 190, "to": 2830 },
+  "finish": 3520
+}

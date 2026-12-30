@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Interface preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c0e; overflow: hidden; overscroll-behavior: none; }
+  body { position: fixed; inset: 0; touch-action: none; }
+  #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #ui { position: absolute; inset: 0; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="ui"></div>
+<!--
+  Every screen of the interface over a drawn stand-in picture, without the game. Open /dev/ui.html and use the console, or
+  let tools/shot.mjs call the hooks:
+    lab.show('main' | 'tracks' | 'setup' | …)      any page          lab.drive(seconds)     runs the fake race
+    lab.hud({ mode, s, energy, … })                race display      lab.results('win' | …)  results
+    lab.scene(0…4)                                 garage, forest, S-bend, ocean, mist
+    lab.language('vi')                             changes the language as the player would
+    lab.season(2) lab.season(2, { fresh: true })   the championship after so many invented races, just driven or some time ago
+    lab.seasonResults(3)  lab.ceremony('win' | 'loss')
+  ?track=ngoanmuc shows and drives another track, ?soon keeps the unfinished ones closed as in the game;
+  ?tracks=3 opens only so many tracks for the championship;
+  ?lang=vi starts in Vietnamese; ?stress uses long names, more cars and seven rivals; ?fresh has no records; ?play drives by itself.
+-->
+<script type="module">
+import { UIManager } from '/src/ui/UIManager.ts';
+import { buildCatalog, pathOf, TRACKS } from '/src/config/GameConfig.ts';
+import { createRawInput, InputManager } from '/src/core/InputManager.ts';
+import { RIVALS as FIELD } from '/src/config/Rivals.ts';
+import { Championship, PLAYER, readChampionship, seasonRoute } from '/src/racing/Championship.ts';
+import { setLanguage, t } from '/src/i18n/index.ts';
+
+// Photo-like stand-in for the game picture: a raymarched pass road at sunrise, and a dark garage.
+const FRAG = `#version 300 es
+precision highp float;
+uniform vec2 R; uniform int S; out vec4 O;
+#define SEA (S==3?-150.:-128.)
+const vec3 SUN=normalize(vec3(.62,.17,-.77));
+float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+1.),f.x),f.y);}
+float fbm(vec2 p,int o){float a=.5,s=0.;for(int i=0;i<o;i++){s+=a*n2(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.3;a*=.5;}return s;}
+float sdBox(vec3 p,vec3 b){vec3 q=abs(p)-b;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.);}
+float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
+float smax(float a,float b,float k){return -smin(-a,-b,k);}
+// ---- car, nose to -z -------------------------------------------------------------------------
+vec2 car(vec3 p){
+  vec3 q=p;q.x=abs(q.x);float z=q.z;
+  float top=.60+.16*smoothstep(-2.1,-.7,z)+.10*smoothstep(-.2,1.5,z)-.05*smoothstep(1.9,2.3,z);
+  float wid=.90-.13*smoothstep(1.3,2.3,z)-.17*smoothstep(1.2,2.3,-z);
+  float bot=.17+.12*smoothstep(1.7,2.3,z);
+  vec3 b=vec3(q.x,q.y-.5*(top+bot),z);
+  float body=(sdBox(b,vec3(wid-.16,.5*(top-bot)-.13,2.12-.15)))-.145;
+  float sideCut=q.x-(.955-.09*smoothstep(.10,.0,abs(q.y-.47)-.05)*smoothstep(1.0,.3,abs(z)));
+  body=smax(body,sideCut,.06);
+  for(int i=0;i<2;i++){float wz=i==0?-1.30:1.30;vec3 f=q-vec3(.79,.50,wz);f.z*=.62;f.y*=.92;body=smin(body,(length(f/vec3(.20,.31,.36))-1.)*.20,.16);}
+  vec3 c=q-vec3(0,.80,.22);float cz=c.z;
+  float ch=.37-.10*smoothstep(-.1,1.3,cz);
+  vec3 e=vec3(c.x/(.70-.12*clamp(c.y/.4,0.,1.)),c.y/ch,cz/1.38);
+  float cab=(pow(pow(abs(e.x),2.8)+pow(abs(e.y),2.4)+pow(abs(e.z),2.5),1./2.5)-1.)*.32;
+  float d=smin(body,cab,.07);float m=1.;
+  if(cab<body-.004&&q.y>.80){m=2.;float roof=length(vec2(max(q.x-.40,0.),0.));if(q.y>1.105-.10*smoothstep(.2,1.2,cz)&&cz>-.42&&cz<.52)m=1.;
+    if(abs(q.x-.56+.30*(q.y-.8))<.028&&cz<.95&&cz>-.95)m=1.;}
+  // wheels
+  for(int i=0;i<2;i++){float wz=i==0?-1.30:1.30;vec3 w=q-vec3(.80,.345,wz);float r=length(w.yz);
+    d=smax(d,-max(r-.392,abs(w.x)-.30),.02);
+    float ty=max(max(r-.345,.262-r),abs(w.x)-.130)-.012;float rim=max(r-.262,abs(w.x-.050)-.07);
+    float a=atan(w.y,w.z);float sp=abs(fract(a/6.2832*10.)-.5)*6.2832/10.*r;
+    float hole=max(max(.050-r,r-.236),.016+.035*r-sp);rim=max(rim,min(-hole,.10)>0.?w.x+.01:-1.);
+    if(ty<d){d=ty;m=3.;}if(rim<d&&r<.262){d=min(d,rim);m=4.;}}
+  // lights, diffuser, tail blade
+  if(m==1.&&z>1.95&&abs(q.y-.705)<.021&&q.x<.80)m=5.;
+  if(m==1.&&z>1.9&&q.y<.40&&q.x<.62)m=6.;
+  if(m==1.&&z<-1.72&&abs(q.y-.565+.10*(q.x-.6))<.020&&q.x>.42&&q.x<.80)m=7.;
+  if(m==1.&&z<-1.95&&q.y<.40&&q.x<.55)m=6.;
+  if(m==1.&&q.y<.26)m=6.;
+  float wing=sdBox(q-vec3(0,.885+.03*q.x,2.0),vec3(.70,.004,.14))-.013;if(wing<d){d=wing;m=6.;}
+  return vec2(d*.72,m);
+}
+// ---- land -------------------------------------------------------------------------------------
+float roadX(float z){float t=-z;if(S==2)return -t*t*.00165*step(0.,t)*(1.-.35*smoothstep(120.,320.,t));if(S==3)return t*t*.0005*step(0.,t);if(S==4)return -t*t*.0004;return -t*t*.00055*step(0.,t);}
+float roadY(float z){return z*(S==3?.060:-.022);}
+float canopy(vec2 p){float b=0.;for(int k=0;k<2;k++){vec2 g=p*(k==0?.17:.33)+float(k)*9.7;vec2 i=floor(g);float m=9.;for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){vec2 o=vec2(x,y);vec2 c=i+o+vec2(h1(i+o),h1(i+o+31.7));m=min(m,length(g-c)*(1.15-.4*h1(i+o+5.)));}b+=(k==0?1.:.45)*sqrt(max(0.,1.-m*m));}return b;}
+vec2 land(vec2 p,float t){
+  float d=p.x-roadX(p.y),y=roadY(p.y);float m=0.;float h=y;
+  if(d<-7.6){float u=-d-7.6;float wall=min(u*14.,2.7+.5*sin(p.y*.21));h=y+wall;m=1.;
+    if(u>.9){float g=fbm(p*.012+3.,4);h=y+2.9+(u-.9)*(.62+.30*g)+22.*(fbm(p*.02,4)-.45)*smoothstep(4.,60.,u);
+      h=min(h,y+250.+90.*g);float c=smoothstep(1.,24.,u);h+=c*(t<900.?5.4*canopy(p):3.4)+.8*fbm(p*1.7,3)*smoothstep(.9,2.5,u);m=2.;}}
+  else if(d>7.6){float u=d-7.6;h=y;m=3.;if(u<.36)h=y+.82;else{m=2.;
+    if(S==1){h=y+4.+5.5*canopy(p)*smoothstep(1.,5.,u)+u*.12;}
+    else{h=y+.1-(u-1.4)*.72*smoothstep(1.4,6.,u)+9.*(fbm(p*.03+9.,3)-.5)*smoothstep(3.,30.,u);h+=smoothstep(5.,18.,u)*(t<700.?4.6*canopy(p):3.)-smoothstep(3.,16.,u)*3.2;}}}
+  return vec2(h,m);
+}
+vec3 sky(vec3 d){
+  float e=max(d.y,0.);float s=max(dot(d,SUN),0.);
+  float w=smoothstep(-.35,.95,dot(normalize(d.xz+1e-4),normalize(SUN.xz)));vec3 c=mix(mix(vec3(.62,.70,.78),vec3(1.02,.76,.52),w),mix(vec3(.34,.52,.74),vec3(.62,.68,.74),w),smoothstep(0.,.22,e));c=mix(c,vec3(.13,.29,.55),smoothstep(.10,.80,e));
+  c+=vec3(1.,.60,.28)*(.30*pow(s,9.)+.65*pow(s,90.)+1.4*pow(s,900.))+vec3(1.,.9,.7)*9.*smoothstep(.99980,.99992,s);
+  if(d.y>.015){vec2 q=d.xz/(d.y+.09)*1.25;float f=fbm(q*1.3+vec2(4.2,1.7),6);float g=fbm(q*1.3+vec2(4.2,1.7)+SUN.xz*.22,5);
+    float a=smoothstep(.46,.74,f)*smoothstep(.01,.10,d.y);vec3 l=mix(vec3(.58,.56,.62),vec3(1.12,.94,.76),clamp(.5+(f-g)*4.,0.,1.));c=mix(c,l*(1.+.5*pow(s,6.)),a*.85);}
+  float az=atan(d.x,-d.z);for(int i=0;i<3;i++){float fi=float(i);float r=(.105-.024*fi)*fbm(vec2(az*(2.2+fi*1.3)+fi*17.,.5+fi),5)*smoothstep(.45,-.7,az+.10*fi)+.004;
+    if(d.y<r&&d.y>-.02)c=mix(vec3(.46,.55,.66),c,.38+.18*(2.-fi));}
+  return c;
+}
+vec3 haze(vec3 d){float s=max(dot(d,SUN),0.);return mix(vec3(.60,.70,.80),vec3(1.05,.82,.60),.25+.7*pow(s,3.));}
+vec3 landColor(vec3 p,vec3 rd,float t,out float refl){
+  refl=0.;vec2 L=land(p.xz,t);float e=max(.04,t*.0016);
+  vec3 n=normalize(vec3(land(p.xz-vec2(e,0),t).x-land(p.xz+vec2(e,0),t).x,2.*e,land(p.xz-vec2(0,e),t).x-land(p.xz+vec2(0,e),t).x));
+  float d=p.x-roadX(p.z);vec3 a;float sh=1.;
+  if(L.y<.5){float g=fbm(p.xz*vec2(3.,1.2),4);a=vec3(.082,.084,.088)*(.7+.6*g)*(1.-.18*exp(-pow(abs(abs(d)-2.4)-.9,2.)*3.));
+    float dash=step(.45,fract(p.z/9.))*smoothstep(.09,.06,abs(d));float edge=smoothstep(.09,.06,abs(abs(d)-6.1));float wear=smoothstep(.25,.5,fbm(p.xz*6.,3));
+    a=mix(a,vec3(.72,.62,.34),dash*wear*.9);a=mix(a,vec3(.62),edge*wear*.85);if(abs(d)>6.5)a=vec3(.27,.255,.235)*(.7+.5*g);
+    float wet=smoothstep(.42,.62,fbm(p.xz*vec2(.35,.09)+2.,4)+(S==1?.12:0.));refl=(.10+.55*wet)*(abs(d)<6.6?1.:.4);n=normalize(vec3(n.x+.02*(g-.5),n.y,n.z));sh=S==1?.10+.9*smoothstep(.62,.70,fbm(p.xz*.22+1.,3)):.35+.65*smoothstep(.38,.55,fbm(p.xz*vec2(.06,.05)+8.,3));}
+  else if(L.y<1.5){vec2 b=vec2(p.z*1.1,p.y*2.1);b.x+=.5*mod(floor(b.y),2.);float j=smoothstep(.02,.10,min(fract(b.x),fract(b.y)));a=mix(vec3(.022,.026,.022),vec3(.105,.102,.092)*(.6+.7*h1(floor(b)))*(.6+.8*fbm(p.zy*5.,3)),j);a=mix(a,vec3(.030,.055,.016),smoothstep(.40,.62,fbm(p.zy*1.3,4)));n=vec3(1,0,0);}
+  else if(L.y>2.5){float k=step(.5,fract(p.z/5.));a=mix(vec3(.62,.60,.56),vec3(.50,.07,.045),k)*(.65+.5*fbm(p.zy*3.,3));if(p.y-roadY(p.z)<.78)n=vec3(-1,0,0);}
+  else{vec2 q=vec2(p.x*.6-(p.y-roadY(p.z))*.95*sign(-d),p.z);float c=t<900.?canopy(q):.8;float v=fbm(q*.045,3);a=mix(vec3(.010,.024,.010),vec3(.036,.066,.020),clamp(c*.62,0.,1.))*(.45+1.1*v);a=mix(a,vec3(.075,.085,.030),smoothstep(.62,.80,fbm(q*.13+5.,3))*.45);a*=.25+1.5*fbm(q*2.3,5);a*=.16+.84*smoothstep(.05,1.05,c);n=normalize(n+.55*vec3(fbm(q*2.1,3)-.5,0.,fbm(q*2.1+9.,3)-.5));}
+  float dif=max(dot(n,SUN),0.);vec3 amb=mix(vec3(.10,.12,.09),vec3(.42,.52,.64),.5+.5*n.y);
+  vec3 c=a*(vec3(3.6,2.55,1.6)*dif*sh+amb*(S==1?.42:1.)+vec3(.25,.18,.10)*max(dot(n,-SUN),0.));
+  return c;
+}
+float march(vec3 ro,vec3 rd,float mx,out bool hit){float t=.4,o=.0;hit=false;for(int i=0;i<340;i++){vec3 p=ro+rd*t;float g=p.y-land(p.xz,t).x;if(g<.0){hit=true;float a=o,b=t;for(int k=0;k<9;k++){float m=.5*(a+b);vec3 q=ro+rd*m;if(q.y<land(q.xz,m).x)b=m;else a=m;}t=b;break;}o=t;t+=clamp(g*.30,.03+.0022*t,11.);if(t>mx)break;}return t;}
+vec3 world(vec3 ro,vec3 rd,bool full){
+  bool hit;float mx=1500.;float t=march(ro,rd,mx,hit);float ts=rd.y<0.?(SEA-ro.y)/rd.y:1e9;vec3 c;float T;
+  if(hit&&t<ts){float r;vec3 p=ro+rd*t;c=landColor(p,rd,t,r);T=t;
+    if(r>0.&&full){vec3 rr=reflect(rd,normalize(vec3(.015*(n2(p.xz*9.)-.5),1,.03*(n2(p.xz*7.)-.5))));vec3 s;bool h2;float t2=march(p+vec3(0,.05,0),rr,160.,h2);if(h2){float q;s=landColor(p+rr*t2,rr,t2,q);}else s=sky(rr);c=mix(c,s,r*(.12+.88*pow(1.-max(-rd.y,0.),5.)));}
+  }else if(ts<1e8){vec3 p=ro+rd*ts;T=ts*.30;float w=.5/(1.+ts*.0012);vec3 n=normalize(vec3(w*(fbm(p.xz*.09,4)-.5),1.,w*(fbm(p.xz*.09+40.,4)-.5)));vec3 rr=reflect(rd,n);rr.y=abs(rr.y);float f=.03+.97*pow(1.-max(dot(n,-rd),0.),5.);
+    rr.y+=.16;rr=normalize(rr);c=mix(vec3(.012,.095,.175)*(1.+.5*fbm(p.xz*.004,3)),sky(rr),min(f,.42)*.34);float gl=fbm(p.xz*vec2(.35,.12),4);c+=vec3(1.,.70,.40)*pow(max(dot(normalize(vec3(rr.x,.17,rr.z)),SUN),0.),220.)*4.*smoothstep(.42,.75,gl);}
+  else{c=sky(rd);T=S==4?1200.:0.;}
+  float k=S==4?1.-exp(-T/85.):1.-exp(-T/2100.);vec3 hz=S==4?mix(vec3(.80,.83,.85),vec3(1.05,.93,.80),pow(max(dot(rd,SUN),0.),2.)):haze(rd);
+  c=mix(c,hz,k);
+  if(S==1){vec2 q=rd.xy/(-rd.z+.2);if(rd.z<0.&&rd.y>-.02){float y=q.y+.10*fbm(q*3.,3);float v=smoothstep(.02,.16,y+.55*max(abs(q.x+.06)-.10,0.));float l=.55*fbm(q*vec2(15.,17.)+3.,6)+.45*fbm(q*vec2(46.,52.)+1.,4);float gap=smoothstep(.565,.635,l)*(.18+.82*smoothstep(.9,.05,y));vec3 leaf=mix(vec3(.006,.011,.005),vec3(.040,.066,.016),smoothstep(.36,.60,l));c=mix(c,mix(leaf,vec3(1.0,.96,.72),gap),v);}}
+  return c;
+}
+vec3 studio(vec3 d){vec3 c=vec3(.012,.014,.017)+.03*max(d.y,0.);
+  if(d.y>.02){vec2 q=d.xz/d.y;float a=smoothstep(.10,.0,abs(q.x+1.0)-.42)*smoothstep(.3,0.,abs(q.y)-2.6);float b=smoothstep(.08,.0,abs(q.x-1.5)-.22)*smoothstep(.3,0.,abs(q.y+.2)-2.9);c+=vec3(1.,.95,.88)*3.4*a+vec3(1.,.90,.78)*2.2*b;}
+  c+=vec3(1.,.42,.16)*.75*smoothstep(.10,0.,abs(d.y-.10))*smoothstep(-.2,.9,d.x);c+=vec3(.45,.58,.75)*.28*smoothstep(.25,0.,abs(d.y-.2))*smoothstep(.1,.9,-d.x);return c;}
+vec3 env(vec3 d){return S==0?studio(d):(S==1?mix(vec3(.02,.03,.015),vec3(.55,.60,.45),smoothstep(.1,.9,d.y)*.4+.2*smoothstep(.6,.8,fbm(d.xz*5.,3))):(d.y<0.?vec3(.09,.09,.09):sky(d)*(S==4?.0:1.)+(S==4?vec3(.8,.82,.84):vec3(0))));}
+vec3 carColor(vec3 p,vec3 rd,float m){vec2 e=vec2(.0012,0);vec3 n=normalize(vec3(car(p+e.xyy).x-car(p-e.xyy).x,car(p+e.yxy).x-car(p-e.yxy).x,car(p+e.yyx).x-car(p-e.yyx).x));
+  vec3 r=reflect(rd,n);float f=pow(1.-max(dot(n,-rd),0.),5.);vec3 E=env(r);float ao=clamp(.35+.9*p.y,0.,1.);vec3 L=S==0?normalize(vec3(-.4,.9,.2)):SUN;float dif=max(dot(n,L),0.);vec3 A=S==0?vec3(.20):S==1?vec3(.20,.24,.18):vec3(.55,.62,.70);vec3 K=S==0?vec3(.8):S==1?vec3(.5,.4,.25):S==4?vec3(.6):vec3(3.2,2.3,1.5);
+  if(m<1.5)return vec3(.52,.035,.020)*(K*dif+A*(.5+.5*n.y))*ao+E*(.045+.95*f)*ao;
+  if(m<2.5)return vec3(.004)+E*(.06+.94*f);
+  if(m<3.5)return vec3(.018)*(K*dif+A)+E*.02;
+  if(m<4.5)return vec3(.16)*(K*dif+A)+E*.30;
+  if(m<5.5)return vec3(4.2,.22,.10);
+  if(m<6.5)return vec3(.016)*(K*dif+A)+E*(.03+.4*f);
+  return vec3(3.6,3.5,3.3);}
+vec3 shade(vec2 fc){
+  vec2 uv=(fc-.5*R)/R.y*2.;vec3 ro,ta;float fl;vec3 off=vec3(0);
+  if(S==0){ro=vec3(-4.9,1.25,-5.3);ta=vec3(0.,.48,0.);fl=2.9;uv.x-=.62;uv.y+=.12;}
+  else{ro=vec3(0.,2.3,5.8);ta=vec3(0.,1.05,-9.);fl=1./tan(radians(S==3?31.:29.));}
+  vec3 f=normalize(ta-ro),s=normalize(cross(f,vec3(0,1,0))),u=cross(s,f);vec3 rd=normalize(uv.x*s+uv.y*u+fl*f);
+  float yaw=S==2?.10:S==1?.0:S==3?-.05:.02;mat2 Y=mat2(cos(yaw),-sin(yaw),sin(yaw),cos(yaw));
+  float t=S==0?2.:3.;float m=0.;bool hc=false;for(int i=0;i<150;i++){vec3 p=ro+rd*t;p.xz=Y*p.xz;vec2 q=car(p);if(q.x<.0008*t){hc=true;m=q.y;break;}t+=q.x;if(t>14.)break;}
+  if(hc){vec3 p=ro+rd*t;vec3 rc=rd;p.xz=Y*p.xz;rc.xz=Y*rc.xz;return carColor(p,rc,m);}
+  if(S==0){if(rd.y<0.){float g=-ro.y/rd.y;vec3 p=ro+rd*g;vec3 r=reflect(rd,normalize(vec3(.012*(n2(p.xz*30.)-.5),1,.012*(n2(p.xz*30.+9.)-.5))));vec3 c=vec3(.011,.012,.014)*(.8+.4*fbm(p.xz*4.,3));
+      float a=0.;float tt=.02;bool h2=false;float mm=0.;for(int i=0;i<90;i++){vec3 q=p+r*tt;vec2 k=car(q);if(k.x<.002){h2=true;mm=k.y;break;}tt+=k.x;if(tt>7.)break;}
+      vec3 rr=h2?carColor(p+r*tt,r,mm):studio(r)*.5;float fr=.05+.6*pow(1.-max(-rd.y,0.),4.);c+=rr*fr;float sh=clamp(car(vec3(p.x,.06,p.z)).x*2.2+.08,0.,1.);c*=mix(.10,1.,sh);c+=vec3(.060,.056,.052)*exp(-dot(p.xz,p.xz)*.055)*sh;c*=exp(-max(g-7.,0.)*.12);float far=smoothstep(12.,60.,g);c=mix(c,vec3(.021,.022,.025)+vec3(.095,.038,.013)*smoothstep(-1.1,.9,uv.x),far);return c+vec3(.004,.005,.006);}
+    float w=smoothstep(.40,.0,rd.y);return vec3(.007,.008,.010)+vec3(.014,.014,.015)*w+vec3(.095,.038,.013)*exp(-pow((rd.y-.0)*9.,2.))*smoothstep(-1.1,.9,uv.x);}
+  vec3 c=world(ro,rd,true);
+  if(rd.y<0.){float g=(roadY(0.)-ro.y)/rd.y;vec3 p=ro+rd*g;if(g<16.){vec3 q=vec3(p.x,.05,p.z);q.xz=Y*q.xz;float k=car(q).x;c*=mix(.22,1.,smoothstep(-.05,.55,k));}}
+  return c;
+}
+void main(){vec3 c=vec3(0);for(int i=0;i<4;i++){vec2 o=vec2(i&1,i>>1)*.5-.25;c+=min(shade(gl_FragCoord.xy+o),vec3(8.));}c*=.25;
+  c*=S==0?1.25:S==1?1.55:S==4?.92:.98;c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(clamp(c,0.,1.),vec3(1./2.2));
+  vec2 v=gl_FragCoord.xy/R-.5;c*=1.-.35*dot(v,v);c+=(h1(gl_FragCoord.xy)-.5)*.018;O=vec4(c,1);}`;
+function paint(canvas, scene) {
+  const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+  const make = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  const p = canvas.prog ??= (() => { const q = gl.createProgram(); gl.attachShader(q, make(gl.VERTEX_SHADER, '#version 300 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.),0,1);}')); gl.attachShader(q, make(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(q); if (!gl.getProgramParameter(q, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(q)); return q; })();
+  gl.viewport(0, 0, canvas.width, canvas.height); gl.useProgram(p);
+  gl.uniform2f(gl.getUniformLocation(p, 'R'), canvas.width, canvas.height); gl.uniform1i(gl.getUniformLocation(p, 'S'), scene);
+  // Tiles keep a single GPU job short.
+  gl.enable(gl.SCISSOR_TEST); const nx = 6, ny = 5;
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { gl.scissor(Math.floor(canvas.width * x / nx), Math.floor(canvas.height * y / ny), Math.ceil(canvas.width / nx) + 1, Math.ceil(canvas.height / ny) + 1); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.finish(); }
+}
+
+const query = new URLSearchParams(location.search);
+const view = document.querySelector('#view');
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// ── Data ──────────────────────────────────────────────────────────────────────────────────────────
+const catalog = structuredClone(buildCatalog(() => !query.has('soon')));
+const stress = query.has('stress');
+if (query.has('tracks')) for (const closed of seasonRoute(catalog.tracks).slice(Number(query.get('tracks')))) closed.available = false;
+if (stress) {
+  const base = catalog.vehicles[0];
+  catalog.vehicles.push(
+    { ...base, id: 'b', name: 'BÌM BỊP ĐƯỜNG TRƯỜNG', tagline: { en: 'Long body, engine at the back, born for the endless straights beside the sea and for nights without sleep', vi: 'Dáng dài, máy đặt sau, sinh ra cho những đoạn thẳng dài sát biển và những đêm không ngủ' }, stats: { speed: 98, acceleration: 64, handling: 52, boost: 91 }, topSpeedKmh: 268, zeroToHundred: 3.9 },
+    { ...base, id: 'c', name: 'Ô QUY HỒ GT', tagline: { en: 'Light and sharp', vi: 'Nhẹ và gắt' }, stats: { speed: 61, acceleration: 93, handling: 95, boost: 40 }, topSpeedKmh: 211, zeroToHundred: 3.2 },
+  );
+  catalog.weathers.push({ id: 'w2' }, { id: 'w3' }, { id: 'w4' });
+}
+const records = query.has('fresh') ? {} : {
+  quick: { time: 88.417, splits: [12.31, 27.02, 41.8, 53.44, 65.9, 77.1], vehicleId: 'saola', date: '2026-12-27T07:12:00Z' },
+  timeTrial: { time: 84.063, splits: [11.9, 26.1, 40.2, 51.6, 63.8, 74.9], vehicleId: 'saola', date: '2026-12-28T07:12:00Z' },
+};
+const settings = {
+  language: setLanguage(query.get('lang') ?? 'en'),
+  quality: 'auto', volume: { master: 0.85, engine: 0.75, effects: 0.85, ambience: 0.7 }, camera: { distance: 1, height: 1, fov: 1, shake: 0.6 },
+  reducedMotion: query.has('calm'), controls: { autoAccelerate: false, steerAssist: 0.35, touchOpacity: 0.55, touch: query.has('touch') ? true : null },
+};
+const track = TRACKS.find((t) => t.id === query.get('track')) ?? TRACKS[0];
+const selection = { mode: 'quick', trackId: track.id, weatherId: track.weather, vehicleId: catalog.vehicles[0].id, paintId: catalog.paints[0].id, difficulty: 'normal', opponents: stress ? 7 : 3 };
+
+// ── The game, reduced to what the interface sees ──────────────────────────────────────────────────
+const calls = [];
+const log = (name) => (...args) => { calls.push([name, ...args]); };
+let paused = false;
+let config = { ...selection };
+const actions = {
+  startRace: (c) => { log('startRace')(c); config = c; if (query.has('play')) lab.run(c); },
+  resume: () => { log('resume')(); ui.hidePause(); paused = false; input.enabled = live; },
+  restart: () => { log('restart')(); paused = false; race = makeRace(config.mode, config.opponents); ui.showHUD(); },
+  quitToMenu: () => { log('quitToMenu')(); paused = false; ui.hideHUD(); ui.showMenu(); },
+  pause: () => { log('pause')(); paused = true; input.enabled = false; ui.showPause(); },
+  previewVehicle: log('previewVehicle'), setGarage: log('setGarage'), applySettings: log('applySettings'),
+  startSeasonRace: log('startSeasonRace'), pageOpened: () => undefined, showWinner: log('showWinner'),
+  photoMode: log('photoMode'), capturePhoto: log('capturePhoto'), uiSound: log('uiSound'), respawn: log('respawn'),
+};
+const saved = readChampionship(null);
+const championship = new Championship({ tracks: catalog.tracks, vehicles: catalog.vehicles, saved, save: log('save') });
+const ui = new UIManager(document.querySelector('#ui'), { catalog, actions, settings, selection, championship, weathers: {}, paints: {}, records: (id, mode) => (id === track.id ? records[mode] ?? null : null) });
+// The game's own input, so that keys, gamepad and touch meet the interface exactly as they do in a race.
+const input = new InputManager();
+const raw = createRawInput();
+input.touch = ui.touchInput;
+input.onAction((action) => {
+  log('action')(action);
+  if (action === 'pause' && live && !paused) actions.pause();
+});
+
+const path = pathOf(track);
+const at = (list, s) => path.lookup(list, s);
+const points = [];
+for (let s = -40; s <= track.length + 60; s += 10) points.push([at(path.x, s), at(path.z, s)]);
+ui.setMinimap({ points, start: -40, ownLeg: track.id !== 'haivan' });
+
+const RIVALS = [['Linh Đan', '#e9b23c'], ['Quốc Bảo', '#4c8fd6'], ['Mây', '#e8e4da'], ['Hà My', '#5fae6e'], ['Nguyễn Hoàng Phương Uyên', '#b26ad0'], ['Trọng', '#d96a2b'], ['Khánh', '#3fb7b0']];
+const POSE = { d: 0, slip: 0 };
+function place(row, s, { d, slip } = POSE) {
+  const h = at(path.heading, s);
+  row.x = at(path.x, s) + d * Math.cos(h);
+  row.z = at(path.z, s) - d * Math.sin(h);
+  row.heading = h + slip;
+  row.distance = Math.max(0, Math.min(track.length, s));
+}
+
+function makeRace(mode = 'quick', opponents = 3, s = 0) {
+  const solo = mode !== 'quick';
+  const racers = RIVALS.slice(0, solo ? 0 : opponents).map(([name, colorHex], i) => ({ id: i + 1, name, isPlayer: false, colorHex, x: 0, z: 0, heading: 0, distance: 0, position: i + 1, finishTime: null }));
+  racers.push({ id: 0, name: 'Player', isPlayer: true, colorHex: catalog.paints[0].hex, x: 0, z: 0, heading: 0, distance: 0, position: racers.length + 1, finishTime: null });
+  const snap = {
+    phase: 'racing', mode, time: s / 42, bestTime: mode === 'free' || mode === 'drift' ? null : records[mode]?.time ?? null, position: racers.length, racers, progress: 0, distance: s, length: track.length,
+    speedKmh: s ? 150 : 0, gear: s ? 4 : 1, rpm: 0.5, energy: 20, boostLevel: 0, boostReady: 1, drifting: false, driftDistance: 0, driftAngle: 0, driftScore: 0,
+    driftTarget: mode === 'drift' ? 1500 : null, wrongWay: false,
+  };
+  const r = { s, v: s ? 42 : 0, clock: 0, snap, slip: 0, zone: '', check: track.checkpoints.filter((c) => c <= s).length };
+  settle(r);
+  return r;
+}
+
+/** Positions of everybody for the current distance. */
+function settle(r) {
+  const { snap } = r;
+  const me = snap.racers[snap.racers.length - 1];
+  place(me, r.s, { d: Math.sin(r.s * 0.01) * 1.8, slip: r.slip });
+  snap.racers.forEach((row, i) => {
+    if (row.isPlayer) return;
+    place(row, Math.max(-20, r.s + 62 - i * 44 + 40 * Math.sin(r.s * 0.0021 + i * 1.7)), { d: (i % 2 ? 1 : -1) * 2, slip: 0 });
+  });
+  const order = [...snap.racers].sort((a, b) => b.distance - a.distance);
+  order.forEach((row, i) => (row.position = i + 1));
+  snap.position = me.position;
+  snap.distance = me.distance;
+  snap.progress = me.distance / track.length;
+}
+
+function step(r, dt) {
+  const { snap } = r;
+  const k = Math.abs(at(path.curvature, r.s + 20));
+  const boost = snap.boostLevel ? [0, 58, 66, 76][snap.boostLevel] : 0;
+  const goal = Math.min(boost || 60, Math.sqrt(26 / Math.max(k, 1e-4)));
+  r.v += Math.max(-22 * dt, Math.min((boost ? 16 : 8) * dt, goal - r.v));
+  const before = r.s;
+  r.s = Math.min(track.length, r.s + r.v * dt);
+  snap.time += dt;
+  snap.speedKmh = r.v * 3.6;
+  const gears = [0, 18, 27, 36, 45, 54, 63, 90];
+  let gear = 1;
+  while (gear < 7 && r.v > gears[gear]) gear++;
+  snap.gear = gear;
+  snap.rpm = Math.min(1, 0.35 + 0.65 * ((r.v - gears[gear - 1]) / (gears[gear] - gears[gear - 1])));
+
+  const slide = k > 0.009 && r.v > 24;
+  if (slide && !snap.drifting) { snap.driftDistance = 0; ui.onEvent('drift:start', { vehicle: 0 }); }
+  if (slide) {
+    snap.driftDistance += r.v * dt;
+    snap.driftAngle = Math.min(48, k * 2100);
+    snap.driftScore += r.v * dt * snap.driftAngle * 0.045;
+    snap.energy = Math.min(100, snap.energy + 15 * dt);
+  } else if (snap.drifting) {
+    ui.onEvent('reward', { vehicle: 0, kind: 'drift', energy: 12.4, value: snap.driftDistance });
+    ui.onEvent('reward', { vehicle: 0, kind: 'cleanExit', energy: 5, value: snap.speedKmh });
+  }
+  snap.drifting = slide;
+  r.slip += ((slide ? Math.sign(at(path.curvature, r.s)) * snap.driftAngle * 0.0175 : 0) - r.slip) * Math.min(1, dt * 6);
+
+  if (snap.boostLevel) {
+    r.clock += dt;
+    snap.energy -= [0, 13, 17, 24][snap.boostLevel] * dt;
+    if (r.clock > [0, 0.9, 2.9][snap.boostLevel] && snap.boostLevel < 3 && r.top > snap.boostLevel) snap.boostLevel++;
+    if (snap.energy <= 0) { snap.energy = 0; snap.boostLevel = 0; }
+  } else if (snap.energy > 97 && k < 0.004) {
+    snap.boostLevel = 1; r.clock = 0; r.top = 3;
+  }
+  snap.boostReady = snap.energy >= 95 ? 3 : snap.energy >= 55 ? 2 : snap.energy >= 12 ? 1 : 0;
+
+  const zone = track.zones.find((z) => r.s >= z.from && r.s < z.to);
+  if (zone && zone.id !== r.zone) { r.zone = zone.id; if (before > 0) ui.onEvent('zone', { id: zone.id, name: zone.name }); }
+  while (r.check < track.checkpoints.length && track.checkpoints[r.check] <= r.s) {
+    const best = records[snap.mode]?.splits[r.check];
+    ui.onEvent('checkpoint', { index: r.check, total: track.checkpoints.length, time: snap.time, delta: best === undefined ? null : Math.sin(r.check * 2.1 + 1) * 0.6 });
+    r.check++;
+  }
+  const previous = snap.position;
+  settle(r);
+  if (snap.position !== previous) {
+    ui.onEvent('position', { position: snap.position, previous });
+    if (snap.position < previous) ui.onEvent('reward', { vehicle: 0, kind: 'overtake', energy: 8, value: 0 });
+  }
+}
+
+let race = makeRace();
+let live = false;
+let last = 0;
+requestAnimationFrame(function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  input.enabled = live && !paused;
+  input.read(raw);
+  if (live) {
+    if (!paused) step(race, dt);
+    ui.updateHUD(race.snap, dt);
+  }
+});
+
+// ── Hooks ─────────────────────────────────────────────────────────────────────────────────────────
+const card = catalog.tracks.find((t) => t.id === track.id);
+const RESULTS = {
+  win: { mode: 'quick', position: 1, time: 84.932, previousBest: 88.417, isRecord: true, medal: 'silver' },
+  loss: { mode: 'quick', position: 4, time: 103.518, previousBest: 88.417, isRecord: false, medal: null },
+  first: { mode: 'quick', position: 2, time: 95.2, previousBest: null, isRecord: true, medal: 'bronze' },
+  trial: { mode: 'timeTrial', position: 1, time: 77.614, previousBest: 84.063, isRecord: true, medal: 'gold' },
+  drift: { mode: 'drift', position: 1, time: 101.27, previousBest: null, isRecord: false, medal: null, driftScore: 1862, driftTarget: 1500 },
+  short: { mode: 'drift', position: 1, time: 101.27, previousBest: null, isRecord: false, medal: null, driftScore: 940, driftTarget: 1500 },
+};
+function results(kind) {
+  const base = RESULTS[kind];
+  const rows = base.mode === 'quick' ? RIVALS.slice(0, selection.opponents) : [];
+  const others = rows.map(([name, colorHex], i) => ({ name, isPlayer: false, colorHex, time: i === 6 ? null : base.time + (i + 1 < base.position ? -9.31 + i * 3.1 : 1.284 + i * 2.37), vehicleName: i % 2 ? 'SAO LA' : catalog.vehicles.at(-1).name }));
+  const me = { name: 'Player', isPlayer: true, colorHex: catalog.paints[0].hex, time: base.time, vehicleName: 'SAO LA' };
+  const standings = [...others, me].sort((a, b) => (a.time ?? 1e9) - (b.time ?? 1e9));
+  return {
+    trackName: track.name, topSpeedKmh: 261.4, driftMeters: 812, airTime: 2.36, overtakes: 5, collisions: 2, driftScore: 640, driftTarget: null, ...base,
+    config: { ...selection, mode: base.mode, opponents: rows.length }, standings,
+  };
+}
+
+// ── Championship ──────────────────────────────────────────────────────────────────────────────────
+/** An invented race of the season: the player finishes in place `place`, the rivals in an order that changes from race to race. */
+function driveSeasonRace(place, record = false) {
+  const { trackId, entry } = championship.entry();
+  const others = FIELD.map((r, i) => ({ r, key: Math.sin((i + 2) * 12.9898 * entry.round) * 43758.5453 % 1 })).sort((a, b) => a.key - b.key).map(({ r }) => r);
+  const drivers = [...others.slice(0, place - 1), null, ...others.slice(place - 1)];
+  const standings = drivers.map((r, i) => ({
+    driver: r?.id ?? PLAYER, name: r?.name ?? 'Player', isPlayer: !r, colorHex: r?.paintHex ?? catalog.paints[0].hex, time: 88.4 + i * 1.37 + entry.round,
+    sprint: 8.9 - ((i * 5 + entry.round) % 8) * 0.11, vehicleName: catalog.vehicles.find((v) => v.id === (r ? championship.carOf(r.id) : selection.vehicleId)).name,
+  }));
+  const results = {
+    trackName: catalog.tracks.find((t) => t.id === trackId).name, topSpeedKmh: 261.4, driftMeters: 812, airTime: 2.36, overtakes: 5, collisions: 2, driftScore: 640, driftTarget: null,
+    position: place, time: standings[place - 1].time, previousBest: record ? standings[place - 1].time + 1.2 : 80, isRecord: record, medal: place === 1 ? 'silver' : null, standings,
+    config: { ...selection, trackId, mode: 'championship', difficulty: championship.season.difficulty, opponents: 7, season: entry },
+  };
+  championship.submit(results);
+  return results;
+}
+const PLACES = { win: [4, 2, 1, 3, 1, 1], loss: [6, 4, 3, 5, 2, 4], last: [8, 8, 7, 8, 8, 6] };
+function newSeason(races, kind) {
+  championship.begin('normal', new Date(1.79e12));
+  let results = null;
+  for (let i = 0; i < races; i++) {
+    if (i) championship.accept();
+    results = driveSeasonRace(PLACES[kind][i % 6], i % 2 === 1);
+  }
+  return results;
+}
+
+const lab = {
+  championship,
+  season(races = 2, { kind = 'win', fresh = false, open = true } = {}) {
+    newSeason(races, kind);
+    if (!open) championship.accept();
+    championship.fresh = fresh;
+    lab.show('season');
+  },
+  seasonResults(races = 3, kind = 'win') { live = false; ui.showResults(newSeason(races, kind)); },
+  ceremony(kind = 'win') {
+    newSeason(championship.route.length, kind);
+    lab.show('season');
+    document.querySelector('.page-season .actions button').click();
+  },
+  ui, calls, catalog, selection, settings, wait, raw,
+  scene(n) {
+    const scale = Math.min(1, 1600 / innerWidth) * Math.min(2, devicePixelRatio);
+    view.width = Math.round(innerWidth * scale);
+    view.height = Math.round(innerHeight * scale);
+    paint(view, n);
+  },
+  show(name, ...keys) {
+    live = false;
+    ui.showMenu();
+    if (name !== 'main') ui.open(name);
+    lab.keys(...keys);
+  },
+  /** Presses keys one after the other. */
+  keys(...codes) {
+    for (const code of codes) {
+      const target = document.activeElement ?? document.body;
+      target.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true }));
+      target.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true, cancelable: true }));
+    }
+  },
+  language: (to) => ui.shell.setLanguage(to),
+  loading(f = 0.42, label = t.loading.flora) { live = false; ui.showLoading(card); ui.setLoading(f, label); },
+  intro(mode = 'quick') { live = false; ui.hideLoading(); ui.showRaceIntro(card, { ...selection, mode }); },
+  countdown(value) { ui.onEvent('countdown', { value }); },
+  /** Shows the race display with the given snapshot values. */
+  hud({ mode = 'quick', s = 900, ...values } = {}) {
+    live = false;
+    ui.hideLoading();
+    race = makeRace(mode, selection.opponents, s);
+    Object.assign(race.snap, { speedKmh: 214, gear: 6, rpm: 0.72, energy: 68, boostReady: 2 }, values);
+    ui.showHUD();
+    lab.settleMap();
+  },
+  set(values) { Object.assign(race.snap, values); lab.settleMap(); },
+  settleMap() { for (let i = 0; i < 90; i++) ui.updateHUD(race.snap, 1 / 60); },
+  event: (name, payload) => ui.onEvent(name, payload),
+  reward: (kind, energy, value, vehicle = 0) => ui.onEvent('reward', { kind, energy, value, vehicle }),
+  get race() { return race; },
+  drive(seconds, dt = 1 / 60) { for (let t = 0; t < seconds; t += dt) { step(race, dt); ui.updateHUD(race.snap, dt); } },
+  play(on = true) { live = on; paused = false; input.enabled = on; },
+  pause: () => actions.pause(),
+  results(kind = 'win') { live = false; ui.showResults(results(kind)); },
+  async run(c = selection) {
+    config = c;
+    ui.showLoading(card);
+    for (let f = 0; f <= 1; f += 0.05) { ui.setLoading(f, f < 0.5 ? t.loading.flora : t.loading.road); await wait(40); }
+    ui.hideLoading();
+    ui.showRaceIntro(card, c);
+    await wait(2600);
+    race = makeRace(c.mode, c.opponents);
+    ui.showHUD();
+    for (const value of [3, 2, 1, 0]) { ui.onEvent('countdown', { value }); if (value) await wait(900); }
+    lab.play();
+  },
+};
+window.lab = lab;
+window.ui = ui;
+
+await document.fonts.ready;
+lab.scene(Number(query.get('scene') ?? 0));
+window.addEventListener('resize', () => lab.scene(Number(query.get('scene') ?? 0)));
+if (query.has('play')) { ui.showMenu(); } else if (query.has('page')) lab.show(query.get('page'));
+window.ready = true;
+</script>
+</body>
+</html>

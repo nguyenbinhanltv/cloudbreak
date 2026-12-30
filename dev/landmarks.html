@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<title>Landmarks: every asset on a turntable</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #333; }
+  canvas { width: 100vw; height: 100vh; display: block; }
+</style>
+<canvas id="c"></canvas>
+<script type="module">
+  /*
+   * /dev/landmarks.html?files=furniture,gate            which GLBs to load (default: all shared ones); vinhhy/village = one of a place
+   *   &place=vinhhy                                     its print sheet and its own surface layers
+   *   &weather=golden-sunrise
+   * Console:
+   *   row(['sign_triangle|face=w202a', 'milestone|km=km47'])                     other pictures on a model: |slot=picture
+   *   row(['w201a', 'chevron_r'], { az, el, dist, fov, gap, y, lod, night })    a row of assets seen from az/el degrees
+   *   scene3([['gate'], ['pavilion', 10.6, 4.3, -4.1, 0], …], { … })             several assets at x, y, z, turn (glTF axes)
+   *   names()                                                                    everything that was loaded
+   */
+  import * as THREE from 'three';
+  import { AssetManager } from '/src/core/AssetManager.ts';
+  import { GRAPHICS } from '/src/config/GraphicsConfig.ts';
+  import { Library } from '/src/world/landmarks/library.ts';
+  import { COUNTRY, SurfaceTable } from '/src/world/landmarks/surfaces.ts';
+  import { createLandmarkMaterial, createLandmarkUniforms, createPrintMaterial, loadSurfaceArrays } from '/src/world/landmarks/material.ts';
+
+  const query = new URLSearchParams(location.search);
+  const files = (query.get('files') ?? 'furniture,gantry,gate,viaduct,train,village,boats,signs,poles,farm,street,houses').split(',');
+  const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+  renderer.setSize(innerWidth, innerHeight, false);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 20000);
+  let weather = null;
+  if (query.get('sky') !== 'plain') {
+    try {
+      const { installAtmosphere } = await import('/src/world/atmosphere.ts');
+      installAtmosphere();
+      const { WeatherSystem } = await import('/src/world/WeatherSystem.ts');
+      weather = new WeatherSystem(renderer, scene, GRAPHICS.high);
+      await weather.load(query.get('weather') ?? 'golden-sunrise');
+    } catch (error) {
+      console.warn('weather failed', String(error).slice(0, 200));
+      weather = null;
+    }
+  }
+  if (!weather) {
+    scene.background = new THREE.Color(0x9fb2c4);
+    scene.add(new THREE.HemisphereLight(0xcfe0f5, 0x5a5a40, 1.6));
+    const sun = new THREE.DirectionalLight(0xffe0b8, 4);
+    sun.position.set(30, 25, 40);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, far: 200 });
+    scene.add(sun);
+  }
+  const assets = new AssetManager('/');
+  const uniforms = createLandmarkUniforms();
+  const place = query.get('place');
+  const layers = import.meta.glob('/src/tracks/*/surfaces.ts');
+  const own = await layers[`/src/tracks/${place}/surfaces.ts`]?.();
+  const surfaces = new SurfaceTable([COUNTRY, ...Object.values(own ?? {})]);
+  const arrays = await loadSurfaceArrays(assets, 8, surfaces);
+  const solid = createLandmarkMaterial(arrays, uniforms, { dayGlow: 0.32 });
+  const sheet = (folder) => assets.texture(`textures/${folder}/prints.webp`, { srgb: true, repeat: false });
+  const print = createPrintMaterial(await sheet('landmarks'), uniforms, 8, place ? await sheet(place) : null);
+  const library = new Library(surfaces);
+  await library.load(assets, files, place ?? undefined);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(400, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x77776f, roughness: 0.95 }));
+  ground.receiveShadow = true;
+  scene.add(ground);
+  const stage = new THREE.Group();
+  scene.add(stage);
+  const center = new THREE.Vector3();
+
+  function scene3(list, o = {}) {
+    return row(list.map((a) => a[0]), o, list);
+  }
+  function row(names, o = {}, at = null) {
+    stage.clear();
+    let x = 0;
+    const box = new THREE.Box3();
+    let tris = 0;
+    for (const [i, name] of names.entries()) {
+      const [model, ...slots] = name.split('|');
+      const asset = library.get(slots.length ? library.variant(model, Object.fromEntries(slots.map((x) => x.split('=')))) : name);
+      if (!asset) { console.warn(`no asset ${name}`); continue; }
+      const lod = asset.lods[Math.min(o.lod ?? 0, asset.lods.length - 1)];
+      const holder = new THREE.Group();
+      for (const [g, m] of [[lod.solid, solid], [lod.print, print]]) {
+        if (!g) continue;
+        const mesh = new THREE.Mesh(g, m);
+        mesh.castShadow = mesh.receiveShadow = true;
+        holder.add(mesh);
+        tris += g.index.count / 3;
+      }
+      const w = asset.box.max.x - asset.box.min.x;
+      if (at) { holder.position.set(at[i][1] ?? 0, at[i][2] ?? 0, at[i][3] ?? 0); holder.rotation.y = ((at[i][4] ?? 0) * Math.PI) / 180; }
+      else if (names.length > 1) { x += -asset.box.min.x; holder.position.x = x; x += asset.box.max.x + (o.gap ?? 0.5); }
+      stage.add(holder);
+      box.union(asset.box.clone().translate(holder.position));
+    }
+    box.getCenter(center);
+    if (o.y !== undefined) center.y = o.y;
+    if (o.x !== undefined) center.x = o.x;
+    if (o.z !== undefined) center.z = o.z;
+    ground.visible = o.ground !== false;
+    ground.position.y = o.groundY ?? 0;
+    const size = box.getSize(new THREE.Vector3()).length();
+    camera.fov = o.fov ?? 35;
+    camera.updateProjectionMatrix();
+    const dist = o.dist ?? (size / 2 / Math.tan((camera.fov * Math.PI) / 360)) * 0.9;
+    const az = ((o.az ?? 20) * Math.PI) / 180, el = ((o.el ?? 10) * Math.PI) / 180;
+    camera.position.set(center.x + Math.sin(az) * Math.cos(el) * dist, center.y + Math.sin(el) * dist, center.z + Math.cos(az) * Math.cos(el) * dist);
+    camera.lookAt(center);
+    camera.updateMatrixWorld();
+    uniforms.uNight.value = o.night ?? 0;
+    uniforms.uLamp.value = 1 / renderer.toneMappingExposure;
+    uniforms.uTime.value = o.time ?? 1.7;
+    uniforms.uWet.value = o.wet ?? 0.6;
+    for (let i = 0; i < 2; i++) { weather?.update(1 / 60, camera, center, 0); renderer.render(scene, camera); }
+    return `${names.join(',')}: ${tris} tris, box ${box.min.toArray().map((v) => v.toFixed(2))} .. ${box.max.toArray().map((v) => v.toFixed(2))}`;
+  }
+  Object.assign(window, { row, scene3, names: () => library.names().join(' '), library, scene, camera, renderer, THREE });
+  console.log(`loaded ${library.names().length} assets`);
+  if (library.names().length) row(query.get('row')?.split(',') ?? library.names().slice(0, 6));
+  Object.assign(window, { ready: true });
+</script>
+</html>
