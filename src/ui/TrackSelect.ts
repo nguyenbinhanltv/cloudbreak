@@ -2,6 +2,7 @@ import type { Difficulty, GameMode, TrackCard, TrackRecord } from '../core/types
 import { say, t } from '../i18n';
 import { BOARD_ROWS, SNOW_PLACE } from '../config/GameConfig';
 import { dayOf } from '../racing/SnowHunt';
+import { kindOfDay } from '../racing/snowKinds';
 import { albumCount } from './AlbumScreen';
 import { BoardPanel } from './BoardPanel';
 import { button, ChoiceRow, heading, RadioGroup, strokes } from './controls';
@@ -207,7 +208,10 @@ export class SetupScreen implements Screen {
     else this.board.hide();
     if (!snow) return;
     this.album.textContent = `${t.snow.album} ${albumCount(this.shell)}`;
-    const best = this.shell.snowToday ? this.shell.bestOfDay(dayOf(new Date())) : null;
-    this.snow.setNote(best !== null ? t.snow.todayBest(formatInt(best)) : this.shell.snowToday ? t.snow.todayNote : t.snow.freshNote);
+    if (!this.shell.snowToday) return this.snow.setNote(t.snow.freshNote);
+    const today = dayOf(new Date());
+    const best = this.shell.bestOfDay(today);
+    const { name, about } = t.snow.kinds[kindOfDay(today)];
+    this.snow.setNote(`${name}. ${about} ${best !== null ? t.snow.todayBest(formatInt(best)) : t.snow.todayNote}`);
   }
 }

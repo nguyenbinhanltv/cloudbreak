@@ -1,7 +1,8 @@
 import type { HuntResults, RaceResults, TrackCard } from '../core/types';
 import { t } from '../i18n';
 import { SAOLA_PAGE } from '../racing/finds';
-import { HUNT_MEDALS } from '../racing/SnowHunt';
+import { dayOf, HUNT_MEDALS } from '../racing/SnowHunt';
+import { kindOfDay } from '../racing/snowKinds';
 import { pointsOf } from '../racing/Championship';
 import { button } from './controls';
 import { fill, h, named, type Child } from './dom';
@@ -161,14 +162,17 @@ export class ResultsScreen implements Screen {
     const text = t.snow.results;
     const { points, medal, today } = hunt;
     const next = medal === 'gold' ? null : medal === 'silver' ? 'gold' : medal === 'bronze' ? 'silver' : 'bronze';
+    // Something to come back for.
+    const coming = today && kindOfDay(dayOf(new Date(Date.parse(today.day) + 864e5)));
+    const tomorrow = coming && coming !== hunt.kind && t.snow.kinds[coming].name;
     // The snow of the day is compared with itself, any other with the best run in this car.
     const best = today ? today.best : r.previousPoints;
     const record = best === null ? '' : points > best ? t.results.betterScore(formatInt(points - best)) : today ? t.snow.todayBest(formatInt(best)) : t.results.record(formatInt(best));
     fill(this.left,
-      h('p', 'result-facts', h('span', null, t.modes.snow.name), today ? h('span', null, t.snow.today) : named('span', null, titleCase(r.trackName))),
+      h('p', 'result-facts', h('span', null, t.modes.snow.name), h('span', null, t.snow.kinds[hunt.kind].name), today ? h('span', null, t.snow.today) : named('span', null, titleCase(r.trackName))),
       h('p', 'hero hero-score', formatInt(points), h('small', null, t.pointsUnit)),
       h('p', 'result-time', formatTime(r.time), hunt.timeBonus > 0 && h('small', null, `${text.time} +${formatInt(hunt.timeBonus)}`)),
-      record && h('p', 'result-best', record),
+      (record || tomorrow) && h('p', 'result-best', record && h('span', null, record), tomorrow && h('span', null, t.snow.tomorrow, h('b', null, tomorrow))),
       h('p', { class: 'verdict', 'data-good': medal !== null }, next ? text.toMedal[next](formatInt(HUNT_MEDALS[next] - points)) : text.top, h('i', 'ray')),
       h('div', 'award', medal && h('p', 'award-medal', h('i', `sun sun-${medal}`), t.medals[medal]), huntMedals(points)));
     fill(this.right);

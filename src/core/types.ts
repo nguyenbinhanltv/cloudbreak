@@ -10,6 +10,7 @@ import type { BoardPage } from '../host/Host';
 import type { Quaternion, Vector3 } from 'three';
 import type { VehicleSpec } from '../config/VehicleConfig';
 import type { Language, LocalText } from '../i18n';
+import type { SnowKind } from '../racing/snowKinds';
 
 export type VehicleId = number;
 
@@ -153,6 +154,8 @@ export interface RaceConfig {
   draw?: number;
   /** Snow mode only: the day (YYYY-MM-DD) whose snow this is. Everybody meets the same heaps on that day. */
   daily?: string;
+  /** Snow mode only: what this snow is like. */
+  kind?: SnowKind;
   /** Championship only: the field is known by name. Other races draw theirs. */
   season?: SeasonEntry;
 }
@@ -206,6 +209,7 @@ export interface HuntSnapshot {
 
 /** One run of the snow mode, counted up. */
 export interface HuntResults {
+  kind: SnowKind;
   points: number;
   timeBonus: number;
   medal: 'gold' | 'silver' | 'bronze' | null;

@@ -3,6 +3,12 @@ import type { AlongRoad, WeatherPlan } from '../../world/plans/weather';
 /** Water on the road when it rains or has just rained: then the ridge is as wet as the forest, not dried by the sun. */
 const rained: AlongRoad = [[-140, 0.75], [1430, 0.8], [1650, 0.64], [2300, 0.58], [2650, 0.68], [2900, 0.78], [3060, 0.66], [3500, 0.6], [3880, 0.72]];
 
+/** Melted by the wheels everywhere, and in the sun of the last walls all but gone. */
+const snowed = {
+  snow: [[-140, 0.5], [500, 0.62], [1000, 0.85], [1400, 0.95], [1700, 0.8], [2400, 0.78], [2900, 0.7], [3200, 0.45], [3700, 0.22], [4200, 0.15]],
+  snowfall: [[-140, 0.9], [1000, 1], [1350, 0.9], [1500, 0.35], [2300, 0.25], [2700, 0.5], [3000, 0.35], [3300, 0.1], [3700, 0]],
+} satisfies Record<string, AlongRoad>;
+
 /**
  * A cold clear morning in early February after a night of rain. The sun stands to the right of the driver on the ridge
  * and behind the mountain during the climb. The clouds lie below the ridge and reach the road once, on the shore at its
@@ -89,10 +95,18 @@ export const weather: WeatherPlan = {
         lamps: [[1300, 1], [1400, 0]],
         haze: [[1330, 1], [1560, 1.5], [2350, 1.5], [2600, 1.1]],
         exposure: [[600, 1.5], [1000, 1.75], [1380, 1.7], [1480, 1.25], [1600, 0.98], [2060, 1], [2230, 1.12], [2360, 1.25], [2600, 1.2], [2820, 1.3], [3010, 1.2], [3120, 0.95]],
-        // Melted by the wheels everywhere, and in the sun of the last walls all but gone.
-        snow: [[-140, 0.5], [500, 0.62], [1000, 0.85], [1400, 0.95], [1700, 0.8], [2400, 0.78], [2900, 0.7], [3200, 0.45], [3700, 0.22], [4200, 0.15]],
-        snowfall: [[-140, 0.9], [1000, 1], [1350, 0.9], [1500, 0.35], [2300, 0.25], [2700, 0.5], [3000, 0.35], [3300, 0.1], [3700, 0]],
+        ...snowed,
       },
+    },
+    'snow-night': {
+      air: { mist: 0.009 },
+      snow: { cover: { high: 1, low: 0.62, from: 215, to: 285 } },
+      along: { haze: [[1330, 1], [1560, 1.4], [2350, 1.4], [2600, 1.1]], ...snowed },
+    },
+    'snow-dusk': {
+      air: { mist: 0.008, fog: { tint: [1.3, 1.16, 1.2] } },
+      snow: { cover: { high: 1, low: 0.62, from: 215, to: 285 } },
+      along: { headlights: [[1430, 1], [1460, 0.6]], haze: [[1330, 1], [1560, 1.5], [2350, 1.5], [2600, 1.1]], ...snowed },
     },
     'golden-hour': { sun: { azimuth: 250 } },
     'tropical-noon': { air: { clouds: { wisps: 0.8, density: 0.035 } } },

@@ -5,6 +5,8 @@ import { formatDistance, formatInt, formatTime, titleCase } from './format';
 import { heading, languageSwitch } from './controls';
 import type { Screen, Shell } from './screen';
 import { PLAYER } from '../racing/Championship';
+import { dayOf } from '../racing/SnowHunt';
+import { kindOfDay } from '../racing/snowKinds';
 import { challenges, MODES } from './text';
 import { wordmark } from './wordmark';
 import type { GameMode } from '../core/types';
@@ -57,6 +59,9 @@ export class MainMenu implements Screen {
   /** Only there while a season is under way. */
   private readonly season: HTMLElement;
 
+  /** What the snow is like today. */
+  private readonly event = h('span', 'event-text');
+
   constructor(private readonly shell: Shell, hunt: () => void) {
     const items: Item[] = [
       { label: t.menu.race, about: () => raceSummary(shell), go: () => shell.startRace(), start: true },
@@ -76,7 +81,7 @@ export class MainMenu implements Screen {
       // Another one every day, so it stands where nobody has to look for it.
       h('button', { type: 'button', class: 'event', 'data-hover': true, 'data-sound': 'select', click: hunt },
         h('span', 'event-title', t.modes.snow.name),
-        h('span', 'event-text', `${t.snow.today}, `, named('span', null, titleCase(trackOf(shell, SNOW_PLACE.trackId).name))),
+        this.event,
         h('i', 'ray')),
     );
   }
@@ -86,6 +91,7 @@ export class MainMenu implements Screen {
   }
 
   opened(): void {
+    this.event.textContent = `${t.snow.today}: ${t.snow.kinds[kindOfDay(dayOf(new Date()))].name}`;
     this.shell.actions.setGarage('menu');
     const season = this.shell.championship.season !== null;
     this.season.hidden = !season;

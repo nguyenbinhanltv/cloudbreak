@@ -51,7 +51,7 @@ export class SnowScene {
     this.met = false;
     this.heaps.start(hunt?.piles ?? []);
     this.slides.start(hunt?.slides ?? []);
-    this.prints.start(hunt?.trails ?? []);
+    this.prints.start(hunt?.trails ?? [], hunt?.kind === 'night' ? 1.7 : 1);
     this.front.start();
   }
 
