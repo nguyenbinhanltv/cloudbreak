@@ -11,6 +11,11 @@ export interface Host {
   readonly locate: ((path: string) => Promise<string>) | null;
   /** The best of everybody on the snow of the day. Null where nobody keeps one. */
   readonly board: Board | null;
+  /**
+   * Leaves one message for later, in place of the one that was left before. Asks for the permission first, so only from
+   * something the player has pressed. False when nothing will come. Null where there are no messages.
+   */
+  readonly remind: ((title: string, body: string, seconds: number) => Promise<boolean>) | null;
   /** The frame turns the phone and fills the screen, the game need not ask for it. */
   readonly framed: boolean;
   /** `away(true)`: something lies over the game, or it is out of sight. `back`: one step back, false when there is none. */

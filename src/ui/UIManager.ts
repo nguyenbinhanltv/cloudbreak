@@ -8,7 +8,7 @@ import { language, setLanguage, t, type Language } from '../i18n';
 import type { Championship } from '../racing/Championship';
 import { dayOf } from '../racing/SnowHunt';
 import type {
-  GameCatalog, GameEventMap, GameEventName, GameMode, QualityLevel, RaceConfig, RaceResults, RaceSnapshot, RawInput, Settings, TrackCard, TrackRecord,
+  DayLog, GameCatalog, GameEventMap, GameEventName, GameMode, QualityLevel, RaceConfig, RaceResults, RaceSnapshot, RawInput, Settings, TrackCard, TrackRecord,
 } from '../core/types';
 import { AlbumScreen } from './AlbumScreen';
 import { CeremonyScreen } from './CeremonyScreen';
@@ -73,6 +73,7 @@ export interface UIOptions {
   records: (trackId: string, mode: GameMode, vehicleId?: string) => TrackRecord | null;
   finds: Readonly<Record<string, number>>;
   bestOfDay: (day: string) => number | null;
+  logOfDay: (day: string) => DayLog;
 }
 
 /** Set once the player has chosen about automatic acceleration on the touch controls of this device. */
@@ -179,8 +180,10 @@ export class UIManager {
       record: o.records,
       finds: o.finds,
       bestOfDay: o.bestOfDay,
+      logOfDay: o.logOfDay,
       snowToday: true,
       board: host.board,
+      remind: host.remind,
       open: (name) => this.open(name),
       back: () => this.back(),
       autoAccelerates: () => this.autoAccelerates(),

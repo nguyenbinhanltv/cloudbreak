@@ -159,6 +159,16 @@ const host: Host = {
   store,
   locate: addresses.locate,
   board,
+  async remind(title, body, delaySeconds) {
+    const { notifications } = RundotGameAPI;
+    try {
+      if (['askable', 'quiet'].includes(await within(PATIENCE, notifications.getPermissionStatusAsync()))) await notifications.requestPermissionAsync();
+      const { results } = await within(PATIENCE, notifications.submitMessageAsync({ channels: ['local'], title, body, delaySeconds, notificationId: 'new-snow' }));
+      return results.some((r) => r.channel === 'local' && r.status === 'scheduled');
+    } catch {
+      return false;
+    }
+  },
   framed: true,
   watch({ away, back }) {
     const { lifecycles } = RundotGameAPI;

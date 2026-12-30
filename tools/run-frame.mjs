@@ -78,6 +78,9 @@ function around(cdn, stamps, slow) {
     },
     note: () => undefined,
     haptic: () => undefined,
+    getPermissionStatus: () => 'askable',
+    requestPermission: () => ({ outcome: 'granted', status: 'granted' }),
+    submitMessage: ({ channels }) => ({ messageId: 'm', results: channels.map((channel) => ({ channel, status: 'scheduled', id: 'n' })) }),
     leave: () => true,
   };
   addEventListener('message', ({ data, source }) => {
@@ -183,6 +186,15 @@ else {
     const names = await frame.evaluate(() => [...document.querySelectorAll('.page-results .board-list li')].map((li) => li.textContent));
     check('enters the run on the list', calls('submitScore').length === 1 && names.some((n) => /You/.test(n)), names);
     check('feels the heaps', calls('haptic').length > 0, `${calls('haptic').length} times`);
+    check('leaves no message before it was asked for', !calls('requestPermission').length && !calls('submitMessage').length);
+    const reminded = await frame.evaluate(async () => {
+      const ask = [...document.querySelectorAll('.page-results .btn')].find((b) => /tomorrow|ngày mai/.test(b.textContent));
+      ask?.click();
+      await new Promise((done) => setTimeout(done, 500));
+      return ask?.textContent;
+    });
+    const message = (await view.evaluate(() => window.log.filter(([call]) => call === 'submitMessage')))[0]?.[1];
+    check('leaves one for the next snow', message?.delaySeconds > 0 && message.delaySeconds < 48 * 3600 && message.notificationId === 'new-snow', `${reminded}: ${message?.body} in ${(message?.delaySeconds / 3600).toFixed(1)} h`);
     await view.waitForTimeout(1800);
     const saves = await view.evaluate(() => window.log.filter(([call]) => call === 'setItem'));
     check('sends the save to the account', saves.length > 0, saves.map(([, key, size]) => `${key} ${size}`).join(', '));
