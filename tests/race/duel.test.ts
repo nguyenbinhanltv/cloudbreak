@@ -12,7 +12,22 @@ const read = (code: string | null) => readDuel(code, NOW);
 describe('the link of a challenge', () => {
   it('brings back the snow and the points', () => {
     const snows: Snow[] = [{ day: '2026-12-31' }, { day: '2027-01-05' }, ...SNOW_KINDS.map((kind, i) => ({ draw: [0, 1, 999_999_999, 4_294_967_295, 77, 123_456][i], kind }))];
-    for (const snow of snows) for (const points of [1, 9_840, 100_000]) expect(read(writeDuel(snow, points))).toEqual({ points, snow });
+    for (const snow of snows) for (const points of [1, 9_840, 100_000]) expect(read(writeDuel(snow, points))).toEqual({ points, marks: null, snow });
+  });
+
+  it('brings back what the friend had at every mark of the road', () => {
+    // Nothing for a while, single things, a gold heap at the highest multiplier, and more than one sign can hold.
+    const marks = Array.from({ length: 84 }, (_, i) => (i < 3 ? 0 : i * 250)).map((points, i) => points + (i > 20 ? 2_000 : 0) + (i > 60 ? 9_150 : 0));
+    const code = writeDuel({ day: '2027-01-05' }, 33_333, marks);
+    expect(read(code)).toEqual({ points: 33_333, marks, snow: { day: '2027-01-05' } });
+    expect(encodeURIComponent(code)).toBe(code);
+    expect(`https://cloudbreak.alandev.io.vn/?duel=${code}`.length).toBeLessThan(250);
+    expect(read(code.replace('-', '-d'))).toBeNull();
+    for (let i = 0; i < code.length; i++) expect(read(code.slice(0, i) + (code[i] === '7' ? '8' : '7') + code.slice(i + 1)), `changed at ${i}`).toBeNull();
+  });
+
+  it('still opens the links that were sent before there were marks', () => {
+    expect(readDuel('1-dt-4c7-egzk', new Date('2027-01-05T10:00:00Z'))).toEqual({ points: 5623, marks: null, snow: { day: '2026-12-30' } });
   });
 
   it('is short, and safe in an address', () => {
@@ -43,7 +58,7 @@ describe('the link of a challenge', () => {
   });
 
   it('says so when it was made with other rules', () => {
-    expect(read(writeDuel({ day: '2027-01-05' }, 500, RULES + 1))).toEqual({ points: 500, snow: null });
+    expect(read(writeDuel({ day: '2027-01-05' }, 500, null, RULES + 1))).toEqual({ points: 500, marks: null, snow: null });
   });
 
   it('is the snow of the day on its own day, and the same snow without the day afterwards', () => {

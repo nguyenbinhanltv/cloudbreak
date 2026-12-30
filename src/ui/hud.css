@@ -137,6 +137,8 @@
 .snow-goal { display: flex; align-items: baseline; gap: calc(9 * var(--u)); font: 640 max(13px, calc(26 * var(--u))) / 1 var(--figures); }
 .snow-goal small { color: var(--soft); font: 560 max(11px, calc(19 * var(--u))) / 1 var(--display); }
 .snow-goal[data-past='1'] { color: var(--jade); }
+/* No room for both beside the notes and the mirror, and the lead says more. */
+.snow-lead:not([hidden]) ~ .snow-goal { display: none; }
 .snow-hooves { display: flex; gap: calc(7 * var(--u)); }
 .snow-hoof { display: block; color: rgb(12 14 16 / 0.6); transition: color 0.3s linear, opacity 0.6s linear; }
 .snow-hoof[data-on='1'] { color: #ffc774; filter: drop-shadow(0 0 calc(7 * var(--u)) rgb(255 170 70 / 0.8)); }
@@ -338,7 +340,7 @@
   .standing-split, .standing-score { font-size: calc(40 * var(--k)); }
   .place-move { width: 16px; height: 13px; margin-left: 9px; }
   .snow-times { margin-left: calc(9 * var(--k)); }
-  .snow-corner { gap: calc(14 * var(--k)); margin-top: calc(2 * var(--k)); }
+  .snow-corner { gap: calc(11 * var(--k)); margin-top: calc(2 * var(--k)); }
   .snow-note { top: calc(18 * var(--k)); gap: calc(9 * var(--k)); padding: calc(5 * var(--k)) calc(14 * var(--k)) calc(5 * var(--k)) calc(11 * var(--k)); }
   .snow-mirror[data-on='1'] ~ .snow-note { top: calc(var(--my) + var(--mh) + 46px); }
   .progress { margin-top: calc(8 * var(--k)); gap: 9px; }

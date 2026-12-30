@@ -25,7 +25,7 @@ export class DuelScreen implements Screen {
 
   opened(): void {
     const { shell } = this;
-    const { points, snow } = shell.duel!;
+    const { points, marks, snow } = shell.duel!;
     const text = t.snow.duel;
     const today = dayOf(new Date());
     const race = snow && snowOf(snow, today);
@@ -38,7 +38,7 @@ export class DuelScreen implements Screen {
       race && h('p', 'duel-note', text.unchecked));
     fill(this.actions,
       button(race ? text.take : text.today, () => shell.actions.startRace({
-        ...shell.selection, mode: 'snow', opponents: 0, ...(race ? { ...race, duel: points } : { daily: today }),
+        ...shell.selection, mode: 'snow', opponents: 0, ...(race ? { ...race, duel: { points, marks } } : { daily: today }),
       }), { kind: 'primary', sound: 'start' }),
       button(t.results.menu, () => shell.back(), { sound: 'back' }));
   }

@@ -602,7 +602,7 @@ export class SnowHunt {
       opened: this.opened, heaps: this.piles.filter((p) => p.kind !== 'rock' && p.kind !== 'ice').length, stones: this.stones,
       treasures: this.treasures, trails: this.snapshot.trails, laid: this.trails.length, dodged: this.dodged, slides: this.slides.length,
       avalanche: this.escaped ? 'escaped' : this.wasBuried ? 'buried' : 'none', closest: Number.isFinite(this.closest) ? Math.max(0, this.closest) : null,
-      saola: this.saola === 'met', multiplier: this.bestMultiplier, finds: [...new Set(this.finds)],
+      saola: this.saola === 'met', multiplier: this.bestMultiplier, finds: [...new Set(this.finds)], marks: [...this.marks],
     };
   }
 }

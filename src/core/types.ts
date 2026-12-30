@@ -161,8 +161,8 @@ export interface RaceConfig {
   daily?: string;
   /** Snow mode only: what this snow is like. */
   kind?: SnowKind;
-  /** Snow mode only: the points of a friend on this same snow. */
-  duel?: number;
+  /** Snow mode only: the points of a friend on this same snow, and those at every mark of the road where the link told them. */
+  duel?: { points: number; marks: readonly number[] | null };
   /** Championship only: the field is known by name. Other races draw theirs. */
   season?: SeasonEntry;
 }
@@ -241,6 +241,8 @@ export interface HuntResults {
   multiplier: number;
   /** Ids from src/racing/finds.ts, each one once. */
   finds: readonly string[];
+  /** Points at every mark of the road. */
+  marks: readonly number[];
   /** Those among them that the album did not have yet. */
   fresh?: readonly string[];
   /** The points of the friend who sent this snow. */
