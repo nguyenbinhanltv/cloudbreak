@@ -8,6 +8,7 @@ import { Championship } from '../racing/Championship';
 import { SAOLA_PAGE } from '../racing/finds';
 import type { RaceSession } from '../racing/RaceSession';
 import { dayOf, drawOfDay } from '../racing/SnowHunt';
+import { anyKind, kindOfDay, weatherOfKind } from '../racing/snowKinds';
 import { hasWorld, loadWorld } from '../tracks/worlds';
 import { readKeyboard } from '../ui/keys';
 import { motion } from '../ui/motion';
@@ -274,7 +275,10 @@ export class Game {
     if (this.stage === 'loading') return;
     const config = this.validated(request);
     this.keepSelection(config);
-    await this.enter(config.mode === 'snow' ? { ...config, ...SNOW_PLACE } : config);
+    if (config.mode === 'snow') {
+      const kind = request.kind ?? (config.daily ? kindOfDay(config.daily) : anyKind());
+      await this.enter({ ...config, ...SNOW_PLACE, kind, weatherId: weatherOfKind(kind) });
+    } else await this.enter(config);
   }
 
   /** The last race of the season again as long as its result is open, or with `next` always the one after it. */
@@ -409,7 +413,7 @@ export class Game {
     }
     if (race) this.config = this.seasonConfig(race);
     // Snow that has been driven through hides nothing any more, unless it is the one of the day.
-    if (this.config.mode === 'snow' && !this.config.daily) this.config = { ...this.config, draw: Math.floor(Math.random() * 1e9) };
+    if (this.config.mode === 'snow' && !this.config.daily) this.config = { ...this.config, draw: Math.floor(Math.random() * 1e9), kind: anyKind(this.config.kind) };
     const ticket = ++this.ticket;
     this.setPaused(false);
     this.stage = 'loading';

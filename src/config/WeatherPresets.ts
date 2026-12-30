@@ -150,7 +150,7 @@ export interface WeatherPreset extends WeatherCard {
   along?: AlongPlan;
 }
 
-export type WeatherId = 'golden-sunrise' | 'tropical-noon' | 'cloudy-morning' | 'golden-hour' | 'rainy-road' | 'wet-night' | 'above-clouds' | 'first-snow';
+export type WeatherId = 'golden-sunrise' | 'tropical-noon' | 'cloudy-morning' | 'golden-hour' | 'rainy-road' | 'wet-night' | 'above-clouds' | 'first-snow' | 'snow-night' | 'snow-dusk';
 
 const NEUTRAL: RGB = [1, 1, 1];
 
@@ -374,6 +374,62 @@ export const RARE_WEATHERS: readonly WeatherPreset[] = [
     grade: { gain: [0.965, 1.01, 1.025], contrast: 1.3, saturation: 1.04, shadows: [0.96, 1.01, 1.05], highlights: [1, 1, 0.99] },
     image: { bloom: 0.5, vignette: 0.2 },
     headlights: 0.2,
+  },
+  {
+    // The same snow under a moon. White ground gives back what little light there is.
+    id: 'snow-night',
+    only: ['oquyho'],
+    sun: { azimuth: 142, elevation: 31, tone: 45, power: 0.2, tint: [0.84, 0.95, 1.14], disc: 1 },
+    sky: {
+      tone: 34,
+      aerosol: 0.06,
+      tint: [0.68, 0.82, 1.08],
+      clouds: {
+        towers: { amount: 0, base: 0.75, top: 6.5, azimuth: 60, spread: 90 },
+        deck: { cover: 0.3, base: 2, depth: 0.4, soft: 0.1 },
+        cirrus: 0.2,
+        density: 34,
+        seed: 18,
+      },
+      stars: 0.09,
+    },
+    air: { range: 7000, height: 700, close: 12000, mist: 0.0045, mistFloor: 0, cloudShade: 0, deck: null, clouds: null },
+    light: { environment: 1.5, fill: 0.14, sun: 0.7 },
+    wetness: 0.35,
+    rain: 0,
+    snow: { cover: { high: 1, low: 0.6, from: 0, to: 300 }, fall: 1 },
+    exposure: 2.3,
+    grade: { gain: [0.94, 0.99, 1.08], contrast: 1.32, saturation: 0.95, shadows: [0.93, 0.99, 1.08], highlights: [1.01, 1, 0.98] },
+    image: { bloom: 0.75, vignette: 0.26 },
+    headlights: 1,
+  },
+  {
+    // The last light of the day: the snow is pink where it falls and violet where it does not.
+    id: 'snow-dusk',
+    only: ['oquyho'],
+    sun: { azimuth: 262, elevation: 9, tone: 6.5, power: 1.9, tint: [1.12, 0.94, 0.78], disc: 1 },
+    sky: {
+      tone: 11,
+      aerosol: 0.1,
+      tint: [1.02, 1.06, 1.34],
+      clouds: {
+        towers: { amount: 0, base: 0.4, top: 5, azimuth: 30, spread: 90 },
+        deck: { cover: 0.34, base: 2.4, depth: 0.35, soft: 0.1 },
+        cirrus: 0.6,
+        density: 34,
+        seed: 12,
+      },
+      stars: 0,
+    },
+    air: { range: 7000, height: 700, close: 12000, mist: 0.0045, mistFloor: 0, cloudShade: 0, deck: null, clouds: null },
+    light: { environment: 1.25, fill: 0.3, sun: 1 },
+    wetness: 0.35,
+    rain: 0,
+    snow: { cover: { high: 1, low: 0.6, from: 0, to: 300 }, fall: 1 },
+    exposure: 2,
+    grade: { gain: [1.02, 0.995, 1], contrast: 1.3, saturation: 1.12, shadows: [0.95, 0.99, 1.08], highlights: [1.04, 1, 0.93] },
+    image: { bloom: 0.6, vignette: 0.24 },
+    headlights: 0.6,
   },
 ];
 

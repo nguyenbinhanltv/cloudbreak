@@ -3,6 +3,7 @@ import type { Vehicle } from '../vehicle/Vehicle';
 import { createRandom } from '../world/road/noise';
 import type { RoadPath } from '../world/RoadPath';
 import { FINDS, type FindId } from './finds';
+import type { SnowKind } from './snowKinds';
 
 /**
  * Snow Secrets: one run over the pass after the first snow. Heaps of snow hide presents, boost, ice and stones; hoofprints
@@ -107,8 +108,12 @@ const SLIDES = [2606, 2712, 2806, 2896, 3034, 3140, 3240, 3344];
  * seconds after the start, and at one or both of the others. Metres each may be off its place.
  */
 const EARLY = [{ s: 352, off: 6 }, { s: 1030, off: 4 }, { s: 1453, off: 3.5 }] as const;
+/** And on a restless day everywhere below a wall, once more after the avalanche. */
+const RESTLESS = [352, 700, 806, 930, 1030, 1180, 1453, 3556] as const;
 /** How many slides there can be in one run. */
-export const MOST_SLIDES = SLIDES.length + EARLY.length;
+export const MOST_SLIDES = SLIDES.length + RESTLESS.length;
+/** More prints, on days that belong to the saola. They take the place of the heaps there. */
+const MORE_TRAILS: typeof TRAILS = [[1768, 1858], [1912, 2002], [3500, 3590]];
 /** Metres of road one slide covers, half of it, and seconds until it lies still. */
 export const SLIDE_HALF = 7;
 export const SLIDE_TIME = 2.6;
@@ -145,13 +150,19 @@ export function slideEdge(path: RoadPath, slide: Slide): number {
   return right - width * slide.most * slideReach(slide.age);
 }
 
+/** What the snow of a stretch hides on a golden day: treasures, and more stones that guard them. */
+const gilded = (mix: Partial<Record<PileKind, number>>): Partial<Record<PileKind, number>> =>
+  ({ ...mix, gift: (mix.gift ?? 0) * 0.6, gold: 1.2 + (mix.gold ?? 0), ...(mix.rock && { rock: mix.rock * 1.5 }) });
+
 /** The same number brings the same snow. */
-export function layOut(path: RoadPath, seed: number): { piles: Pile[]; trails: Trail[]; slides: Slide[] } {
+export function layOut(path: RoadPath, seed: number, kind: SnowKind = 'first'): { piles: Pile[]; trails: Trail[]; slides: Slide[] } {
   const random = createRandom(seed ^ 0x5a01a);
   const room = (s: number, side: number): number => (side < 0 ? path.lookup(path.halfLeft, s) : path.lookup(path.halfRight, s)) - 1.1;
   const piles: Pile[] = [];
   let golds = 0;
-  for (const { from, to, gap, mix } of ROWS) {
+  const golden = kind === 'gold';
+  for (const { from, to, gap, mix: usual } of ROWS) {
+    const mix = golden ? gilded(usual) : usual;
     const kinds = Object.entries(mix) as [PileKind, number][];
     const total = kinds.reduce((n, [, w]) => n + w, 0);
     const draw = (): PileKind => {
@@ -169,7 +180,7 @@ export function layOut(path: RoadPath, seed: number): { piles: Pile[]; trails: T
       if (row.every(({ kind }) => kind === 'rock' || kind === 'ice')) row[0].kind = 'gift';
       let stones = 0;
       for (const p of row) if (p.kind === 'rock' && stones++) p.kind = 'gift';
-      for (const p of row) if (p.kind === 'gold' && (golds > piles.length / 11 || row.filter((q) => q.kind === 'gold').length > 1)) p.kind = 'gift';
+      for (const p of row) if (p.kind === 'gold' && (golds > piles.length / (golden ? 5 : 11) || row.filter((q) => q.kind === 'gold').length > 1)) p.kind = 'gift';
       for (const { lane, kind } of row) {
         const at = s + (random() - 0.5) * 9;
         if (kind === 'gold') golds++;
@@ -177,9 +188,8 @@ export function layOut(path: RoadPath, seed: number): { piles: Pile[]; trails: T
       }
     }
   }
-  piles.sort((a, b) => a.s - b.s);
-
-  const trails = TRAILS.map(([from, to], trail): Trail => {
+  const places = kind === 'trails' ? [...TRAILS, ...MORE_TRAILS].sort((a, b) => a[0] - b[0]) : TRAILS;
+  const trails = places.map(([from, to], trail): Trail => {
     // From one lane to another in one soft bend, sometimes back again.
     const start = LANES[Math.floor(random() * 4)];
     const others = LANES.filter((l) => Math.abs(l - start) > 0.4);
@@ -202,10 +212,12 @@ export function layOut(path: RoadPath, seed: number): { piles: Pile[]; trails: T
   const [first, ...later] = EARLY;
   const both = random() < 0.35;
   const picked = both ? later : [later[random() < 0.5 ? 0 : 1]];
-  const early = [first, ...picked].map(({ s, off }): Slide => ({
+  const early = (kind === 'restless' ? RESTLESS.map((s) => ({ s, off: 3 })) : [first, ...picked]).map(({ s, off }): Slide => ({
     s: s + (random() * 2 - 1) * off, early: true, most: 0.4 + 0.13 * random(), lead: 3.1 + 0.5 * random(), age: -1, touched: false, passed: false,
   }));
-  return { piles, trails, slides: [...early, ...slides] };
+  // Nothing lies below a slide or in the way of prints.
+  const free = ({ s }: Pile): boolean => !early.some((l) => Math.abs(l.s - s) < SLIDE_HALF + 1) && !trails.some((r) => s > r.from - 4 && s < r.to + 4);
+  return { piles: piles.filter(free).sort((a, b) => a.s - b.s), trails, slides: [...early, ...slides] };
 }
 
 export class SnowHunt {
@@ -215,7 +227,7 @@ export class SnowHunt {
   readonly avalanche: Avalanche = { phase: 'asleep', s: 0, speed: 0 };
   /** What the presents were, in the order in which they were found. */
   readonly finds: FindId[] = [];
-  readonly snapshot: HuntSnapshot = { ahead: { gift: Infinity, rock: Infinity, ice: Infinity, trail: Infinity }, points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: TRAILS.length, gap: null, danger: 0, buried: false };
+  readonly snapshot: HuntSnapshot = { ahead: { gift: Infinity, rock: Infinity, ice: Infinity, trail: Infinity }, points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: 0, gap: null, danger: 0, buried: false };
   /** Whether the saola waits at the end, once that is certain. */
   saola: 'unknown' | 'waits' | 'gone' | 'met' = 'unknown';
 
@@ -245,8 +257,10 @@ export class SnowHunt {
     private readonly pace: (s: number) => number,
     /** Which present it is says nothing about the points, so it need not be the same for everybody. */
     private readonly luck: () => number = Math.random,
+    readonly kind: SnowKind = 'first',
   ) {
-    const { piles, trails, slides } = layOut(path, seed);
+    const { piles, trails, slides } = layOut(path, seed, kind);
+    this.snapshot.left = trails.length;
     this.piles = piles;
     this.trails = trails;
     this.slides = slides;
@@ -528,7 +542,7 @@ export class SnowHunt {
     const points = this.snapshot.points + timeBonus;
     const { gold, silver, bronze } = HUNT_MEDALS;
     return {
-      points, timeBonus, medal: points >= gold ? 'gold' : points >= silver ? 'silver' : points >= bronze ? 'bronze' : null,
+      kind: this.kind, points, timeBonus, medal: points >= gold ? 'gold' : points >= silver ? 'silver' : points >= bronze ? 'bronze' : null,
       opened: this.opened, heaps: this.piles.filter((p) => p.kind !== 'rock' && p.kind !== 'ice').length, stones: this.stones,
       trails: this.snapshot.trails, laid: this.trails.length, dodged: this.dodged, slides: this.slides.length,
       avalanche: this.escaped ? 'escaped' : this.wasBuried ? 'buried' : 'none', closest: Number.isFinite(this.closest) ? Math.max(0, this.closest) : null,

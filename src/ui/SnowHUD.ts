@@ -182,7 +182,8 @@ export class SnowHUD {
       case 'snow:trail': {
         const e = payload as GameEventMap['snow:trail'];
         if (!e.found) this.say(0, 'plain', null, snow.trailLost, snow.trail(e.trails, e.needed));
-        else this.say(2, 'good', svg(HOOF), snow.trail(e.trails, e.needed), e.trails === e.needed ? snow.waits : '', e.points);
+        // More than it takes is counted on.
+        else this.say(2, 'good', svg(HOOF), snow.trail(e.trails, Math.max(e.trails, e.needed)), e.trails === e.needed ? snow.waits : '', e.points);
         break;
       }
       case 'snow:avalanche': {

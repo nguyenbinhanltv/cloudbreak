@@ -123,7 +123,7 @@ They are named after animals of Vietnam, and each has a body, an engine sound an
 - **Quick Race:** up to seven opponents at four levels of difficulty.
 - **Time Trial:** your best run drives along as a car of light. It touches nothing and fades when you get close to it.
 - **Drift Challenge:** the longer the slide and the bigger the angle, the higher the score.
-- **Snow Secrets:** Ô Quy Hồ after a snowfall. Break open the heaps, follow the hoofprints, and outrun the avalanche. Everybody gets the same snow on the same day, and a new one at midnight UTC.
+- **Snow Secrets:** Ô Quy Hồ after a snowfall. Break open the heaps, follow the hoofprints, and outrun the avalanche. Everybody gets the same snow on the same day, and a new one at midnight UTC. No two days running are alike: a golden day, a restless mountain, saola trails, a moonlit night, the last light of the evening.
 - **Free Drive:** no opponents and no clock.
 - **Championship:** one race on every pass against the same seven rivals, with one points table and a ceremony at the end.
 - **Weather:** Golden Sunrise, Tropical Noon, Cloudy Morning, Golden Hour, Rainy Road, Wet Night, Above the Clouds, and First Snow on Ô Quy Hồ. Wet and snowy roads have less grip.

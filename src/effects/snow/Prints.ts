@@ -90,6 +90,7 @@ export class Prints {
   private readonly prints: InstancedLayer;
   private readonly motes: InstancedLayer;
   private trails: readonly Trail[] = [];
+  private bright = 1;
 
   constructor(private readonly path: RoadPath, uniforms: FxUniforms) {
     this.prints = new InstancedLayer({
@@ -104,8 +105,10 @@ export class Prints {
     for (const layer of this.group.children) trackView(layer, uniforms);
   }
 
-  start(trails: readonly Trail[]): void {
+  /** `bright`: more than 1 when it is dark all round. */
+  start(trails: readonly Trail[], bright = 1): void {
     this.trails = trails;
+    this.bright = bright;
     this.prints.commit(0);
     this.motes.commit(0);
   }
@@ -124,7 +127,7 @@ export class Prints {
         const h = path.lookup(path.heading, p.s);
         const slope = path.lookup(path.grade, p.s);
         const bank = Math.tan(path.lookup(path.bank, p.s));
-        const seen = Math.min(1, (AHEAD - away) / 25) * (p.passed && !p.found ? 0.35 : 1);
+        const seen = Math.min(1, (AHEAD - away) / 25) * (p.passed && !p.found ? 0.35 : 1) * this.bright;
         // A walking animal: left and right hoof in turn, the hind one nearly in the print of the fore one.
         const side = i % 2 ? 0.27 : -0.27;
         const d = p.d + side;

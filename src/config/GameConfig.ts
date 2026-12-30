@@ -20,7 +20,7 @@ export const TRACKS: readonly TrackDefinition[] = [HaiVan, KhauPha, VinhHy, OQuy
 /** Modes a race can be started in by choosing a track. The championship chooses its tracks itself: src/racing/Championship.ts. */
 export const PLAYABLE_MODES: readonly GameMode[] = ['quick', 'timeTrial', 'drift', 'snow', 'free'];
 /** The snow mode has a road and a weather of its own, whatever is chosen for the other modes. */
-export const SNOW_PLACE = { trackId: 'oquyho', weatherId: 'first-snow' } as const;
+export const SNOW_PLACE = { trackId: 'oquyho' } as const;
 /** Names shown of the list of the day, where there is one. */
 export const BOARD_ROWS = 5;
 export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard', 'expert'];
