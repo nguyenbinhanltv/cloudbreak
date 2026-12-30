@@ -8,7 +8,7 @@ import { ALBUM, DAY_FINDS, daysUntil, findOfDay, FINDS } from '../../src/racing/
 import { readDuel, writeDuel } from '../../src/racing/duel';
 import { HATS, hatOfDay } from '../../src/racing/hats';
 import { SNOW_KINDS } from '../../src/racing/snowKinds';
-import { AVALANCHE, DIG, dayOf, drawOfDay, HUNT_MEDALS, layOut, MOST, NARROW, OMEN, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SNOWMAN, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
+import { AVALANCHE, DIG, dayOf, drawOfDay, HUNT_MEDALS, layOut, MEDALS, medalsFor, MOST, NARROW, OMEN, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SNOWMAN, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
 import { Vehicle } from '../../src/vehicle/Vehicle';
 import { RoadPath } from '../../src/world/RoadPath';
 import { DT, NEUTRAL, Recorder } from '../../tools/sim-kit';
@@ -408,6 +408,13 @@ describe('the rules', () => {
       expect(hunt.results(200).medal).not.toBe(medal);
     }
   });
+});
+
+it('the medal that comes next is known at every moment of the run', () => {
+  expect(MEDALS.map((medal) => HUNT_MEDALS[medal])).toEqual([...MEDALS.map((medal) => HUNT_MEDALS[medal])].sort((a, b) => a - b));
+  expect([0, 4999, 5000, 9999, 10000, 15999, 16000, 90000].map(medalsFor)).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
+  // On a low screen they are written as thousands.
+  for (const medal of MEDALS) expect(HUNT_MEDALS[medal] % 1000).toBe(0);
 });
 
 describe('the album', () => {
