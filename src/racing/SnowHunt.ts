@@ -97,6 +97,11 @@ const LANES = [-0.74, -0.26, 0.26, 0.74];
 /** The mountain lets go once the car is round the hairpin, and rests where its walls get lower. */
 export const AVALANCHE = { wakes: 2500, ends: 3425, head: 80, near: 20 } as const;
 /**
+ * It does not come out of nothing. Stations of the car at which the birds of the rocks around the hairpin leave and at which
+ * something breaks up there, and the parts of the wall outside of it where that is seen.
+ */
+export const OMEN = { birds: 2304, crack: 2400, rocks: [2384, 2436], wall: [2412, 2452] } as const;
+/**
  * A mistake lets it come closer: metres for driving into a slide and for a hard wall, the most it can be, and how many of
  * them every clean second takes back. One is a fright, two or three soon after each other are the end.
  */
@@ -236,6 +241,8 @@ export class SnowHunt {
   readonly trails: readonly Trail[];
   readonly slides: readonly Slide[];
   readonly avalanche: Avalanche = { phase: 'asleep', s: 0, speed: 0 };
+  /** How many of its signs were given. */
+  private omens = 0;
   /** What the presents were, in the order in which they were found. */
   readonly finds: FindId[] = [];
   readonly snapshot: HuntSnapshot = { ahead: { gift: Infinity, rock: Infinity, ice: Infinity, trail: Infinity }, points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: 0, lead: null, goal: null, gap: null, danger: 0, buried: false };
@@ -304,6 +311,7 @@ export class SnowHunt {
     this.meetPiles(from, s, d);
     this.follow(s, d);
     this.slip(dt);
+    this.foretell(s);
     this.wake(dt, s, speed);
     this.slideOver(dt, s, d, speed);
     this.lookForSaola(s);
@@ -470,6 +478,13 @@ export class SnowHunt {
   }
 
   // ------------------------------------------------------------------------------------------------ avalanche
+
+  private foretell(s: number): void {
+    const phase = (['birds', 'crack'] as const)[this.omens];
+    if (!phase || s < OMEN[phase]) return;
+    this.omens++;
+    this.events.emit('snow:omen', { phase });
+  }
 
   private wake(dt: number, s: number, speed: number): void {
     const { avalanche: a, snapshot, car, events } = this;

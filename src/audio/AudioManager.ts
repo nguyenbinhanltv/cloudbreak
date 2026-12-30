@@ -623,6 +623,13 @@ export class AudioManager {
       case 'snow:trail':
         if (e.found) this.cue('trail', -6, 3, 0.6);
         break;
+      case 'snow:omen':
+        if (e.phase === 'birds') this.hit('birds', -5, null);
+        else {
+          this.hit('omen', -3, null);
+          mixer!.engine.dip(4, 0.7, 0.5);
+        }
+        break;
       case 'snow:avalanche':
         if (e.phase === 'start') {
           this.hit('avalanche', -1, null);
