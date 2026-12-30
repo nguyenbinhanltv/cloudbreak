@@ -1,0 +1,84 @@
+name: Report a problem
+description: Something in the game is broken, looks wrong or stutters. / Báo lỗi trong game.
+title: "[Problem] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Only the fields with a star are needed, but the device, the browser and the graphics level help most.
+
+        Bạn có thể viết bằng tiếng Việt.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect? If you know how to make it happen again, write down the steps.
+      placeholder: After the second hairpin the car stood still and the Reset car button did nothing.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where in the game?
+      options:
+        - Hải Vân
+        - Khau Phạ
+        - Vĩnh Hy
+        - Ô Quy Hồ
+        - Ngoạn Mục
+        - Mã Pì Lèng
+        - Every track
+        - Menu, garage or settings
+        - The game does not start
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Computer, phone or tablet, with the operating system. The graphics card too, if you know it.
+      placeholder: "Galaxy A54, Android 15 / Windows 11 laptop, Intel Iris Xe"
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      description: The menu item "About" of the browser shows it.
+      placeholder: "Chrome 148, Safari 26, Firefox 150"
+    validations:
+      required: true
+  - type: dropdown
+    id: graphics
+    attributes:
+      label: Graphics quality
+      description: In the game under Settings, Display.
+      options:
+        - Auto (I never changed it)
+        - Low
+        - Medium
+        - High
+        - Ultra
+        - I do not know
+    validations:
+      required: true
+  - type: dropdown
+    id: input
+    attributes:
+      label: How do you steer?
+      options:
+        - Keyboard
+        - Gamepad
+        - Touch buttons
+  - type: input
+    id: race
+    attributes:
+      label: Mode, car and weather
+      description: If it happened on the road.
+      placeholder: Quick Race, BÒ TÓT, Wet Night
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures or a video
+      description: Drag files into this field.

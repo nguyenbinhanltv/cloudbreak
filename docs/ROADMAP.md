@@ -1,30 +1,23 @@
-# Lộ trình CLOUDBREAK / XÉ MÂY
+# Roadmap
 
-Cập nhật 30/12/2026.
+[Tiếng Việt](ROADMAP.vi.md) | [Back to the README](../README.md)
 
-## Đã xong
+What CLOUDBREAK has in version 1.0, and what comes next.
 
-| Giai đoạn | Nội dung |
-|---|---|
-| 1. Lõi chơi được | Lái, drift, tăng tốc, nhảy, va chạm, camera |
-| 2. Hình ảnh | Địa hình, rừng, vách đá, nước, trời, 7 kiểu thời tiết, công trình, tàu hỏa, sơn xe, hiệu ứng |
-| 3. Trải nghiệm đua | 1–7 đối thủ, 4 độ khó, Đua nhanh, Đua thời gian, Thử thách drift, Chạy tự do, chụp ảnh, kỷ lục, âm thanh |
-| 4. Sáu đường đua | Hải Vân 3,6 km · Mã Pì Lèng 3,2 km · Khau Phạ 3,8 km · Ô Quy Hồ 4,2 km · Vĩnh Hy 4,5 km · Ngoạn Mục 3,4 km |
-| 5. Bốn xe | SAO LA, BÁO GẤM, TRĨ SAO, BÒ TÓT; mỗi xe có dáng, tiếng máy và cách lái riêng |
-| 6. Giải vô địch | Sáu chặng, bảy đối thủ cố định, bảng điểm, lễ trao cúp |
-| 7. Tối ưu | 4 mức đồ họa, độ nét tự điều chỉnh, tự đề nghị hạ mức khi hình giật, texture nén KTX2 cho mức Thấp, Vừa và điện thoại, mức Thấp dưới 300.000 và mức Cao dưới 1.000.000 tam giác trên cả sáu đường |
-| Tên và ngôn ngữ | CLOUDBREAK / XÉ MÂY; tiếng Anh mặc định, tiếng Việt đổi được bất cứ lúc nào |
+## In the game now
 
-## Cần người thật kiểm tra
+- **Six passes:** Hải Vân, Khau Phạ, Vĩnh Hy, Ô Quy Hồ, Ngoạn Mục and Mã Pì Lèng, 3.2 to 4.5 km long. Each has its own landscape and buildings, and can be driven in seven weathers.
+- **Four cars:** SAO LA, BÁO GẤM, TRĨ SAO and BÒ TÓT, each with a body, an engine sound and a way of driving of its own. Eight paints.
+- **Driving:** drift, boost in three levels, a jump on Hải Vân, and three camera views.
+- **Five ways to play:** Quick Race with up to seven opponents at four levels of difficulty, Time Trial against your own best run, Drift Challenge, Free Drive, and a Championship over all six passes.
+- **Medals and records:** gold, silver and bronze times on every track, and a record for every car.
+- **Photo mode:** stop the race and move the camera around the car.
+- **Controls:** keyboard, gamepad and touch.
+- **Languages:** English and Vietnamese, switched at any time.
+- **Graphics:** four levels. The game picks one for the device, adapts the sharpness while you drive, and offers a lower level if the picture stutters.
 
-- Cảm giác lái, độ khó và cân bằng giữa bốn xe. Máy đã chạy hàng trăm cuộc đua thử, nhưng chưa có người chơi nào đánh giá.
-- Âm thanh: tổng hợp bằng mã, mới đo bằng máy, chưa ai nghe.
-- Thiết bị thật: điện thoại, máy tính bảng, tay cầm, máy Windows, máy có chip đồ họa yếu. Mọi phép đo đến nay đều trên một máy Mac M4.
-- Trình duyệt Firefox và Safari thật. Mới thử bằng Chrome và WebKit chạy tự động.
-- Nhãn hiệu: chưa tra cứu CLOUDBREAK và XÉ MÂY.
+## What comes next
 
-## Có thể làm tiếp
-
-1. Sửa theo kết quả lái thử.
-2. Giảm dung lượng tải ở mức Cao: mỗi đường cần 42 đến 60 MB, với mạng 10 Mbit/s phải chờ khoảng một phút ở lần đầu.
-3. Texture nén cho mức Cao và Cực cao. Hiện hai mức này vẫn dùng WebP, đẹp hơn một chút nhưng tốn bộ nhớ đồ họa.
+1. **Changes after your feedback.** How the cars handle, how hard the opponents are, how well the game runs on your device: what players tell us comes first. [Report a problem or send an idea](https://github.com/nguyenbinhanltv/cloudbreak/issues/new/choose).
+2. **Smaller downloads on High.** A track needs 42 to 60 MB there. At 10 Mbit/s that is a wait of about a minute the first time.
+3. **Compressed textures for High and Ultra.** Low, Medium and phones have them already. High and Ultra still use WebP, which looks a little better but takes more graphics memory.

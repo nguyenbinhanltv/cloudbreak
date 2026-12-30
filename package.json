@@ -1,7 +1,8 @@
 {
   "name": "cloudbreak-vietnam-racing",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "license": "SEE LICENSE IN LICENSE",
   "description": "CLOUDBREAK (Xé Mây) — Vietnam Racing: arcade racing on Vietnamese mountain roads, in the browser",
   "type": "module",
   "scripts": {

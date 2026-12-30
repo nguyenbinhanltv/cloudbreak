@@ -1,0 +1,35 @@
+name: Send an idea
+description: Something you miss in the game, or a question about it. / Góp ý hoặc đặt câu hỏi.
+title: "[Idea] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One idea per form, please, so that each can be answered on its own.
+
+        Bạn có thể viết bằng tiếng Việt.
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What would you like to do or see in the game?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What would it make better?
+      description: Describe the moment in the game when you missed it.
+  - type: dropdown
+    id: about
+    attributes:
+      label: What is it about?
+      options:
+        - Driving and cars
+        - Tracks and scenery
+        - Races, rivals and championship
+        - Menus, settings and language
+        - Sound
+        - Speed of the game on my device
+        - Something else
