@@ -57,8 +57,10 @@ export class Terraces implements Extra {
     const { map } = terraceGround;
     const land = (terrain as { landUniforms?: LandUniforms }).landUniforms;
     if (!map || !land) return;
+    // The fields begin a few metres beside the road: only Ultra loads the finest level.
+    const finest = quality.level === 'ultra' ? 2048 : 1024;
     const picture = async (name: string, srgb: boolean): Promise<Texture> =>
-      (await assets.texture(`textures/surfaces/${name}.webp`, { srgb, repeat: true, anisotropy: quality.anisotropy }))!;
+      (await assets.texture(assets.sized(`textures/surfaces/${name}.webp`, finest), { srgb, repeat: true, anisotropy: quality.anisotropy }))!;
     const [rice, riceNormal, stubble, stubbleNormal] = await Promise.all([
       picture('ricefield_albedo', true), picture('ricefield_normal', false), picture('stubble_albedo', true), picture('stubble_normal', false),
     ]);

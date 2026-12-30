@@ -76,6 +76,8 @@ GROUND = ('cloudfloor', 'coralsand', 'drygrass', 'drygrit', 'forestfloor', 'gran
           'redearth', 'sand', 'schist', 'scree', 'soil')
 # Those of them that nothing but the ground wears: their three pictures are not needed on their own.
 ONLY_GROUND = ('cloudfloor', 'coralsand', 'drygrass', 'drygrit', 'forestfloor', 'grass', 'scree')
+# Crops that begin a few metres beside the road: nobody sees them any closer.
+BEYOND = ('ricefield', 'stubble')
 GREY_GROUND = ('granite', 'honeygranite', 'limestone', 'schist')
 # Pictures no track loads at the moment.
 UNUSED = ('surfaces/canopy_karst_', 'surfaces/canopy_scrub_', 'surfaces/ricefield_orm', 'surfaces/stubble_orm')
@@ -139,7 +141,7 @@ def wanted():
             base = f'{folder}/{surface}'
             add(f'{base}_ground', 'grey' if surface in GREY_GROUND else 'colour', 'ground', None, path, f'{base}_orm.webp')
             add(f'{base}_relief', 'data', 'relief', None, f'{base}_normal.webp', f'{base}_orm.webp')
-        if surface in ONLY_GROUND or surface.startswith('canopy'):
+        if surface in ONLY_GROUND + BEYOND or surface.startswith('canopy'):
             out[f'ktx2/1024/{path}'] = ('half colour' if file.endswith('_albedo') else 'half data', 'half', 1024, (path,))
         if surface in ONLY_GROUND:
             continue
