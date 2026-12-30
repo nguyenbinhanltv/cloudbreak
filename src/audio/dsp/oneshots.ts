@@ -99,6 +99,19 @@ function trainHorn(fs: number, noise: Noise): Float32Array[] {
   return [left, right];
 }
 
+/** Snow that comes down a mountain: a deep push, a roar that grows and thins out, and lumps rolling in it. */
+function snowfall(fs: number, noise: Noise, seconds: number, weight: number, rise: number): Float32Array {
+  const out = sketch(fs, seconds);
+  air(out, fs, noise, 0, seconds, 1.5, (x) => 150 + 240 * weight * Math.sin(Math.PI * Math.min(1, x * 1.3)), 0.5, swell(rise, 1.7), 'low');
+  air(out, fs, noise, 0, seconds, 0.5, (x) => 900 - 420 * x, 0.6, swell(rise * 1.2, 2.2));
+  for (let k = 0; k < Math.round(seconds * 14 * weight); k++) {
+    const x = noise.unit();
+    const hz = noise.range(48, 120);
+    ring(out, fs, x * (seconds - 0.4), hz, noise.range(0.03, 0.09), 0.5 * weight * noise.range(0.4, 1) * swell(rise, 1.6)(x), { to: hz * 0.7, glide: 0.05, attack: 0.006 });
+  }
+  return out;
+}
+
 export const SOUNDS = {
   // ---- interface
   uiMove: (fs, n) => {
@@ -249,6 +262,104 @@ export const SOUNDS = {
   carA: (fs, n) => crash(fs, n, 0.3, 1),
   carB: (fs, n) => crash(fs, n, 0.36, 0.85),
 
+  // ---- the snow mode
+  /** Through a heap: a soft blow, then powder over the glass. */
+  heap: (fs, n) => {
+    const out = sketch(fs, 0.85);
+    ring(out, fs, 0, 92, 0.05, 1, { to: 46, glide: 0.04, attack: 0.005 });
+    air(out, fs, n, 0, 0.2, 1.5, (x) => 900 - 560 * x, 0.6, (x) => Math.min(1, x * 30) * (1 - x) ** 2.4);
+    air(out, fs, n, 0.05, 0.78, 0.55, (x) => 3400 - 2000 * x, 0.6, swell(0.12, 2.6));
+    for (let k = 0; k < 12; k++) air(out, fs, n, 0.08 + 0.5 * n.unit() ** 1.5, 0.02, 0.5 * n.range(0.3, 1), () => n.range(700, 2600), 1, (x) => (1 - x) ** 2);
+    return [out];
+  },
+  gift: (fs, n) => {
+    const out = sketch(fs, 0.95);
+    for (const [t, k, g] of [[0, 13, 0.7], [0.07, 15, 0.85], [0.14, 18, 0.7]] as const) {
+      bamboo(out, fs, n, t, degree(k), 0.4 * g);
+      ring(out, fs, t, degree(k) * 2, 0.2, 0.34 * g, { attack: 0.002 });
+      ring(out, fs, t, degree(k) * 5.4, 0.07, 0.12 * g, { attack: 0.001 });
+    }
+    return room(out, fs, 0.2, 0.68);
+  },
+  treasure: (fs, n) => {
+    const out = sketch(fs, 2);
+    for (let k = 0; k < 9; k++) {
+      const t = 0.045 * k;
+      pluck(out, fs, n, t, degree(8 + k), 1, 0.26 + 0.02 * k, { bright: 0.66 });
+      ring(out, fs, t, degree(8 + k) * 2, 0.24, 0.13, { attack: 0.002 });
+    }
+    gong(out, fs, n, 0.4, degree(5), 1.5, 0.34);
+    for (const k of [15, 18, 20]) ring(out, fs, 0.42, degree(k), 0.42, 0.22, { attack: 0.003 });
+    return room(out, fs, 0.24, 0.78);
+  },
+  ember: (fs, n) => {
+    const out = sketch(fs, 0.9);
+    air(out, fs, n, 0, 0.85, 1.3, (x) => 500 + 2200 * x ** 0.6, 0.8, swell(0.16, 2));
+    for (const [t, k] of [[0.02, 8], [0.09, 13]] as const) ring(out, fs, t, degree(k), 0.16, 0.4, { attack: 0.008 });
+    return room(out, fs, 0.12, 0.6);
+  },
+  /** Ice under the tyres: splinters, and a tone that slides away. */
+  ice: (fs, n) => {
+    const out = sketch(fs, 1.1);
+    for (let k = 0; k < 26; k++) ring(out, fs, 0.4 * n.unit() ** 1.8, n.range(1900, 7200), n.range(0.01, 0.06), 0.3 * n.range(0.3, 1), { phase: n.unit() });
+    air(out, fs, n, 0, 0.09, 1.2, () => 3600, 0.7, (x) => (1 - x) ** 3);
+    ring(out, fs, 0.03, 1480, 0.3, 0.22, { to: 980, glide: 0.3, attack: 0.02 });
+    return room(out, fs, 0.18, 0.6);
+  },
+  trail: (fs, n) => {
+    const out = sketch(fs, 1.7);
+    for (const [t, k] of [[0, 5], [0.13, 8], [0.26, 10], [0.39, 13]] as const) bamboo(out, fs, n, t, degree(k), 0.5, 1.2);
+    monochord(out, fs, 0.42, [[0, degree(13)], [0.22, degree(15)]], 1.2, 0.4);
+    return room(out, fs, 0.26, 0.76);
+  },
+  /** The slab breaks: a crack that comes back from the other side of the valley, and then all of it starts to move. */
+  avalanche: (fs, n) => {
+    const out = snowfall(fs, n, 4.6, 1, 0.42);
+    for (const [t, g] of [[0, 1], [0.34, 0.34], [0.72, 0.2]] as const) {
+      ring(out, fs, t, 88, 0.22, 1.5 * g, { to: 34, glide: 0.1, attack: 0.003 });
+      air(out, fs, n, t, 0.16, 1.9 * g, (x) => (g === 1 ? 1500 : 600) - 300 * x, 0.5, (x) => Math.min(1, x * 60) * (1 - x) ** 3);
+    }
+    warm(out, 1.25);
+    return room(out, fs, 0.24, 0.8);
+  },
+  slide: (fs, n) => {
+    const out = snowfall(fs, n, 1.9, 0.6, 0.16);
+    return room(out, fs, 0.14, 0.66);
+  },
+  /** Under the snow: one heavy blow, and the world is far away. */
+  buried: (fs, n) => {
+    const out = snowfall(fs, n, 2.2, 1, 0.05);
+    ring(out, fs, 0, 70, 0.24, 1.6, { to: 31, glide: 0.1, attack: 0.004 });
+    soften(out, fs, 620);
+    warm(out, 1.3);
+    return [out];
+  },
+  escaped: (fs, n) => motif(fs, n, [[0, 8, 0.8], [0.09, 10, 0.85], [0.18, 13, 0.9], [0.27, 15, 0.95], [0.4, 18, 1]], 1.7, 0.24),
+  /** Something that nobody expects to see: one string, very high, over a deep one. */
+  saola: (fs, n) => {
+    const out = sketch(fs, 4.6);
+    gong(out, fs, n, 0, degree(0), 3.6, 0.34);
+    for (const k of [5, 8, 10]) pluck(out, fs, n, 0.05 * k * 0.4, degree(k), 3, 0.22, { bright: 0.4, vibrato: 0.003 });
+    monochord(out, fs, 0.3, [[0, degree(15)], [0.5, degree(18)], [1, degree(17)], [1.45, degree(15)], [2.1, degree(20)]], 4, 0.4);
+    for (let k = 0; k < 9; k++) ring(out, fs, 0.5 + 0.34 * k, degree(18 + ((k * 3) % 5)) * 2, 0.3, 0.06, { attack: 0.01 });
+    return room(out, fs, 0.32, 0.84);
+  },
+  /** Goes round and round while the avalanche is behind the car: the end runs into the beginning. */
+  rumble: (fs, n) => {
+    const long = sketch(fs, 5);
+    air(long, fs, n, 0, 5, 1.6, (x) => 170 + 50 * Math.sin(x * 40), 0.5, () => 1, 'low');
+    air(long, fs, n, 0, 5, 0.3, (x) => 620 + 160 * Math.sin(x * 57), 0.7, () => 1);
+    for (let k = 0; k < 64; k++) {
+      const hz = n.range(38, 95);
+      ring(long, fs, 4.6 * n.unit(), hz, n.range(0.04, 0.12), 0.5 * n.range(0.3, 1), { to: hz * 0.75, glide: 0.06, attack: 0.01 });
+    }
+    const length = Math.round(4.4 * fs);
+    const over = long.length - length;
+    const out = long.slice(0, length);
+    for (let i = 0; i < over; i++) out[i] = long[i] * Math.sqrt(i / over) + long[length + i] * Math.sqrt(1 - i / over);
+    return [out];
+  },
+
   horn: trainHorn,
 
   /** Impulse response of a concrete tube, for the convolver. */
@@ -269,12 +380,16 @@ export const SOUNDS = {
 export type SoundName = keyof typeof SOUNDS;
 export const SOUND_NAMES = Object.keys(SOUNDS) as SoundName[];
 
+/** Sounds that go round and round: their end meets their beginning instead of silence. */
+export const LOOPS: ReadonlySet<SoundName> = new Set(['rumble']);
+
 /** Builds one sound: no offset, starts and ends at zero, peak at 0.9. The seed follows from the name. */
 export function buildSound(name: SoundName, fs: number): Float32Array[] {
   let seed = 17;
   for (const ch of name) seed = (seed * 31 + ch.charCodeAt(0)) | 0;
   const channels = (SOUNDS[name] as Builder)(fs, new Noise(seed));
   const fade = Math.round(0.012 * fs);
+  const loop = LOOPS.has(name);
   let peak = 0;
   for (const c of channels) {
     let mean = 0;
@@ -283,7 +398,7 @@ export function buildSound(name: SoundName, fs: number): Float32Array[] {
     for (let i = 0; i < c.length; i++) {
       const left = c.length - 1 - i;
       const edge = left < fade ? left / fade : 1;
-      c[i] = (c[i] - mean) * edge * edge * Math.min(1, i / 24);
+      c[i] = (c[i] - mean) * (loop ? 1 : edge * edge * Math.min(1, i / 24));
       peak = Math.max(peak, Math.abs(c[i]));
     }
   }

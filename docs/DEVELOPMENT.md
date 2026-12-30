@@ -18,12 +18,14 @@ src/effects    smoke, sparks, skid marks, post-processing
 src/audio      engine and sounds, synthesized entirely in code
 src/ui         menus, HUD, results
 src/i18n       English and Vietnamese texts
+src/host       what differs between the open web and the frame of RUN
 blender/       Python scripts for cars, terrain, plants, rocks, landmarks
 public/        packed assets
 dev/           preview pages for single systems, not part of the build
 tools/         checks, screenshots, sound renders, texture compression
 tests/         automated tests, among them whole races
 deploy/, k8s/  the image and the cluster
+run/           the version for run.world, see run/README.md
 ```
 
 ## Publish it anywhere

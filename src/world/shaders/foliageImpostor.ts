@@ -21,7 +21,7 @@ import {
   type Texture,
   type WebGLRenderer,
 } from 'three';
-import { LEAF_AGE, LEAF_GLOW, LEAF_LIGHTING, LEAF_PARS, PLANT_TABLE, swap, type FoliageUniforms } from './foliage';
+import { LEAF_AGE, LEAF_GLOW, LEAF_LIGHTING, LEAF_PARS, PLANT_TABLE, leafCover, swap, type FoliageUniforms } from './foliage';
 
 /**
  * Distant plants as pictures.
@@ -637,7 +637,8 @@ void lookAt( vec3 meets, vec2 slip, vec4 rect, vec4 way, float share, float mip 
 	float crossed = within <= 0.0 ? 0.0 : max( 0.0, root - rayB ) - max( 0.0, - root - rayB );
 	leafSunlight = vLight.x * ( 0.25 + 0.75 * smoothstep( 0.05, 0.6, leafOcclusion ) ) * ( 0.2 + 0.8 * open ) * mix( 0.06, 1.0, exp( - 0.36 * crossed / rayA * vCrown.w ) ) * mix( smoothstep( - 0.35, 0.5, dot( worldNormal, uSunDir ) ), 1.0, 0.12 );
 	leafOwnShade = 1.0;
-	leafThrough = ${LEAF_GLOW} * ${glows ? 'vGlow' : BROAD_LEAF_GLOW};`);
+	leafThrough = ${LEAF_GLOW} * ${glows ? 'vGlow' : BROAD_LEAF_GLOW};
+${leafCover('normal')}`);
     f = swap(f, '#include <normal_fragment_maps>', '');
     f = swap(f, '#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${LEAF_LIGHTING}`);
     shader.fragmentShader = f;

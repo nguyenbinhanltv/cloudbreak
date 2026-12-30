@@ -6,7 +6,7 @@ import { ENGINE_KINDS, ENGINES, RIVAL_ENGINES, type EngineKind } from '../../src
 import { degree, pluck } from '../../src/audio/dsp/instruments';
 import { Noise } from '../../src/audio/dsp/core';
 import { Limiter } from '../../src/audio/dsp/limiter';
-import { buildSound, SOUND_NAMES } from '../../src/audio/dsp/oneshots';
+import { buildSound, LOOPS, SOUND_NAMES } from '../../src/audio/dsp/oneshots';
 import { RivalSynth, type RivalControls } from '../../src/audio/dsp/rival';
 import { RoadSynth, type RoadControls } from '../../src/audio/dsp/road';
 import { SPEC } from '../../src/audio/worklet/spec';
@@ -402,7 +402,18 @@ describe('limiter', () => {
 });
 
 describe('one-shot sounds', () => {
-  it.each(SOUND_NAMES)('%s starts and ends in silence at full level', (name) => {
+  it.each([...LOOPS])('%s goes round without a jump', (name) => {
+    const [c] = buildSound(name, FS);
+    const steps = c.map((v, i) => (i ? Math.abs(v - c[i - 1]) : 0));
+    expect(Math.abs(c[0] - c[c.length - 1])).toBeLessThan(peak(steps));
+    expect(peak(c)).toBeCloseTo(0.9, 3);
+    // As loud at the seam as in the middle.
+    const part = Math.round(0.4 * FS);
+    expect(rms(c.subarray(0, part)) / rms(c.subarray(part * 4, part * 5))).toBeGreaterThan(0.6);
+    expect(rms(c.subarray(c.length - part)) / rms(c.subarray(part * 4, part * 5))).toBeGreaterThan(0.6);
+  });
+
+  it.each(SOUND_NAMES.filter((name) => !LOOPS.has(name)))('%s starts and ends in silence at full level', (name) => {
     const channels = buildSound(name, FS);
     expect(channels.length === 1 || channels.length === 2).toBe(true);
     for (const c of channels) {

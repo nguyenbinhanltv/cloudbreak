@@ -160,6 +160,10 @@ export class VehiclePhysics {
   /** Closing speed of a hit with another car since the last step, set by resolveVehicleCollisions(). */
   bump = 0;
   surface: SurfaceKind = 'asphalt';
+  /** Snow mode: share of the grip that ice takes, 0..1 how deep the car is in loose snow, and how hard that snow pushes it to the left, m/s². */
+  slick = 0;
+  mire = 0;
+  shove = 0;
   /** Wheels: road height under the contact patch, its position, gap below the tyre, rolling angle, sliding 0..1. */
   readonly wheelX = new Float64Array(4);
   readonly wheelY = new Float64Array(4);
@@ -234,6 +238,7 @@ export class VehiclePhysics {
     this.yawRate = this.slopeFRate = this.slopeRRate = 0;
     this.longAccel = this.latAccel = this.heaveAccel = 0;
     this.steer = this.throttle = this.brake = this.wheelAngle = 0;
+    this.slick = this.mire = this.shove = 0;
     this.airTime = this.airDistance = this.touchdown = this.impact = this.bump = this.scraping = this.use = this.turnRate = this.stopped = this.peel = this.rubbing = this.shock = this.sideKept = 0;
     this.load = 1;
     this.driven = false;
@@ -243,6 +248,14 @@ export class VehiclePhysics {
     this.contain(0);
     this.probeWheels();
     this.wheelGap.fill(0);
+    this.derive();
+  }
+
+  /** Keeps this share of the speed after running into something that gives way. With `stun` the engine takes a moment to pull again. */
+  knock(share: number, stun = true): void {
+    this.vx *= share;
+    this.vz *= share;
+    if (stun) this.shock = Math.max(this.shock, 0.35);
     this.derive();
   }
 
@@ -290,12 +303,17 @@ export class VehiclePhysics {
     const v = this.speed;
     const half = this.halfAt(this.s, this.d);
     const offRoad = clamp((Math.abs(this.d) + this.wheelR[1] - half) / 0.4, 0, 1);
-    this.grip = tyreGrip(t, v, wetness, this.load) * (1 - t.grip.shoulderLoss * offRoad) * (0.4 + 0.15 * this.wheelsDown);
+    this.grip = tyreGrip(t, v, wetness, this.load, this.path.lookup(this.path.snow, this.s)) * (1 - t.grip.shoulderLoss * offRoad) * (0.4 + 0.15 * this.wheelsDown) * (1 - this.slick);
 
     const reversing = this.forwardSpeed < -0.3;
     const thrust = this.thrust(dt, drift, nitro, offRoad, reversing);
     if (v < 3 || reversing) this.crawl(dt, thrust);
     else this.corner(dt, thrust, drift);
+    if (this.shove > 0) {
+      const heading = this.yaw - this.roadAngle;
+      this.vx -= Math.cos(heading) * this.shove * dt;
+      this.vz += Math.sin(heading) * this.shove * dt;
+    }
   }
 
   /** Sum of the forces along the car, m/s², positive forwards. Braking never pushes past standstill. */
@@ -307,7 +325,8 @@ export class VehiclePhysics {
     const share = this.gearbox.step(dt, vf, this.throttle, false, v < 0.5 && this.brake > 0.5);
     const slope = v > 0.5 ? (this.slopeF * vf + this.slopeR * this.lateralSpeed) / v : this.slopeF;
     const gravity = -GRAVITY * slope * (reversing ? -1 : 1);
-    const resist = this.drag * v * v + (e.rolling + 0.6 * offRoad) * Math.min(1, v);
+    // Loose snow in front of the car: it has to be pushed away.
+    const resist = this.drag * v * v + (e.rolling + 0.6 * offRoad) * Math.min(1, v) + this.mire * (4 + 0.55 * v) * Math.min(1, v / 2);
 
     if (reversing) {
       const push = this.brake * e.reverseAccel * clamp((e.reverseSpeed + vf) / 2, 0, 1);
@@ -322,7 +341,7 @@ export class VehiclePhysics {
     this.stopped = 0;
     if (v > 1) this.driven = true;
 
-    let a = this.throttle * share * Math.min(e.launch, e.power / Math.max(v, 1)) + nitro.thrust(v) - resist + gravity;
+    let a = (this.throttle * share * Math.min(e.launch, e.power / Math.max(v, 1)) + nitro.thrust(v)) * (1 - this.mire) - resist + gravity;
     if (this.throttle < 0.1) a -= (e.coasting * v) / (v + 4);
     // Past the top speed (downhill, or once the boost is over) the extra speed bleeds off gently.
     a -= 0.12 * Math.max(0, v - Math.max(e.topSpeed, nitro.topSpeed) * 1.04);

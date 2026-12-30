@@ -210,6 +210,19 @@ vec3 leafAge( vec4 shade ) {
 /** Colour of the light that passes through a leaf of this colour. */
 export const LEAF_GLOW = 'sqrt( diffuseColor.rgb ) * diffuseColor.rgb * vec3( 2.8, 3.5, 1.7 )';
 
+/** Snow on what has just been worked out. `normal` is in the space of the camera. */
+export const leafCover = (normal: string): string => /* glsl */ `
+	#ifdef SNOW
+	#define SNOW_OWN
+	{
+		float lies = leafSnow( cameraPosition + vAirRay, transformDirectionByInverseViewMatrix( ${normal}, viewMatrix ).y, leafOcclusion );
+		diffuseColor.rgb = mix( diffuseColor.rgb, SNOW_WHITE * ( 0.86 + 0.14 * leafOcclusion ), lies );
+		roughnessFactor = mix( roughnessFactor, 0.9, lies );
+		leafThrough *= 1.0 - lies;
+	}
+	#endif
+`;
+
 /** What the leaf lighting below reads; set by the texture stage of each material. */
 export const LEAF_PARS = /* glsl */ `
 float leafOcclusion;
@@ -278,7 +291,7 @@ const NORMAL = /* glsl */ `
 	leafOwnShade = vOwnShade;
 	float thin = isWood ? 0.0 : clamp( ( surface.a - 0.35 ) * 1.5385, 0.0, 1.0 );
 	leafThrough = ${LEAF_GLOW} * thin;
-`;
+${leafCover('normal')}`;
 
 /** Light on leaves, used by the plants and by their distant pictures. */
 export const LEAF_LIGHTING = /* glsl */ `

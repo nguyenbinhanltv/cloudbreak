@@ -99,6 +99,10 @@ export interface AlongPlan {
   lamps?: AlongRoad;
   /** 0..1, in place of the wetness of the zones: look of the road and grip. */
   wetness?: AlongRoad;
+  /** 0..1: snow on the road, for its look and its grip. Only in a weather with `snow`. */
+  snow?: AlongRoad;
+  /** Factor on `snow.fall`: flakes in the air. */
+  snowfall?: AlongRoad;
   banks?: readonly MistBank[];
 }
 

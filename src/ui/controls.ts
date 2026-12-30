@@ -45,7 +45,7 @@ export class RadioGroup {
       const dir = (event as CustomEvent<Direction>).detail;
       if (dir !== less && dir !== more) return;
       const next = this.index + (dir === more ? 1 : -1);
-      if (next < 0 || next >= buttons.length) {
+      if (!buttons[next] || buttons[next].hidden) {
         // A row swallows the arrow at its ends; a column lets the focus go on.
         if (!vertical) event.preventDefault();
         return;
@@ -98,11 +98,12 @@ export function languageSwitch(change: (language: Language) => void): HTMLElemen
 export class ChoiceRow<T> {
   readonly el: HTMLElement;
   private readonly group: RadioGroup;
+  private readonly buttons: readonly HTMLButtonElement[];
   private readonly note: HTMLElement | null;
 
   constructor(private readonly o: { label: string; options: readonly { value: T; label: string; lang?: string }[]; value: T; change(value: T): void; note?: string }) {
     const id = uid('row');
-    const buttons = o.options.map((option) => optionButton(option.label, option.lang));
+    const buttons = (this.buttons = o.options.map((option) => optionButton(option.label, option.lang)));
     const list = h('div', { class: 'options', 'aria-labelledby': id }, ...buttons);
     this.note = o.note === undefined ? null : h('p', 'row-note', o.note);
     this.el = h('div', 'row', h('span', { class: 'row-label', id }, o.label), list, this.note);
@@ -119,6 +120,11 @@ export class ChoiceRow<T> {
 
   set(value: T): void {
     this.group.set(this.indexOf(value));
+  }
+
+  /** Leaves out the choices that do not exist at the moment. They have to be the last ones. */
+  offer(there: (value: T) => boolean): void {
+    this.buttons.forEach((b, i) => (b.hidden = !there(this.o.options[i].value)));
   }
 
   setNote(text: string): void {

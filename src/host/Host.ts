@@ -1,0 +1,47 @@
+/**
+ * What the game asks of the place it runs in, beyond what every browser gives. `virtual:host` is the one of the build
+ * (vite.config.ts): the open web (web.ts), or the frame of RUN (run.ts), which keeps saves, files and lists by itself.
+ */
+export interface Host {
+  /** Before anything of the game exists. Never rejects, and never takes long. */
+  open(): Promise<void>;
+  /** Where the save lives. Null: in the browser. */
+  readonly store: Store | null;
+  /** Address of a file below public/. Null: the files lie beside the page. */
+  readonly locate: ((path: string) => Promise<string>) | null;
+  /** The best of everybody on the snow of the day. Null where nobody keeps one. */
+  readonly board: Board | null;
+  /** The frame turns the phone and fills the screen, the game need not ask for it. */
+  readonly framed: boolean;
+  /** `away(true)`: something lies over the game, or it is out of sight. `back`: one step back, false when there is none. */
+  watch(on: { away: (covered: boolean) => void; back: () => boolean }): void;
+  /** Lets the phone in the player's hand feel it. */
+  buzz(touch: Touch): void;
+  /** For the statistics of the place, where there are any. Nothing about the player. */
+  note(what: string, facts?: Readonly<Record<string, string | number>>): void;
+}
+
+export type Store = Pick<Storage, 'getItem' | 'setItem'>;
+export type Touch = 'light' | 'medium' | 'heavy' | 'success';
+
+export interface BoardRow {
+  rank: number;
+  name: string;
+  points: number;
+  me: boolean;
+}
+
+export interface BoardPage {
+  rows: BoardRow[];
+  /** How many have driven on this snow. */
+  total: number;
+  /** Null before the first run of the day. */
+  mine: BoardRow | null;
+}
+
+export interface Board {
+  /** Resolves when the run is counted or refused. */
+  submit(points: number, seconds: number, facts: Readonly<Record<string, string | number>>): Promise<void>;
+  /** The first `limit` of the day. Null when they cannot be had now. */
+  top(limit: number): Promise<BoardPage | null>;
+}

@@ -70,6 +70,10 @@ export class TerrainGenerator implements WorldSystem, TerrainQuery {
     this.farMaterial = createTerrainMaterial(this.uniforms, () => this.code, { LAND_FAR: '' });
   }
 
+  get materials(): readonly MeshStandardMaterial[] {
+    return [this.groundMaterial, this.farMaterial];
+  }
+
   /** Heights and masks are ready for queries afterwards. Without `world` the land lies in the folder of its track. */
   async prepare(o: { assets: AssetManager; path: RoadPath; quality: GraphicsPreset; world?: TrackWorld }): Promise<void> {
     this.path = o.path;

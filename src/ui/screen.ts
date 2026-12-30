@@ -1,9 +1,10 @@
 import type { GameCatalog, GameMode, RaceConfig, Settings, TrackRecord } from '../core/types';
+import type { Board } from '../host/Host';
 import type { Language } from '../i18n';
 import type { Championship } from '../racing/Championship';
 import type { UIActions } from './UIManager';
 
-export type ScreenName = 'main' | 'tracks' | 'setup' | 'vehicles' | 'garage' | 'challenges' | 'settings' | 'pause' | 'results' | 'photo' | 'season' | 'podium';
+export type ScreenName = 'main' | 'tracks' | 'setup' | 'vehicles' | 'garage' | 'challenges' | 'settings' | 'pause' | 'results' | 'photo' | 'season' | 'podium' | 'album';
 
 /** One full page of the interface. Only the top one is shown and receives input. */
 export interface Screen {
@@ -38,6 +39,14 @@ export interface Shell {
   autoAccelerates(): boolean;
   setAutoAccelerate(on: boolean): void;
   record(trackId: string, mode: GameMode, vehicleId?: string): TrackRecord | null;
+  /** The album of the snow mode: how often each thing was found, by id. */
+  readonly finds: Readonly<Record<string, number>>;
+  /** The best run on the snow of a day. */
+  bestOfDay(day: string): number | null;
+  /** Snow mode: the snow that everybody has today, or a new one each time. */
+  snowToday: boolean;
+  /** The best of everybody today, where somebody keeps such a list. */
+  board: Board | null;
   open(name: ScreenName): void;
   back(): void;
   startRace(): void;

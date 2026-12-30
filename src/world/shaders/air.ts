@@ -1,3 +1,5 @@
+import { SNOW_PARS } from './snow';
+
 /**
  * Aerial perspective shared by every material.
  *
@@ -430,6 +432,7 @@ export const FOG_PARS_FRAGMENT = /* glsl */ `
 	#ifdef FOG_EXP2
 		${AIR_CLOUDS}
 	#endif
+	${SNOW_PARS}
 	varying vec3 vAirRay;
 	varying float vAirSun;
 	#define vFogDepth length( vAirRay )

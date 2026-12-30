@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, PCFShadowMap, WebGLRenderer, type PerspectiveCamera, type Scene, Vector2 } from 'three';
+import { ACESFilmicToneMapping, PCFShadowMap, WebGLRenderer, type PerspectiveCamera, type Scene, Vector2, Vector4 } from 'three';
 import { GRAPHICS, type GraphicsPreset } from '../config/GraphicsConfig';
 import { PostProcessing } from '../effects/PostProcessing';
 import { AdaptiveResolution } from './AdaptiveResolution';
@@ -30,8 +30,10 @@ export class Renderer {
   readonly picture = new Vector2(1, 1);
   /** A new resolution empties the picture, so it waits for the next frame, which fills it again at once. */
   private stale = false;
-  private width = 1;
-  private height = 1;
+  /** Of the window, in CSS pixels. */
+  width = 1;
+  height = 1;
+  private readonly box = new Vector4();
   private readonly resized = new Set<(width: number, height: number) => void>();
 
   constructor(
@@ -130,6 +132,13 @@ export class Renderer {
 
   render(scene: Scene, camera: PerspectiveCamera, dt: number, fx: ImageEffects): void {
     this.post.render(scene, camera, dt, fx);
+  }
+
+  /** Draws a mirror over the finished picture. `box`: its place in CSS pixels from the upper left corner. False when this level has none. */
+  mirror(scene: Scene, camera: PerspectiveCamera, box: { x: number; y: number; width: number; height: number }, strength: number, fresh: boolean): boolean {
+    if (!this.quality.post) return false;
+    this.post.mirror(scene, camera, this.box.set(box.x, this.height - box.y - box.height, box.width, box.height), strength, fresh);
+    return true;
   }
 
   /** Closes the frame and, when `adapt` is set, lets the resolution of the next one follow the load. */

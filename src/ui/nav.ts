@@ -67,12 +67,13 @@ export function pickNext(from: Box, boxes: readonly Box[], dir: Direction): numb
 }
 
 /**
- * The space an element stands for. Up and down go from row to row, so there a control counts as wide as its row.
+ * The space an element stands for. Up and down go from row to row, so there a control counts as wide as its row. Left and
+ * right leave a menu, so there each line counts as wide as the longest.
  * `clip`: what is scrolled out of a column lies at the edge of that column, not behind the buttons below it.
  */
 function boxOf(el: HTMLElement, vertical: boolean, clip: boolean): Box {
   const own = el.getBoundingClientRect();
-  const wide = (vertical ? el.closest('.row, [role="radiogroup"], [role="tablist"]')?.getBoundingClientRect() : null) ?? own;
+  const wide = el.closest(vertical ? '.row, [role="radiogroup"], [role="tablist"]' : '.menu')?.getBoundingClientRect() ?? own;
   const view = clip ? el.closest('.column')?.getBoundingClientRect() : null;
   const seen = (y: number): number => (view ? Math.min(view.bottom, Math.max(view.top, y)) : y);
   return { left: wide.left, right: wide.right, top: seen(own.top), bottom: seen(own.bottom) };

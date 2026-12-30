@@ -25,6 +25,7 @@ Everything else is built on these. A change here reaches all six tracks: run `np
 | `src/core/types.ts` | contracts: `DriverInput`, `VehicleTelemetry`, `GameEventMap`, `RaceSnapshot`, `RaceResults`, `Settings` |
 | `src/core/EventBus.ts` | typed events |
 | `src/core/AssetManager.ts` | `model`, `texture`, `layers`, `binary`, `json`; missing files resolve to `null`. See "Files and downloads" |
+| `src/host/` | what the game asks of the place it runs in: save, addresses of files, list of the day, edges of the screen. `virtual:host` is `web.ts`, in the build for RUN `run.ts` (`run/README.md`) |
 | `src/config/GraphicsConfig.ts` | `GRAPHICS[low|medium|high|ultra]` |
 | `src/tracks/types.ts`, `src/tracks/<Name>.ts` | the road of a track and what the menu shows of it: `TrackDefinition`. Listed in `src/config/GameConfig.ts` |
 | `src/tracks/world.ts`, `src/tracks/<id>/world.ts` | everything else about a place: `TrackWorld`. Found by its file name, loaded with the race (`src/tracks/worlds.ts`) |
@@ -161,6 +162,8 @@ Graphics memory of all textures in the running game (960x540, four cars) in MB, 
 - `tools/pack-glb.sh in.glb out.glb [maxTex]` — meshopt + WebP. Pack every shipped GLB. Raw exports stay in `blender/exports/` (keep them small, delete leftovers you made).
 - `npm run textures` — the compressed copies of every WebP that has changed, see above.
 - `tools/check-track.ts <Name>`, `tools/sim-race.ts … --track <id>`, `tools/export-track.ts <id>` — rules of a road, races of computer drivers on it, its centreline for Python.
+- `tools/snow-hunt.ts [seeds]` — simulated players of different skill in the snow mode, to set points and medals.
+- `tools/run-frame.mjs` — the version for RUN in a copy of its frame, to look at or with `--test`. Read the header.
 - `tools/scenes.mjs <out dir> --track <id>` — the game itself, played and photographed from the menu to the results.
 - `tools/audio-render.mjs race:<id> …` — the sound of a track as files with figures.
 - `npm run typecheck` must stay clean. `npx vitest run tests/<folder>` runs the tests of one area, `npm test` all of them.

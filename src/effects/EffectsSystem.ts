@@ -21,8 +21,12 @@ export interface EffectsFrame {
   taillights: ReadonlyMap<VehicleId, readonly [Vector3, Vector3]>;
   sunDirection: Vector3;
   rain: number;
+  /** Snowflakes in the air, 0..1. */
+  snow: number;
   canopy: number;
   reducedMotion: boolean;
+  /** Looks back at the avalanche of the snow mode; null while there is no mirror. */
+  mirror: PerspectiveCamera | null;
 }
 
 /** Hardly any wind, m/s. */
@@ -64,12 +68,12 @@ export class EffectsSystem {
     this.speed = new SpeedEffects({ parent: this.group, path, quality, uniforms: u });
     this.stage = {
       path,
-      puffs: new ParticleSystem(350 + 1100 * amount, u),
+      puffs: new ParticleSystem((350 + 1100 * amount) * (path.snowy ? 1.35 : 1), u),
       glints: new GlintSystem(180 + 720 * amount, u),
       flames: new FlameSystem(u),
       ground: new GroundDecals(path, u),
       trails: new LightTrails(u, 520),
-      skids: new SkidMarks(path, 900 + 1500 * amount, u),
+      skids: new SkidMarks(path, (900 + 1500 * amount) * (path.snowy ? 4 : 1), u),
       debris: this.speed.debris,
       eye: new Vector3(),
       forward: new Vector3(0, 0, -1),
@@ -88,6 +92,7 @@ export class EffectsSystem {
       player: null as unknown as VehicleTelemetry,
       boost: 0,
       rain: 0,
+      snow: 0,
       canopy: 0,
       reducedMotion: false,
     };
@@ -100,6 +105,12 @@ export class EffectsSystem {
    */
   private showAll(): void {
     for (const layer of this.group.children) layer.visible = true;
+  }
+
+  /** For whoever adds something of his own to the race: particles, sparks, and the light they are seen in. */
+  get shared(): { puffs: ParticleSystem; glints: GlintSystem; uniforms: FxUniforms; amount: number } {
+    const { puffs, glints, amount } = this.stage;
+    return { puffs, glints, uniforms: this.uniforms, amount };
   }
 
   onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K]): void {
@@ -157,6 +168,7 @@ export class EffectsSystem {
     s.player = frame.player;
     s.boost = this.cars.get(frame.player.id)?.boost ?? 0;
     s.rain = frame.rain;
+    s.snow = frame.snow;
     s.canopy = frame.canopy;
     s.reducedMotion = frame.reducedMotion;
     this.speed.update(dt, s);
@@ -165,7 +177,7 @@ export class EffectsSystem {
     stage.ground.commit();
     stage.trails.commit();
     stage.flames.commit();
-    stage.puffs.update(dt, camera);
+    stage.puffs.update(dt, camera, frame.mirror);
     stage.glints.update(dt, camera, this.eyeVelocity);
   }
 

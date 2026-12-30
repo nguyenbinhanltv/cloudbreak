@@ -1,0 +1,165 @@
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, type Material } from 'three';
+import type { Avalanche } from '../../racing/SnowHunt';
+import type { RoadPath } from '../../world/RoadPath';
+import { PUFFS } from '../ParticleSystem';
+import { mixRgb, snowMaterial, WHITE } from './shapes';
+import type { SnowStage } from './stage';
+
+const COLS = 27;
+const ROWS = 17;
+/** Metres across and along that the wall of snow takes up. */
+const WIDTH = 25;
+const LENGTH = 26;
+const SHADE = [0.38, 0.47, 0.62] as const;
+
+/** The avalanche that comes down the road: a rolling wall of snow with a cloud of powder over it. */
+export class Front {
+  readonly mesh: Mesh<BufferGeometry>;
+  private roll = 0;
+  private readonly at = { x: 0, y: 0, z: 0 };
+
+  constructor(private readonly path: RoadPath, private readonly stage: SnowStage) {
+    const g = new BufferGeometry();
+    for (const name of ['position', 'normal', 'color']) g.setAttribute(name, new BufferAttribute(new Float32Array(COLS * ROWS * 3), 3).setUsage(DynamicDrawUsage));
+    const index: number[] = [];
+    for (let r = 0; r < ROWS - 1; r++) {
+      for (let c = 0; c < COLS - 1; c++) {
+        const a = r * COLS + c;
+        index.push(a, a + COLS, a + 1, a + 1, a + COLS, a + COLS + 1);
+      }
+    }
+    g.setIndex(index);
+    this.mesh = new Mesh(g, snowMaterial());
+    this.mesh.frustumCulled = false;
+    this.mesh.receiveShadow = true;
+    this.mesh.visible = false;
+  }
+
+  start(): void {
+    this.mesh.visible = false;
+  }
+
+  /** `eye`: station of the camera. Whoever is under the snow sees white and not the inside of a mesh. */
+  update(dt: number, a: Avalanche, eye: number, danger: number, player: { s: number; d: number; speed: number }): void {
+    const moving = a.phase === 'chasing' || a.phase === 'buried';
+    this.mesh.visible = moving && a.s < eye - 1;
+    if (!moving) return;
+    this.roll += dt * a.speed;
+    if (this.mesh.visible) this.build(a.s);
+    if (dt <= 0) return;
+    this.cloud(dt, a);
+    if (danger > 0.35 && a.phase === 'chasing') this.blast(dt, danger, player);
+  }
+
+  private build(front: number): void {
+    const { path, at, roll } = this;
+    const { position, color } = this.mesh.geometry.attributes;
+    for (let r = 0; r < ROWS; r++) {
+      const back = (r / (ROWS - 1)) ** 1.6;
+      for (let c = 0; c < COLS; c++) {
+        const u = (c / (COLS - 1)) * 2 - 1;
+        const d = u * (WIDTH / 2);
+        // Tongues run ahead of the wall, others follow.
+        const ahead = 2.4 * Math.sin(u * 7 + roll * 0.11) + 1.3 * Math.sin(u * 15 - roll * 0.19);
+        const s = Math.max(path.sMin + 1, front + ahead * (1 - back) - back * LENGTH);
+        path.toWorld(s, d, at);
+        const lumps = Math.sin(c * 1.3 + roll * 0.23) * Math.sin(back * 19 - roll * 0.31) + 0.6 * Math.sin(c * 2.9 - roll * 0.17 + back * 31);
+        const rise = Math.sqrt(1 - (1 - Math.min(1, back * 3.2)) ** 2);
+        const height = rise * (3.4 + 2.2 * back + 0.75 * lumps + 1.4 * u * u);
+        position.setXYZ(r * COLS + c, at.x, at.y + height - 0.1, at.z);
+        color.setXYZ(r * COLS + c, ...mixRgb(SHADE, WHITE, Math.min(1, 0.2 + height * 0.2 + 0.18 * lumps)));
+      }
+    }
+    position.needsUpdate = color.needsUpdate = true;
+    this.mesh.geometry.computeVertexNormals();
+  }
+
+  private cloud(dt: number, a: Avalanche): void {
+    const { path, stage, at } = this;
+    const n = stage.puffs.next;
+    const heading = path.lookup(path.heading, a.s);
+    const [fx, fz] = [-Math.sin(heading), -Math.cos(heading)];
+    for (let i = (34 + 46 * stage.amount) * dt; i > 0; i--) {
+      if (i < 1 && Math.random() > i) break;
+      const back = Math.random() ** 1.6;
+      path.toWorld(Math.max(path.sMin + 1, a.s + 1.5 - back * 16), (Math.random() - 0.5) * WIDTH * 0.95, at);
+      n.x = at.x;
+      n.y = at.y + 1 + Math.random() * (2 + 5 * back);
+      n.z = at.z;
+      const v = a.speed * (0.85 + Math.random() * 0.35);
+      n.vx = fx * v + (Math.random() - 0.5) * 5;
+      n.vz = fz * v + (Math.random() - 0.5) * 5;
+      n.vy = 1.5 + Math.random() * 4;
+      n.size = 1.7 + Math.random() * 1.8;
+      n.opacity = 0.7;
+      n.age = 0;
+      n.scale = 0.85 + Math.random() * 0.5;
+      n.ground = at.y;
+      n.slopeX = n.slopeZ = 0;
+      stage.puffs.emit(PUFFS.avalanche);
+    }
+  }
+
+  /** The wind that runs ahead of it: powder overtakes the car on both sides. */
+  private blast(dt: number, danger: number, { s, d, speed }: { s: number; d: number; speed: number }): void {
+    const { path, stage, at } = this;
+    const n = stage.puffs.next;
+    const heading = path.lookup(path.heading, s);
+    const [fx, fz] = [-Math.sin(heading), -Math.cos(heading)];
+    for (let i = (26 + 34 * stage.amount) * (danger - 0.35) * dt; i > 0; i--) {
+      if (i < 1 && Math.random() > i) break;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const right = path.lookup(side > 0 ? path.halfRight : path.halfLeft, s) + 0.8;
+      const out = side * (Math.random() < 0.7 ? right * (0.8 + 0.35 * Math.random()) : Math.max(3, right * 0.6));
+      if (Math.abs(out - d) < 2.2) continue;
+      path.toWorld(s - 7 - Math.random() * 5, out, at);
+      const v = speed + 9 + Math.random() * 10;
+      n.x = at.x;
+      n.y = at.y + 0.4 + Math.random() * 1.3;
+      n.z = at.z;
+      n.vx = fx * v;
+      n.vz = fz * v;
+      n.vy = 0.4 + Math.random();
+      n.size = 0.4 + Math.random() * 0.6;
+      n.opacity = 0.34 + 0.24 * danger;
+      n.age = 0;
+      n.scale = 1.1;
+      n.ground = at.y;
+      n.slopeX = n.slopeZ = 0;
+      stage.puffs.emit(PUFFS.gust);
+    }
+  }
+
+  /** The cloud closes over the car. */
+  bury(x: number, y: number, z: number): void {
+    const n = this.stage.puffs.next;
+    for (let i = 0; i < 26; i++) {
+      n.x = x + (Math.random() - 0.5) * 8;
+      n.y = y + Math.random() * 3;
+      n.z = z + (Math.random() - 0.5) * 8;
+      n.vx = (Math.random() - 0.5) * 6;
+      n.vy = 1 + Math.random() * 4;
+      n.vz = (Math.random() - 0.5) * 6;
+      n.size = 1 + Math.random();
+      n.opacity = 0.8;
+      n.age = 0;
+      n.scale = 1;
+      n.ground = y;
+      n.slopeX = n.slopeZ = 0;
+      this.stage.puffs.emit(PUFFS.avalanche);
+    }
+  }
+
+  showAll(at: { x: number; y: number; z: number }): void {
+    const { position } = this.mesh.geometry.attributes;
+    for (let i = 0; i < position.count; i++) position.setXYZ(i, at.x + (i % COLS) * 0.02, at.y, at.z + Math.floor(i / COLS) * 0.02);
+    position.needsUpdate = true;
+    this.mesh.visible = true;
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    (this.mesh.material as Material).dispose();
+  }
+}

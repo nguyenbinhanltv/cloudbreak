@@ -1,0 +1,202 @@
+import type { GameEventMap, GameEventName, HuntSnapshot } from '../core/types';
+import { t } from '../i18n';
+import { fill, h, svg, type Child } from './dom';
+import { Digits } from './digits';
+import { EMBER, findPicture, HOOF } from './findIcons';
+import { formatInt } from './format';
+import { mirrorBox } from './mirrorBox';
+import { play } from './motion';
+import { reveal, StyleSlot } from './steps';
+
+/** Seconds that a message stays, and a rare one. */
+const SHORT = 1.7;
+const LONG = 3.2;
+/** Links of the chain for one step of the multiplier. */
+const LINKS = 4;
+const HIGHEST = 5;
+/** Steps of the frost at the edge of the picture. */
+const FROST = 12;
+
+type Tone = 'good' | 'gold' | 'bad' | 'plain';
+
+/** What the race display adds in the snow mode: the row of good things, the hoofprints, messages, and the frame of the mirror. */
+export class SnowHUD {
+  /** Below the points, in the upper left corner. */
+  readonly corner: HTMLElement;
+  /** Mirror, messages and the white in front of everything. */
+  readonly front: HTMLElement;
+
+  private readonly times = document.createTextNode('');
+  private readonly timesEl: HTMLElement;
+  private readonly links: HTMLElement[];
+  private readonly hooves: HTMLElement[];
+  private readonly mirror: HTMLElement;
+  private readonly metres = new Digits('000');
+  private readonly bar: StyleSlot;
+  private readonly label = document.createTextNode('');
+  private readonly note = h('div', 'snow-note');
+  private readonly frost = h('i', 'snow-frost');
+  private readonly white = h('i', 'snow-white');
+
+  private known: ReadonlySet<string> = new Set();
+  private glass = false;
+  private shownTimes = 0;
+  private shownChain = -1;
+  private shownTrails = -1;
+  private shownFrost = -1;
+  private chased = false;
+  private buried = false;
+  private noteLeft = 0;
+  private noteRank = 0;
+
+  constructor() {
+    this.timesEl = h('b', 'snow-times', this.times);
+    this.links = Array.from({ length: LINKS }, () => h('i', null));
+    this.hooves = Array.from({ length: 4 }, () => h('i', 'snow-hoof', svg(HOOF)));
+    this.corner = h('div', 'snow-corner', h('span', 'snow-chain', ...this.links), h('span', 'snow-hooves', ...this.hooves));
+    const level = h('i', 'snow-gap-fill');
+    this.bar = new StyleSlot(level.style);
+    this.mirror = h('div', 'snow-mirror',
+      h('i', 'snow-glass'),
+      h('p', 'snow-gap', h('span', null, this.label), h('b', null, this.metres.el, h('small', null, ' m')), h('i', 'snow-gap-bed', level)));
+    this.front = h('div', 'snow-front', this.frost, this.white, this.mirror, this.note);
+    this.relabel();
+  }
+
+  /** The multiplier stands behind the points. */
+  get multiplier(): HTMLElement {
+    return this.timesEl;
+  }
+
+  relabel(): void {
+    this.label.data = t.snow.behind;
+  }
+
+  /** `glass`: the renderer draws a picture into the frame. `known`: what the album holds already. */
+  start(glass: boolean, known: ReadonlySet<string>): void {
+    this.known = known;
+    this.glass = glass;
+    this.mirror.dataset.glass = glass ? '1' : '';
+    this.restart();
+    this.place();
+  }
+
+  restart(): void {
+    this.noteLeft = 0;
+    this.note.dataset.on = '';
+    this.shownTimes = 0;
+    this.shownChain = this.shownTrails = this.shownFrost = -1;
+    this.chased = this.buried = false;
+    this.mirror.dataset.on = this.white.dataset.on = '';
+  }
+
+  /** Puts the frame where the renderer puts the picture. */
+  place(): void {
+    const box = mirrorBox(window.innerWidth, window.innerHeight);
+    const { style } = this.front;
+    style.setProperty('--mx', `${box.x}px`);
+    style.setProperty('--my', `${box.y}px`);
+    style.setProperty('--mw', `${box.width}px`);
+    style.setProperty('--mh', `${this.glass ? box.height : 0}px`);
+  }
+
+  update(s: HuntSnapshot, dt: number): void {
+    if (s.multiplier !== this.shownTimes) {
+      const rose = s.multiplier > this.shownTimes && this.shownTimes > 0;
+      this.shownTimes = s.multiplier;
+      this.times.data = s.multiplier > 1 ? `×${s.multiplier}` : '';
+      if (rose) play(this.timesEl, [{ transform: 'scale(1.7)', opacity: 0.2 }, { transform: 'none', opacity: 1 }], 320);
+    }
+    if (s.chain !== this.shownChain) {
+      this.shownChain = s.chain;
+      const lit = s.multiplier >= HIGHEST ? LINKS : s.chain % LINKS;
+      for (let i = 0; i < LINKS; i++) this.links[i].dataset.on = i < lit ? '1' : '';
+      this.corner.dataset.full = s.multiplier >= HIGHEST ? '1' : '';
+    }
+    if (s.trails !== this.shownTrails) {
+      this.shownTrails = s.trails;
+      for (let i = 0; i < this.hooves.length; i++) this.hooves[i].dataset.on = i < s.trails ? '1' : '';
+    }
+    // No way left to follow enough of them: the empty ones go out.
+    const lost = s.trails + s.left < s.needed;
+    if ((this.corner.dataset.lost === '1') !== lost) this.corner.dataset.lost = lost ? '1' : '';
+
+    const chased = s.gap !== null;
+    if (chased !== this.chased) {
+      this.chased = chased;
+      this.mirror.dataset.on = chased ? '1' : '';
+    }
+    if (s.gap !== null) {
+      this.metres.set(Math.round(s.gap));
+      this.bar.transform(reveal(1 - s.gap / 80));
+      const close = s.gap < 20 ? '1' : '';
+      if (this.mirror.dataset.close !== close) this.mirror.dataset.close = close;
+    }
+    const frost = Math.round(Math.max(0, s.danger - 0.35) * 1.5 * FROST);
+    if (frost !== this.shownFrost) {
+      this.shownFrost = frost;
+      this.frost.style.opacity = String(Math.min(1, frost / FROST));
+    }
+    if (s.buried !== this.buried) {
+      this.buried = s.buried;
+      this.white.dataset.on = s.buried ? '1' : '';
+    }
+    if (this.noteLeft > 0 && (this.noteLeft -= dt) <= 0) {
+      this.note.dataset.on = '';
+      this.noteRank = 0;
+    }
+  }
+
+  /** One message at a time. A small one does not push away a big one. */
+  private say(rank: number, tone: Tone, picture: Child, title: string, detail: string, points = 0): void {
+    if (this.noteLeft > 0.4 && rank < this.noteRank) return;
+    this.noteRank = rank;
+    this.noteLeft = rank > 1 ? LONG : SHORT;
+    fill(this.note, picture, h('p', null, h('strong', null, title), detail && h('span', null, detail)), points > 0 && h('b', null, `+${formatInt(points)}`));
+    this.note.dataset.tone = tone;
+    this.note.dataset.on = '1';
+    play(this.note, [{ transform: 'translate(-50%, -.5em)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], 220);
+  }
+
+  onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K]): void {
+    const { snow } = t;
+    switch (name) {
+      case 'snow:pile': {
+        const e = payload as GameEventMap['snow:pile'];
+        const worth = e.points > 0 && e.multiplier > 1 ? `×${e.multiplier}` : '';
+        if (e.find) {
+          const fresh = !this.known.has(e.find);
+          if (fresh) this.known = new Set([...this.known, e.find]);
+          this.say(fresh ? 1 : 0, e.kind === 'gold' ? 'gold' : 'good', findPicture(e.find), t.finds[e.find].name, fresh ? [snow.fresher, worth].filter(Boolean).join('  ') : worth, e.points);
+        } else if (e.kind === 'boost') this.say(0, 'good', svg(EMBER), snow.piles.boost, worth, e.points);
+        else if (e.kind === 'ice' || e.kind === 'rock') this.say(1, 'bad', null, snow.piles[e.kind], '');
+        break;
+      }
+      case 'snow:trail': {
+        const e = payload as GameEventMap['snow:trail'];
+        if (!e.found) this.say(0, 'plain', null, snow.trailLost, snow.trail(e.trails, e.needed));
+        else this.say(2, 'good', svg(HOOF), snow.trail(e.trails, e.needed), e.trails === e.needed ? snow.waits : '', e.points);
+        break;
+      }
+      case 'snow:avalanche': {
+        const e = payload as GameEventMap['snow:avalanche'];
+        if (e.phase === 'start') this.say(4, 'bad', null, snow.avalanche, snow.avalancheAbout);
+        else if (e.phase === 'buried') this.say(4, 'bad', null, snow.buried, snow.buriedAbout);
+        else this.say(4, 'gold', null, snow.escaped, e.phase === 'close' ? snow.close(formatInt(Math.max(1, e.gap))) : '', e.points);
+        break;
+      }
+      case 'snow:slide': {
+        const e = payload as GameEventMap['snow:slide'];
+        if (e.phase === 'dodged') this.say(0, 'good', null, snow.dodged, '', e.points);
+        else if (e.phase === 'hit') this.say(1, 'bad', null, snow.hit, '');
+        break;
+      }
+      case 'snow:saola': {
+        const e = payload as GameEventMap['snow:saola'];
+        if (e.phase === 'glimpse') this.say(2, 'plain', null, snow.glimpse, '');
+        else this.say(5, 'gold', findPicture('sao-la'), snow.saola, snow.saolaAbout, e.points);
+        break;
+      }
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { SNOW_PLACE } from '../config/GameConfig';
 import { say, t } from '../i18n';
 import { fill, h, named } from './dom';
 import { formatDistance, formatInt, formatTime, titleCase } from './format';
@@ -15,7 +16,7 @@ export const paintOf = (shell: Shell) => shell.catalog.paints.find((p) => p.id =
 /** What "Race now" starts, in one line. */
 function raceSummary(shell: Shell): string {
   const { selection } = shell;
-  const parts = [titleCase(trackOf(shell).name), t.modes[selection.mode].name];
+  const parts = [titleCase(trackOf(shell, selection.mode === 'snow' ? SNOW_PLACE.trackId : undefined).name), t.modes[selection.mode].name];
   if (!MODES[selection.mode].solo) parts.push(t.opponents(selection.opponents), t.difficulty[selection.difficulty]);
   return parts.join(', ');
 }
@@ -56,7 +57,7 @@ export class MainMenu implements Screen {
   /** Only there while a season is under way. */
   private readonly season: HTMLElement;
 
-  constructor(private readonly shell: Shell) {
+  constructor(private readonly shell: Shell, hunt: () => void) {
     const items: Item[] = [
       { label: t.menu.race, about: () => raceSummary(shell), go: () => shell.startRace(), start: true },
       { label: t.menu.season, about: () => seasonSummary(shell), go: () => shell.open('season') },
@@ -72,6 +73,11 @@ export class MainMenu implements Screen {
       h('header', 'brand', wordmark('h1'), h('p', null, t.brand.tagline)),
       h('div', 'menu-block', this.list, this.caption),
       languageSwitch(shell.setLanguage),
+      // Another one every day, so it stands where nobody has to look for it.
+      h('button', { type: 'button', class: 'event', 'data-hover': true, 'data-sound': 'select', click: hunt },
+        h('span', 'event-title', t.modes.snow.name),
+        h('span', 'event-text', `${t.snow.today}, `, named('span', null, titleCase(trackOf(shell, SNOW_PLACE.trackId).name))),
+        h('i', 'ray')),
     );
   }
 
@@ -128,6 +134,8 @@ export class ChallengesScreen implements Screen {
     show('timeTrial', best ? t.best(formatTime(best.time)) : '');
     show('drift', drift ? t.best(t.points(formatInt(drift))) : '');
     show('free');
+    const found = this.shell.record(SNOW_PLACE.trackId, 'snow')?.points;
+    fill(this.records.get('snow')!, named('span', 'card-track', titleCase(trackOf(this.shell, SNOW_PLACE.trackId).name)), found ? t.best(t.points(formatInt(found))) : '');
     this.describeSeason();
   }
 

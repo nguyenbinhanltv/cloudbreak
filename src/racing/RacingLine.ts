@@ -143,7 +143,7 @@ export class RacingLine {
     const { tuning } = this.spec;
     const crest = (path.lookup(path.grade, s + 2) - path.lookup(path.grade, s - 2)) / 4;
     const load = Math.max(0, 1 + (v * v * crest) / roadPull(tuning, v));
-    return tyreGrip(tuning, v, Math.min(1, path.lookup(path.wetness, s) * this.soak), load);
+    return tyreGrip(tuning, v, Math.min(1, path.lookup(path.wetness, s) * this.soak), load, path.lookup(path.snow, s));
   }
 
   /** Share of the cornering grip that a speed takes at a grid point, at most 1. */

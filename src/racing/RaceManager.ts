@@ -25,6 +25,7 @@ import { OpponentAI, PERSONALITIES } from './OpponentAI';
 import { carFor, mixField } from './field';
 import { OvertakeSystem } from './OvertakeSystem';
 import { RacingLine } from './RacingLine';
+import { SnowHunt } from './SnowHunt';
 
 const COUNTDOWN = 3;
 const GRID_GAP = 7.5;
@@ -32,6 +33,8 @@ const START_ENERGY = 30;
 /** Metres before the end of the run-off: where the winner stops, and where a free drive goes back to the start. */
 const STOP_BEFORE_END = 75;
 const TURN_BEFORE_END = 130;
+/** Share of the best possible speed at which the avalanche of the snow mode comes down the road. */
+export const FAIR = 0.78;
 const DEG = 180 / Math.PI;
 
 interface Entry {
@@ -78,6 +81,8 @@ export class RaceManager {
   /** The computer drives the player's car (tests, demo). */
   autoDrive = false;
   readonly snapshot: RaceSnapshot;
+  /** The snow mode: heaps, trails and the avalanche. */
+  readonly hunt: SnowHunt | null;
 
   private readonly gate: Gate;
   private readonly controller: VehicleController;
@@ -148,14 +153,15 @@ export class RaceManager {
     });
     this.controller = new VehicleController(this.player, path);
     // The record of a drift challenge is the run with the most points; its times are no measure for this one.
-    const reference = config.mode === 'drift' ? null : best;
+    const reference = config.mode === 'drift' || config.mode === 'snow' ? null : best;
     this.checkpoints = new CheckpointSystem(path, this.gate, reference);
     this.overtakes = new OvertakeSystem(this.gate);
+    this.hunt = config.mode === 'snow' ? new SnowHunt(path, this.gate, this.player, config.draw ?? 0, (s) => line.speedAt(s) * FAIR) : null;
     this.snapshot = {
       phase: 'intro', mode: config.mode, time: 0, bestTime: reference?.time ?? null, position: rivals + 1,
       racers: this.entries.map((e) => e.row), progress: 0, distance: 0, length: path.def.length, speedKmh: 0, gear: 1, rpm: 0,
       energy: START_ENERGY, boostLevel: 0, boostReady: 0, drifting: false, driftDistance: 0, driftAngle: 0, driftScore: 0,
-      driftTarget: config.mode === 'drift' ? path.def.driftTarget : null, wrongWay: false,
+      driftTarget: config.mode === 'drift' ? path.def.driftTarget : null, hunt: this.hunt?.snapshot ?? null, wrongWay: false,
     };
     this.watch(events);
     this.rank(false);
@@ -191,7 +197,9 @@ export class RaceManager {
         this.stats.overtakes += Math.max(0, e.previous - e.position);
       }),
       events.on('collision', (e) => {
-        if (e.vehicle === me && e.impact > 2.5) this.stats.collisions++;
+        if (e.vehicle !== me) return;
+        if (e.impact > 2.5) this.stats.collisions++;
+        this.hunt?.bumped(e.impact);
       }),
     );
   }
@@ -254,6 +262,7 @@ export class RaceManager {
     if (this.phase === 'racing') {
       this.overtakes.update(dt, this.cars);
       this.checkpoints.update(dt, p, this.time);
+      this.hunt?.update(dt, this.time);
       this.stats.topSpeed = Math.max(this.stats.topSpeed, p.speed * 3.6);
       if (p.drifting && p.s > this.furthest) this.liveDrift += p.speed * dt * (0.4 + Math.min(1.4, (Math.abs(p.slipAngle) * DEG) / 18));
       this.furthest = Math.max(this.furthest, p.s);
@@ -375,6 +384,7 @@ export class RaceManager {
     const me = this.entries[this.entries.length - 1];
     const time = me.finishTime ?? this.time;
     const m = this.path.def.medals;
+    const hunt = this.hunt?.results(time) ?? null;
     const order = [...this.entries].sort((a, b) => a.position - b.position);
     return {
       config: this.config,
@@ -383,7 +393,7 @@ export class RaceManager {
       time,
       previousBest: previous?.time ?? null,
       isRecord,
-      medal: this.config.mode === 'drift' ? null : time <= m.gold ? 'gold' : time <= m.silver ? 'silver' : time <= m.bronze ? 'bronze' : null,
+      medal: hunt ? hunt.medal : this.config.mode === 'drift' ? null : time <= m.gold ? 'gold' : time <= m.silver ? 'silver' : time <= m.bronze ? 'bronze' : null,
       topSpeedKmh: this.stats.topSpeed,
       driftMeters: this.stats.drift,
       airTime: this.stats.air,
@@ -392,6 +402,8 @@ export class RaceManager {
       driftScore: Math.round(this.stats.score + this.liveDrift),
       driftTarget: this.config.mode === 'drift' ? this.path.def.driftTarget : null,
       previousDriftScore: this.config.mode === 'drift' ? (previous?.driftScore ?? null) : null,
+      hunt,
+      previousPoints: hunt ? (previous?.points ?? null) : null,
       standings: order.map((e) => ({
         driver: e.driver, name: e.name, isPlayer: e.vehicle.isPlayer, colorHex: e.paintHex, time: e.finishTime, vehicleName: e.vehicle.spec.name,
         sprint: e.finishTime === null || e.sprintFrom === null ? null : e.finishTime - e.sprintFrom,

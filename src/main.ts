@@ -1,3 +1,4 @@
+import host from 'virtual:host';
 import { Game } from './core/Game';
 import { SaveData } from './core/SaveData';
 import { language, setLanguage, t } from './i18n';
@@ -8,7 +9,8 @@ const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const ui = document.querySelector<HTMLElement>('#ui')!;
 const splash = document.querySelector<HTMLElement>('#splash')!;
 
-const save = new SaveData();
+await host.open();
+const save = new SaveData(host.store ?? undefined);
 save.settings.language = setLanguage(save.settings.language);
 document.documentElement.lang = language;
 document.title = t.brand.title;

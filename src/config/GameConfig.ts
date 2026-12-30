@@ -8,7 +8,7 @@ import type { TrackDefinition } from '../tracks/types';
 import { VinhHy } from '../tracks/VinhHy';
 import { RoadPath } from '../world/RoadPath';
 import { PAINTS, VEHICLES } from './VehicleConfig';
-import { WEATHERS } from './WeatherPresets';
+import { RARE_WEATHERS, WEATHERS } from './WeatherPresets';
 
 /**
  * All tracks in the order of the list, which "Next track" follows as well: the flagship, then harder and harder, and the
@@ -18,7 +18,11 @@ import { WEATHERS } from './WeatherPresets';
 export const TRACKS: readonly TrackDefinition[] = [HaiVan, KhauPha, VinhHy, OQuyHo, NgoanMuc, MaPiLeng];
 
 /** Modes a race can be started in by choosing a track. The championship chooses its tracks itself: src/racing/Championship.ts. */
-export const PLAYABLE_MODES: readonly GameMode[] = ['quick', 'timeTrial', 'drift', 'free'];
+export const PLAYABLE_MODES: readonly GameMode[] = ['quick', 'timeTrial', 'drift', 'snow', 'free'];
+/** The snow mode has a road and a weather of its own, whatever is chosen for the other modes. */
+export const SNOW_PLACE = { trackId: 'oquyho', weatherId: 'first-snow' } as const;
+/** Names shown of the list of the day, where there is one. */
+export const BOARD_ROWS = 5;
 export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard', 'expert'];
 
 /** Timing of a race evening, seconds of real time. */
@@ -26,6 +30,9 @@ export const FLOW = {
   /** The simulation runs at this speed while the car passes the camera at the finish. */
   finishSlowMotion: 0.5,
   hudFadeAfterFinish: 0.7,
+  /** Seconds for which time runs slower when the saola stands there, and how slow it gets. */
+  wonder: 3,
+  wonderPace: 0.42,
 } as const;
 
 const paths = new Map<string, RoadPath>();
@@ -69,6 +76,6 @@ export function buildCatalog(open: (trackId: string) => boolean = () => false): 
     vehicles: VEHICLES,
     paints: PAINTS,
     tracks: TRACKS.map((t) => card(t, t.available || open(t.id))),
-    weathers: WEATHERS.map((w) => ({ id: w.id })),
+    weathers: [...WEATHERS, ...RARE_WEATHERS].map(({ id, only }) => ({ id, only })),
   };
 }

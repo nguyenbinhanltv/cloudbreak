@@ -1,0 +1,36 @@
+# The version for RUN
+
+[RUN](https://run.world) shows games in a frame of its own. The frame has no storage, no full screen and no files beside the page, so this version differs from the one on the web in one place: `src/host/run.ts` instead of `src/host/web.ts`. RUN keeps the save with the player's account, serves the files from its own servers and keeps the list of the day for the snow mode.
+
+```
+vite.config.ts                        the build: run/dist, and the big files in run/public/cdn-assets
+rundot/leaderboard.config.json        the list of the day
+public/thumbnail.jpg                  the picture in the catalogue, exactly 512 x 512
+```
+
+## Try it without an account
+
+The SDK of RUN may only be used by people who have an account there, so it is not part of this project. `tools/run-standin.ts` answers in its place, and `tools/run-frame.mjs` copies the frame: its attributes, its rules about scripts and addresses, files under other names. Never upload a build with the stand-in.
+
+```bash
+RUN_STANDIN=1 npx vite build --config run/vite.config.ts
+node tools/run-frame.mjs
+```
+
+The game is then at http://127.0.0.1:5391. With `--test <folder>` it plays a race by itself and checks the save, the list, the pause, the sounds and the files; `--mobile` does so on a phone with a notch.
+
+## Upload it
+
+1. Make an account on run.world and accept its terms.
+2. Install the command `rundot` as RUN describes it, then in this folder: `npm install`, `rundot login`, `rundot init`. `init` writes `game.config.prod.json`. It should name `./dist` as the folder of the build and `landscape` as the orientation; the documentation has two names for the first, `relativePathToBuildFolder` and `relativePathToDistFolder`, so keep the one that `init` writes.
+3. `npm run build`, then `rundot deploy --orientation landscape`. This gives a private link. Nobody else sees the game before `rundot deploy --public`.
+
+`npm run build` stops when the SDK is missing. It puts the big files into `public/cdn-assets` (330 MB, 630 files), because the command uploads them from there, and leaves about 4 MB for the bundle.
+
+## Look at this on the private link
+
+- The menu, a race on each road, the snow mode, sound after the first touch, the same on a phone.
+- Close the game and open it again: records, settings and album are still there.
+- A finished run on the snow of the day stands on the list. One run a minute counts; a lower score than the own best is refused, which the game does not mention.
+- The list starts empty at midnight UTC, together with the new snow.
+- If the list does not appear: the documentation shows the settings of the list both bare, as here, and inside `{"leaderboard": …}`.

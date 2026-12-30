@@ -1,4 +1,4 @@
-import type { SeasonEntry, TrackCard } from '../core/types';
+import type { RaceConfig, TrackCard } from '../core/types';
 import { say, t } from '../i18n';
 import { h, named, svg } from './dom';
 import { formatDistance, titleCase } from './format';
@@ -40,7 +40,9 @@ export class LoadingScreen implements Screen {
     this.actions.quitToMenu();
   }
 
-  show(track: TrackCard, season?: SeasonEntry): void {
+  show(track: TrackCard, config?: RaceConfig): void {
+    const season = config?.season;
+    const snow = config?.mode === 'snow';
     this.el.setAttribute('aria-label', t.loading.track);
     this.bar.setAttribute('aria-label', t.loading.progress);
     const leave = h('button', { type: 'button', class: 'heading-back', 'aria-label': t.common.back, 'data-sound': 'back', click: () => this.actions.quitToMenu() }, svg(ICONS.back));
@@ -49,9 +51,9 @@ export class LoadingScreen implements Screen {
     this.el.replaceChildren(this.still.el, h('div', 'loading-top', leave, wordmark()), this.head, this.road, this.bar);
     this.head.replaceChildren(
       named('h2', null, titleCase(track.name)),
-      h('p', null, h('span', null, say(track.subtitle)), h('span', null, formatDistance(track.length)), season && h('span', null, t.season.round(season.round, season.rounds))));
+      h('p', null, h('span', null, say(track.subtitle)), h('span', null, formatDistance(track.length)), season && h('span', null, t.season.round(season.round, season.rounds)), snow && h('span', null, t.modes.snow.name)));
     this.road.replaceChildren(trackOutline(track, 'progress') ?? h('div', 'loading-line'));
-    this.tip.textContent = drivingTip(track.tips, this.turns++, this.drift.open);
+    this.tip.textContent = snow ? t.snow.tips[this.turns++ % t.snow.tips.length] : drivingTip(track.tips, this.turns++, this.drift.open);
     this.set(0, t.loading.prepare);
     this.el.dataset.open = '1';
   }

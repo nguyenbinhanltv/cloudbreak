@@ -1,0 +1,174 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Host } from '../../src/host/Host';
+import config, { hostOf } from '../../vite.config';
+
+/** The account and the servers of RUN, as far as the game talks to them. */
+const run = vi.hoisted(() => ({
+  account: {} as Record<string, string>,
+  offline: false,
+  sent: [] as [string, string][],
+  asked: [] as string[][],
+  scores: [] as object[],
+  mine: { rank: null as number | null, score: null as number | null, totalPlayers: 6 },
+  hooks: {} as Record<string, (value?: unknown) => void>,
+}));
+
+vi.mock('@series-inc/rundot-game-sdk/api', () => {
+  const answer = <T>(value: () => T): Promise<T> => (run.offline ? Promise.reject(new Error('offline')) : Promise.resolve().then(value));
+  const hook = (name: string) => (callback: (value?: unknown) => void) => ((run.hooks[name] = callback), { unsubscribe: () => undefined });
+  return {
+    default: {
+      initializeAsync: () => Promise.resolve(),
+      getProfile: () => ({ id: 'me', username: 'visitor' }),
+      system: { getSafeArea: () => ({ top: 30, right: 0, bottom: 12, left: 44 }) },
+      appStorage: {
+        getAllData: () => answer(() => ({ ...run.account })),
+        setItem: (key: string, value: string) => answer(() => { run.sent.push([key, value]); run.account[key] = value; }),
+      },
+      cdn: {
+        resolveAssetUrls: (paths: string[]) => answer(() => { run.asked.push(paths); return paths.map((path) => (path.startsWith('no') ? { path, status: 'error', error: 'ASSET_NOT_FOUND' } : { path, status: 'ok', url: `https://cdn/${path}?1` })); }),
+      },
+      leaderboard: {
+        submitScore: (score: object) => answer(() => { run.scores.push(score); return { accepted: true, rank: 6 }; }),
+        getPagedScores: ({ limit }: { limit: number }) => answer(() => ({ entries: ['a', 'b', 'c', 'd', 'e'].slice(0, limit).map((id, i) => ({ profileId: id, username: id, score: 9000 - i, rank: i + 1 })), totalEntries: 6, playerRank: null })),
+        getMyRank: () => answer(() => run.mine),
+      },
+      lifecycles: { onPause: hook('pause'), onResume: hook('resume'), onQuit: hook('quit'), onBackButton: hook('back'), onSafeAreaChanged: hook('edges') },
+      analytics: { recordCustomEvent: () => answer(() => undefined) },
+      triggerHapticAsync: () => answer(() => undefined),
+      requestPopOrQuit: () => answer(() => { run.sent.push(['quit', '']); return true; }),
+    },
+  };
+});
+
+const style = new Map<string, string>();
+const start = async (): Promise<Host> => {
+  vi.resetModules();
+  const { default: host } = await import('../../src/host/run');
+  await host.open();
+  return host;
+};
+
+beforeEach(() => {
+  Object.assign(run, { account: {}, offline: false, sent: [], asked: [], scores: [], hooks: {}, mine: { rank: null, score: null, totalPlayers: 6 } });
+  vi.stubGlobal('document', { hidden: false, addEventListener: () => undefined, documentElement: { dataset: {}, style: { setProperty: (name: string, value: string) => style.set(name, value) } } });
+  vi.stubGlobal('window', { dispatchEvent: () => true });
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('the save in the account of the player', () => {
+  it('is there before the game asks, under a name without dots', async () => {
+    run.account['vetnang-save-v1'] = '{"finds":{}}';
+    const { store } = await start();
+    expect(store!.getItem('vetnang.save.v1')).toBe('{"finds":{}}');
+    expect(store!.getItem('vetnang.touch.v1')).toBeNull();
+  });
+
+  it('is sent once for many changes in a row, and not at all when nothing changed', async () => {
+    const { store } = await start();
+    for (const text of ['1', '2', '3']) store!.setItem('vetnang.save.v1', text);
+    expect(store!.getItem('vetnang.save.v1')).toBe('3');
+    expect(run.sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(run.sent).toEqual([['vetnang-save-v1', '3']]);
+    store!.setItem('vetnang.save.v1', '3');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(run.sent).toHaveLength(1);
+  });
+
+  it('goes at once when the frame covers the game or closes it', async () => {
+    const host = await start();
+    const covered: boolean[] = [];
+    host.watch({ away: (now) => covered.push(now), back: () => false });
+    host.store!.setItem('a', '1');
+    run.hooks.pause();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run.sent).toEqual([['a', '1']]);
+    run.hooks.resume();
+    expect(covered).toEqual([true, false]);
+    host.store!.setItem('a', '2');
+    run.hooks.quit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run.sent).toHaveLength(2);
+  });
+
+  it('is tried again when it did not arrive', async () => {
+    const { store } = await start();
+    run.offline = true;
+    store!.setItem('a', '1');
+    await vi.advanceTimersByTimeAsync(3000);
+    run.offline = false;
+    await vi.advanceTimersByTimeAsync(21_000);
+    expect(run.sent).toEqual([['a', '1']]);
+  });
+
+  it('never replaces a save that could not be read, and says that nothing is kept', async () => {
+    run.account['vetnang-save-v1'] = 'an album of a year';
+    run.offline = true;
+    const { store } = await start();
+    run.offline = false;
+    expect(store!.getItem('vetnang.save.v1')).toBeNull();
+    expect(() => store!.setItem('vetnang.save.v1', 'empty')).toThrow();
+    expect(store!.getItem('vetnang.save.v1')).toBe('empty');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(run.account['vetnang-save-v1']).toBe('an album of a year');
+  });
+
+  it('refuses what is too long for the account, so that the ghosts can be left out', async () => {
+    const { store } = await start();
+    expect(() => store!.setItem('a', 'ế'.repeat(400_000))).toThrow('no room');
+    expect(() => store!.setItem('a', 'e'.repeat(900_000))).not.toThrow();
+  });
+});
+
+describe('files, the list of the day and the frame', () => {
+  it('asks for all addresses of a moment at once, and again for one that was missing', async () => {
+    const { locate } = await start();
+    const all = Promise.allSettled([locate!('models/a.glb'), locate!('ktx2/b.ktx2'), locate!('no.webp'), locate!('models/a.glb')]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect((await all).map((r) => (r.status === 'fulfilled' ? r.value : 'missing'))).toEqual(['https://cdn/models/a.glb?1', 'https://cdn/ktx2/b.ktx2?1', 'missing', 'https://cdn/models/a.glb?1']);
+    expect(run.asked).toEqual([['models/a.glb', 'ktx2/b.ktx2', 'no.webp']]);
+    void locate!('no.webp').catch(() => undefined);
+    void locate!('models/a.glb');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(run.asked[1]).toEqual(['no.webp']);
+  });
+
+  it('gives the first of the day, and the own place below them', async () => {
+    const { board } = await start();
+    expect(await board!.top(5)).toMatchObject({ rows: { length: 5 }, total: 6, mine: null });
+    run.mine = { rank: 6, score: 5000, totalPlayers: 6 };
+    await board!.submit(5000, 101.6, { heaps: 20 });
+    expect(run.scores).toEqual([{ score: 5000, duration: 102, mode: 'snow', metadata: { heaps: 20 } }]);
+    expect((await board!.top(5))!.mine).toEqual({ rank: 6, name: 'visitor', points: 5000, me: true });
+    run.offline = true;
+    await expect(board!.submit(1, 100, {})).resolves.toBeUndefined();
+    expect(await board!.top(5)).toBeNull();
+  });
+
+  it('leaves the edges to the frame, and the game when there is nothing to go back to', async () => {
+    const host = await start();
+    expect([style.get('--frame-top'), style.get('--frame-left')]).toEqual(['30px', '44px']);
+    let pages = 1;
+    host.watch({ away: () => undefined, back: () => pages-- > 0 });
+    run.hooks.back();
+    expect(run.sent).toEqual([]);
+    run.hooks.back();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run.sent).toEqual([['quit', '']]);
+  });
+});
+
+describe('the version of the open web', () => {
+  it('has nothing of RUN in it', () => {
+    const place = ((config as { plugins: unknown }).plugins as { name: string; resolveId?: (source: string) => string | null }[]).find((plugin) => plugin.name === 'host')!;
+    expect(place.resolveId!('virtual:host')).toMatch(/src\/host\/web\.ts$/);
+    expect((hostOf('run') as unknown as typeof place).resolveId!('virtual:host')).toMatch(/src\/host\/run\.ts$/);
+  });
+});

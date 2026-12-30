@@ -15,6 +15,8 @@ import type { Renderer } from '../core/Renderer';
 import { showUnseen } from '../core/unseen';
 import type { GameEventMap, GameEventName, RaceConfig, RawInput, Settings, TrackRecord, VehicleId, VehicleTelemetry } from '../core/types';
 import { EffectsSystem, type EffectsFrame } from '../effects/EffectsSystem';
+import { SnowScene } from '../effects/snow/SnowScene';
+import { mirrorBox } from '../ui/mirrorBox';
 import { motion } from '../ui/motion';
 import { GhostCar } from '../vehicle/GhostCar';
 import { VehicleModel } from '../vehicle/VehicleModel';
@@ -49,6 +51,11 @@ export class RaceSession {
   /** Time trial only: the best run drives along, and this run is written down. */
   private ghost: GhostCar | null = null;
   private recorder: GhostRecorder | null = null;
+  /** Snow mode only: heaps, avalanche and saola. */
+  private snow: SnowScene | null = null;
+  /** 0..1 how much of the rear-view mirror is there, and pictures since it was last drawn anew. */
+  private glass = 0;
+  private glassAge = 0;
   private vehicles: VehicleTelemetry[] = [];
   private opponents: VehicleTelemetry[] = [];
   private readonly fx = { speed: 0, boost: 0, focus: new Vector2(0.5, 0.5), reducedMotion: false };
@@ -74,7 +81,7 @@ export class RaceSession {
     this.scene.add(this.camera);
     this.effectsFrame = {
       camera: this.camera, vehicles: this.vehicles, player: null as unknown as VehicleTelemetry, exhausts: this.exhausts,
-      taillights: this.taillights, sunDirection: this.environment.weather.sunDirection, rain: 0, canopy: 0, reducedMotion: false,
+      taillights: this.taillights, sunDirection: this.environment.weather.sunDirection, rain: 0, snow: 0, canopy: 0, reducedMotion: false, mirror: null,
     };
     this.audioFrame = {
       camera: this.camera, player: null as unknown as VehicleTelemetry, opponents: this.opponents, ocean: 0, forest: 0, rain: 0, tunnel: 0,
@@ -141,6 +148,12 @@ export class RaceSession {
       }),
     );
     await this.prepareGhost(config, best);
+    if (this.race.hunt && !this.snow) {
+      const { level } = this.renderer.quality;
+      this.snow = new SnowScene(this.scene, this.path, this.effects.shared, { heaps: level === 'low' ? 1 : 2 }, (x, z) => this.environment.groundAt(x, z));
+    }
+    this.snow?.start(this.race.hunt);
+    this.glass = 0;
     this.vehicles.length = 0;
     this.opponents.length = 0;
     for (const { vehicle } of entries) {
@@ -177,6 +190,7 @@ export class RaceSession {
       this.camera.lookAt(spot.x, spot.y + 1.2, spot.z);
       this.camera.updateMatrixWorld();
       this.environment.update(0, this.camera, { position: spot, s, speed: 0, free: false, pixels: this.renderer.picture.y });
+      if (i === 0) this.snow?.showAll(this.path.snowy ? spot.setY(spot.y + 0.4) : spot);
       this.renderer.beginFrame();
       this.renderer.render(this.scene, this.camera, 1 / 60, this.fx);
       this.renderer.endFrame(1, false);
@@ -191,6 +205,7 @@ export class RaceSession {
     this.renderer.endFrame(1, false);
     back();
     this.environment.landmarks.reset?.();
+    this.snow?.start(this.race.hunt);
     this.chase.snap();
   }
 
@@ -202,6 +217,9 @@ export class RaceSession {
 
   onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K]): void {
     this.effects.onEvent(name, payload);
+    if (this.race) this.snow?.onEvent(name, payload, this.race.player.telemetry);
+    if (name === 'snow:pile' && (payload as GameEventMap['snow:pile']).kind === 'rock') this.chase.hit(9);
+    else if (name === 'snow:avalanche' && (payload as GameEventMap['snow:avalanche']).phase === 'buried') this.chase.hit(14);
     const me = this.race?.player.id;
     if (!('vehicle' in payload) || payload.vehicle !== me) return;
     const { chase } = this;
@@ -262,6 +280,7 @@ export class RaceSession {
     if (this.photo) this.photo.update(real);
     else {
       scripted = this.cinematic.update(real, me);
+      this.chase.lookAt(this.snow?.wonder(me.s) ?? null);
       if (!scripted) this.chase.update(dt, me);
       else if (camera.position.distanceToSquared(me.position) > 60 * 60) {
         // Aerial shots: light and detail belong where the camera looks.
@@ -293,8 +312,12 @@ export class RaceSession {
     const e = this.effectsFrame;
     e.canopy = canopy;
     e.rain = environment.weather.rain;
+    e.snow = environment.weather.snowfall;
     e.reducedMotion = reduced;
+    e.mirror = this.glass > 0 && this.snow ? this.snow.backward : null;
     this.effects.update(dt, e);
+    this.snow?.update(dt, camera.position, me);
+    if (race.hunt && dt > 0) this.chase.rumble(race.hunt.snapshot.danger, dt);
 
     const fast = smoothstep(90, 250, me.speed * 3.6);
     const { fx } = this;
@@ -304,10 +327,25 @@ export class RaceSession {
     fx.reducedMotion = reduced;
   }
 
-  render(real: number): void {
+  /** `bare`: the race display is away, and the mirror goes with it. */
+  render(real: number, bare = false): void {
     const { post } = this.renderer;
     this.environment.road.setSceneHistory(post.historyColor, post.historyDepth, post.historyViewProjection);
     this.renderer.render(this.scene, this.camera, real, this.fx);
+    this.renderMirror(real, bare);
+  }
+
+  /** While the avalanche is behind the car, a mirror shows how near it is. */
+  private renderMirror(real: number, bare: boolean): void {
+    const { snow, renderer } = this;
+    if (!snow || !renderer.quality.post) return;
+    const box = mirrorBox(renderer.width, renderer.height);
+    const on = !bare && this.photo === null && !this.cinematic.playing && snow.lookBack(this.race.player.telemetry, box.width / box.height);
+    this.glass = Math.min(1, Math.max(0, this.glass + (on ? real : -real) * 4));
+    if (this.glass === 0) return;
+    // Where pictures are dear, the mirror shows every other one.
+    const fresh = on && (renderer.quality.level === 'medium' ? ++this.glassAge % 2 === 0 : true);
+    renderer.mirror(this.scene, snow.backward, box, this.glass, fresh);
   }
 
   /** What the ears get, from where the camera is. */
@@ -315,6 +353,7 @@ export class RaceSession {
     const f = this.audioFrame;
     f.rain = this.environment.weather.rain;
     this.soundscape.listen(f);
+    f.avalanche = this.race.hunt?.snapshot.gap == null ? null : this.race.hunt.snapshot.danger;
     f.train = this.environment.landmarks.trainPosition;
     f.paused = paused;
     return f;
@@ -327,6 +366,7 @@ export class RaceSession {
     this.bodies.clear();
     this.ghost?.dispose();
     this.ghost = null;
+    this.snow?.dispose();
     this.effects.dispose();
     this.environment.dispose();
     for (const off of this.offs) off();

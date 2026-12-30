@@ -40,7 +40,7 @@ function finished(c: Championship, place: number, o: { sprint?: string; isRecord
   const config: RaceConfig = { ...DEFAULT_SELECTION, mode: 'championship', trackId, difficulty: c.season!.difficulty, opponents: 7, season: entry };
   return {
     config, trackName: trackId, position: place, time: 80 + place, previousBest: null, isRecord: o.isRecord ?? false, medal: null, topSpeedKmh: 0, driftMeters: 0,
-    airTime: 0, overtakes: 0, collisions: 0, driftScore: 0, driftTarget: null, previousDriftScore: null,
+    airTime: 0, overtakes: 0, collisions: 0, driftScore: 0, driftTarget: null, previousDriftScore: null, hunt: null, previousPoints: null,
     standings: list.map((driver, i) => ({
       driver, name: driver, isPlayer: driver === PLAYER, colorHex: '#fff', vehicleName: '', time: out.includes(driver) ? null : 80 + i,
       sprint: out.includes(driver) ? null : driver === o.sprint ? 7 : 8 + i * 0.1,

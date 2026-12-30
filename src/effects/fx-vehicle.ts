@@ -242,14 +242,22 @@ export class VehicleEffects {
 
   // ---------------------------------------------------------------- tyres
 
+  private snowUnder(car: VehicleTelemetry): number {
+    const { path } = this.fx;
+    return path.lookup(path.snow, car.s);
+  }
+
   private leaveMarks(car: VehicleTelemetry): void {
+    const snow = this.snowUnder(car);
+    if (car.isPlayer) this.fx.skids.snow = smoothstep(0.1, 0.45, snow);
     for (let i = 0; i < 4; i++) {
       const w = car.wheels[i];
       if (!w.contact) {
         this.fx.skids.lift(this.tyres[i]);
         continue;
       }
-      const strength = smoothstep(0.14, 0.85, w.slip) * smoothstep(1.5, 6, car.speed) * mix(1, 0.4, car.wetness);
+      // Rubber needs a sliding tyre, snow keeps the track of a rolling one.
+      const strength = Math.max(smoothstep(0.14, 0.85, w.slip) * smoothstep(1.5, 6, car.speed) * mix(1, 0.4, car.wetness), 0.62 * smoothstep(0.1, 0.5, snow) * smoothstep(0.5, 3, car.speed));
       this.fx.skids.track(this.tyres[i], w.position.x, w.position.z, car.s, strength, i < REAR ? this.size.front : this.size.rear);
     }
   }
@@ -257,7 +265,8 @@ export class VehicleEffects {
   private tyreClouds(dt: number, car: VehicleTelemetry, dist: number): void {
     const { fx } = this;
     const speed = car.speed;
-    const wet = smoothstep(0.22, 0.62, car.wetness);
+    const snow = smoothstep(0.08, 0.7, this.snowUnder(car));
+    const wet = smoothstep(0.22, 0.62, car.wetness) * (1 - snow);
     const many = this.detail * fx.amount;
     const throttleSpin = 1.2 + speed * 0.055;
 
@@ -271,7 +280,7 @@ export class VehicleEffects {
 
       // Rubber smoke. Rear tyres make nearly all of it.
       const front = i < REAR;
-      const smoke = heat * (1 - wet) * (front ? 0.34 : 1);
+      const smoke = heat * (1 - wet) * (1 - snow) * (front ? 0.34 : 1);
       if (smoke > 0.02) {
         const pulse = this.smokePulse[i];
         pulse.start((24 + speed / 0.48) * (0.35 + 0.65 * smoke) * many, dt);
@@ -288,9 +297,27 @@ export class VehicleEffects {
         }
       }
 
-      // Water: every rolling tyre lifts some, a sliding one ploughs it up.
       const rolling = smoothstep(8, 48, speed);
       const plough = heat * smoothstep(4, 18, speed);
+
+      // Snow: a low veil behind a rolling tyre, a great white wing beside a sliding one.
+      const powder = snow * Math.max(rolling * (front ? 0.12 : 0.42), plough * (front ? 0.7 : 1.3));
+      if (powder > 0.02) {
+        const pulse = this.smokePulse[i];
+        pulse.start((10 + speed * 1.15) * (0.3 + 0.7 * Math.min(1, powder)) * many, dt);
+        for (let f = pulse.next(); f >= 0; f = pulse.next()) {
+          this.aimPuff(
+            mix(a.x, b.x, f) + back.x * 0.25 + rnd(-0.1, 0.1), rnd(0.05, 0.22), mix(a.z, b.z, f) + back.z * 0.25 + rnd(-0.1, 0.1),
+            rnd(0.4, 0.68), side * rnd(0.1, 1 + 2.4 * plough) - car.lateralSpeed * 0.12 * plough, rnd(0.5, 1.3 + 1.7 * plough), throttleSpin * plough * rnd(0.2, 0.9), (1 - f) * dt,
+          );
+          fx.puffs.next.size = rnd(0.14, 0.3);
+          fx.puffs.next.opacity = Math.min(0.8, 0.3 * powder + 0.42 * plough) * (car.isPlayer ? 0.9 : 0.8);
+          fx.puffs.next.scale = rnd(0.7, 1.25) * mix(0.75, 1.15, plough);
+          fx.puffs.emit(PUFFS.powder);
+        }
+      }
+
+      // Water: every rolling tyre lifts some, a sliding one ploughs it up.
       const water = wet * Math.max(rolling * (i < REAR ? 0.35 : 0.8), plough * (i < REAR ? 0.6 : 1.25));
       if (water > 0.02) {
         const pulse = this.sprayPulse[i];
@@ -439,7 +466,7 @@ export class VehicleEffects {
   land(car: VehicleTelemetry, impact: number): void {
     const { fx } = this;
     const force = clamp(impact / 8, 0.15, 1);
-    const kind: PuffKind = car.wetness > 0.4 ? PUFFS.spray : PUFFS.dust;
+    const kind: PuffKind = this.snowUnder(car) > 0.2 ? PUFFS.powder : car.wetness > 0.4 ? PUFFS.spray : PUFFS.dust;
     const count = Math.round((4 + 9 * force) * Math.min(1.2, fx.amount) * this.detail);
     for (let i = 0; i < 4; i++) {
       const p = car.wheels[i].position;

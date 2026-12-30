@@ -2,14 +2,14 @@
 
 [English](ROADMAP.md) | [Về trang chính](../README.vi.md)
 
-Những gì XÉ MÂY có trong bản 1.0, và những việc sẽ làm tiếp.
+Những gì XÉ MÂY đang có, và những việc sẽ làm tiếp.
 
 ## Game đang có
 
 - **Sáu con đèo:** Hải Vân, Khau Phạ, Vĩnh Hy, Ô Quy Hồ, Ngoạn Mục và Mã Pì Lèng, dài từ 3,2 đến 4,5 km. Mỗi đèo có phong cảnh và công trình riêng, chạy được trong bảy kiểu thời tiết.
 - **Bốn chiếc xe:** SAO LA, BÁO GẤM, TRĨ SAO và BÒ TÓT, mỗi chiếc có dáng, tiếng máy và cách lái riêng. Tám màu sơn.
 - **Lái xe:** drift, tăng đà ba cấp, một cú bay trên đèo Hải Vân, và ba góc nhìn.
-- **Năm kiểu chơi:** Đua nhanh với tối đa bảy đối thủ ở bốn mức độ khó, Đua thời gian với lượt nhanh nhất của chính bạn, Thử thách drift, Chạy tự do, và Giải vô địch qua cả sáu đèo.
+- **Sáu kiểu chơi:** Đua nhanh với tối đa bảy đối thủ ở bốn mức độ khó, Đua thời gian với lượt nhanh nhất của chính bạn, Thử thách drift, Chạy tự do, Bí mật trong tuyết trên đèo Ô Quy Hồ phủ tuyết với lớp tuyết mới mỗi ngày, và Giải vô địch qua cả sáu đèo.
 - **Huy chương và kỷ lục:** đường nào cũng có mốc thời gian vàng, bạc, đồng, và mỗi xe giữ một kỷ lục riêng.
 - **Chụp ảnh:** dừng cuộc đua và xoay máy ảnh quanh xe.
 - **Điều khiển:** bàn phím, tay cầm và cảm ứng.

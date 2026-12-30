@@ -2,6 +2,7 @@
  * Headless screenshots with the real GPU.
  *   node tools/shot.mjs <url|path> <out.png> [--size 1280x720] [--dpr 1] [--ready "js expression"] [--timeout 45000] [--limit 150000]
  *                       [--eval "js to run before the shot"] [--after 300] [--mobile]
+ *                       [--settings '{"language":"vi","quality":"low"}']
  * A path like /dev/car.html needs DEV_URL, the address of the dev server: export DEV_URL=http://127.0.0.1:5317
  * Repeat --eval and --out to take several shots from one page load:
  *   node tools/shot.mjs / a.png --eval "x()" --out b.png --eval "y()" --out c.png
@@ -14,7 +15,7 @@ const args = process.argv.slice(2);
 const target = args.shift() ?? '/';
 const url = target.startsWith('http') ? target : devUrl() + target;
 const first = args.shift();
-const opt = { size: '1280x720', dpr: '1', ready: 'true', timeout: '45000', limit: '150000', after: '300', mobile: false };
+const opt = { size: '1280x720', dpr: '1', ready: 'true', timeout: '45000', limit: '150000', after: '300', settings: '', mobile: false };
 const shots = [{ out: first, evals: [] }];
 while (args.length) {
   const a = args.shift();
@@ -56,6 +57,10 @@ try {
     viewport: { width, height }, deviceScaleFactor: Number(opt.dpr), hasTouch: opt.mobile, isMobile: opt.mobile,
   });
   const page = await context.newPage();
+  // As if the player had chosen them on an earlier visit.
+  if (opt.settings) await page.addInitScript((settings) => {
+    localStorage.getItem('vetnang.save.v1') ?? localStorage.setItem('vetnang.save.v1', JSON.stringify({ settings }));
+  }, JSON.parse(opt.settings));
   await page.route('**/favicon.ico', (r) => r.fulfill({ status: 204, body: '' }));
   // Without Vite's hot-reload client, somebody saving a file cannot reload the page in the middle of a series of shots.
   await page.route('**/@vite/client', (r) => r.fulfill({ contentType: 'text/javascript', body: HOT_RELOAD_STUB }));

@@ -1,5 +1,7 @@
 import { buildSound, SOUND_NAMES, type SoundName } from './dsp/oneshots';
 import { isAwake, isLive } from './nodes';
+// Part of the script: a frame without an origin of its own may not start one from a file.
+import BankWorker from './worklet/bankWorker?worker&inline';
 
 export interface PlayOptions {
   gain?: number;
@@ -50,7 +52,7 @@ export class SoundBank {
     const missing = new Set(ORDER);
     let patience = 0;
     try {
-      this.worker = new Worker(new URL('./worklet/bankWorker.ts', import.meta.url), { type: 'module' });
+      this.worker = new BankWorker();
       await new Promise<void>((resolve, reject) => {
         const wait = (): void => {
           clearTimeout(patience);
@@ -125,6 +127,18 @@ export class SoundBank {
       last.disconnect();
     };
     source.start(ctx.currentTime + (o.delay ?? 0));
+  }
+
+  /** Plays a sound round and round into `target` until it is stopped. Null while it is not ready. */
+  loop(name: SoundName, target: AudioNode): AudioBufferSourceNode | null {
+    const buffer = this.buffers.get(name);
+    if (!buffer || this.disposed || !isAwake(this.ctx)) return null;
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.connect(target);
+    source.start();
+    return source;
   }
 
   dispose(): void {

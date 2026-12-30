@@ -2,6 +2,7 @@ import { DataTexture, Fog, ShaderChunk, type Texture, type Vector2, type Vector3
 import { FILM_NEUTRAL, FILM_TONE, filmMid } from '../effects/shaders/tone';
 import type { ColorGrade } from '../config/WeatherPresets';
 import { AIR_APPLY, AIR_BANKS, AIR_FULL, FOG_PARS_FRAGMENT, FOG_PARS_VERTEX, FOG_VERTEX } from './shaders/air';
+import { SNOW_LAY } from './shaders/snow';
 
 let installed = false;
 
@@ -39,6 +40,9 @@ ${AIR_APPLY}
 	#endif
 #endif
 `;
+
+  // Snow lies on a surface before it is lit. Only materials that define SNOW know of it, see shaders/snow.ts.
+  ShaderChunk.lights_physical_fragment = `${SNOW_LAY}\n${ShaderChunk.lights_physical_fragment}`;
 
   // Moving cloud shadows on everything the sun lights.
   ShaderChunk.lights_fragment_begin = replaceOnce(

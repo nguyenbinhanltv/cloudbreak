@@ -82,6 +82,7 @@ export function buildRoadPaint(path: RoadPath, look: LineLook = {}): Mesh<Buffer
   const col: number[] = [];
   const idx: number[] = [];
   const p = { x: 0, y: 0, z: 0 };
+  const { snowy } = path;
 
   /** A patch between two stations and two offsets, laid on the surface metre by metre. */
   const patch = (s0: number, s1: number, d0: number, d1: number, rect: Rect, color: Rgb, flip = false): void => {
@@ -99,6 +100,8 @@ export function buildRoadPaint(path: RoadPath, look: LineLook = {}): Mesh<Buffer
         const across = flip ? 1 - side : side;
         uv.push(rect[0] + (rect[2] - rect[0]) * across, rect[1] + (rect[3] - rect[1]) * t);
         col.push(color[0], color[1], color[2]);
+        // Hidden by snow, but for the way to the ramp: somebody has swept that.
+        if (snowy) col.push(1 - (color === AMBER ? 0.4 : 0.92) * Math.min(1, Math.max(0, path.lookup(path.snow, s) / 0.35 - 0.3)));
       }
       if (r < rows) {
         const a = base + r * 2;
@@ -165,7 +168,7 @@ export function buildRoadPaint(path: RoadPath, look: LineLook = {}): Mesh<Buffer
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   geometry.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
   geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-  geometry.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  geometry.setAttribute('color', new BufferAttribute(new Float32Array(col), snowy ? 4 : 3));
   geometry.setIndex(idx);
 
   const material = new MeshStandardMaterial({
@@ -178,7 +181,7 @@ export function buildRoadPaint(path: RoadPath, look: LineLook = {}): Mesh<Buffer
       .replace('#include <common>', '#include <common>\nvarying vec3 vPaint;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvPaint = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vPaint;\nuniform sampler2D uNoise;')
+      .replace('#include <common>', '#include <common>\n#define SNOW_OWN\nvarying vec3 vPaint;\nuniform sampler2D uNoise;')
       .replace(
         '#include <map_fragment>',
         /* glsl */ `

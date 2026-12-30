@@ -1,0 +1,185 @@
+import RundotGameAPI from '@series-inc/rundot-game-sdk/api';
+import { within } from '../core/patience';
+import { insets } from './insets';
+import type { Board, BoardRow, Host } from './Host';
+
+/**
+ * The game in the frame of RUN (https://run.world). The frame has no storage, no full screen and no files of its own: RUN
+ * keeps the save with the player's account, brings the files below public/ from its own servers under names that change
+ * with every upload, and has the list of the day.
+ */
+
+/** Seconds the game waits for an answer of the frame before it goes on without it. */
+const PATIENCE = 8;
+/** Milliseconds between a change and its way to the account, and before another try. */
+const SOON = 1500;
+const AGAIN = 20000;
+/** The most that fits under one name, in bytes, with some room left. */
+const ROOM = 950_000;
+/** List and period in run/rundot/leaderboard.config.json. */
+const LIST = { mode: 'snow', period: 'daily' } as const;
+
+const quietly = (work: () => Promise<unknown>): void => {
+  try {
+    void work().catch(() => undefined);
+  } catch {
+    // A frame that does not know this call.
+  }
+};
+
+/** The game reads and writes at once, the account takes its time: everything is held here and sent on from here. */
+class CloudStore {
+  private readonly held = new Map<string, string>();
+  private readonly due = new Set<string>();
+  /** False while nobody knows what the account holds: writing then could wipe out an older save. */
+  private open = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private sending = false;
+
+  async load(): Promise<void> {
+    const data = await within(PATIENCE, RundotGameAPI.appStorage.getAllData());
+    for (const [key, value] of Object.entries(data)) if (typeof value === 'string') this.held.set(key, value);
+    this.open = true;
+  }
+
+  getItem(key: string): string | null {
+    return this.held.get(named(key)) ?? null;
+  }
+
+  setItem(key: string, value: string): void {
+    const name = named(key);
+    if (this.held.get(name) === value) return;
+    // Too long for the account: SaveData leaves the ghosts out then and tries again.
+    if (new Blob([value]).size > ROOM) throw new Error('no room');
+    this.held.set(name, value);
+    // It lasts as long as the page, and the player is told so.
+    if (!this.open) throw new Error('nothing is kept');
+    this.due.add(name);
+    this.later(SOON);
+  }
+
+  private later(ms: number): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.flush(), ms);
+  }
+
+  /** Sends what is new. What does not arrive stays due. */
+  async flush(): Promise<void> {
+    if (this.sending || !this.due.size) return;
+    this.sending = true;
+    clearTimeout(this.timer);
+    let lost = false;
+    for (const name of [...this.due]) {
+      this.due.delete(name);
+      try {
+        await RundotGameAPI.appStorage.setItem(name, this.held.get(name)!);
+      } catch {
+        this.due.add(name);
+        lost = true;
+      }
+    }
+    this.sending = false;
+    if (this.due.size) this.later(lost ? AGAIN : SOON);
+  }
+}
+
+/** Names there must not have dots. */
+const named = (key: string): string => key.replaceAll('.', '-');
+
+/** Asks for all addresses that are wanted in the same moment at once. */
+class Addresses {
+  private readonly known = new Map<string, Promise<string>>();
+  private waiting: { path: string; done: (url: string) => void; failed: (error: Error) => void }[] = [];
+
+  readonly locate = (path: string): Promise<string> => {
+    let entry = this.known.get(path);
+    if (!entry) {
+      entry = new Promise<string>((done, failed) => {
+        if (this.waiting.push({ path, done, failed }) === 1) setTimeout(() => void this.ask());
+      });
+      entry.catch(() => this.known.delete(path));
+      this.known.set(path, entry);
+    }
+    return entry;
+  };
+
+  private async ask(): Promise<void> {
+    const { waiting } = this;
+    this.waiting = [];
+    try {
+      const found = new Map((await within(PATIENCE * 2, RundotGameAPI.cdn.resolveAssetUrls(waiting.map((w) => w.path)))).map((a) => [a.path, a.url]));
+      for (const { path, done, failed } of waiting) {
+        const url = found.get(path);
+        if (url) done(url);
+        else failed(new Error(`no address for ${path}`));
+      }
+    } catch (error) {
+      for (const { failed } of waiting) failed(error instanceof Error ? error : new Error(String(error)));
+    }
+  }
+}
+
+const board: Board = {
+  async submit(points, seconds, facts) {
+    await within(PATIENCE, RundotGameAPI.leaderboard.submitScore({ score: points, duration: Math.round(seconds), mode: LIST.mode, metadata: { ...facts } })).catch(() => undefined);
+  },
+  async top(limit) {
+    try {
+      const { id, username } = RundotGameAPI.getProfile();
+      const [page, own] = await within(PATIENCE, Promise.all([RundotGameAPI.leaderboard.getPagedScores({ ...LIST, limit }), RundotGameAPI.leaderboard.getMyRank(LIST)]));
+      const rows = page.entries.map((e, i): BoardRow => ({ rank: e.rank ?? i + 1, name: e.username, points: e.score, me: e.profileId === id }));
+      const mine = rows.find((r) => r.me) ?? (own.rank !== null && own.score !== null ? { rank: own.rank, name: username, points: own.score, me: true } : null);
+      return { rows, total: Math.max(page.totalEntries, own.totalPlayers, rows.length), mine };
+    } catch {
+      return null;
+    }
+  },
+};
+
+const store = new CloudStore();
+const addresses = new Addresses();
+const opened = performance.now();
+
+const host: Host = {
+  async open() {
+    try {
+      await within(PATIENCE, RundotGameAPI.initializeAsync());
+      insets.set(RundotGameAPI.system.getSafeArea());
+      RundotGameAPI.lifecycles.onSafeAreaChanged((now) => {
+        insets.set(now);
+        // The mirror is placed when the size of the window changes.
+        window.dispatchEvent(new Event('resize'));
+      });
+      await store.load();
+    } catch (error) {
+      // The game can be played all the same; nothing of this visit is kept.
+      console.warn('RUN does not answer', error);
+    }
+  },
+  store,
+  locate: addresses.locate,
+  board,
+  framed: true,
+  watch({ away, back }) {
+    const { lifecycles } = RundotGameAPI;
+    // Nobody waits for a page that leaves: the save is on its way before the first sound is off.
+    lifecycles.onPause(() => {
+      void store.flush();
+      away(true);
+    });
+    lifecycles.onResume(() => away(false));
+    lifecycles.onQuit(() => void store.flush());
+    lifecycles.onBackButton(() => {
+      if (!back()) quietly(() => RundotGameAPI.requestPopOrQuit());
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) return;
+      void store.flush();
+      host.note('session_end', { trigger: 'hidden', duration_seconds: Math.round((performance.now() - opened) / 1000) });
+    });
+  },
+  buzz: (touch) => quietly(() => RundotGameAPI.triggerHapticAsync(touch)),
+  note: (what, facts) => quietly(() => RundotGameAPI.analytics.recordCustomEvent(what, facts && { ...facts })),
+};
+
+export default host;

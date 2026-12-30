@@ -2,14 +2,14 @@
 
 [Tiếng Việt](ROADMAP.vi.md) | [Back to the README](../README.md)
 
-What CLOUDBREAK has in version 1.0, and what comes next.
+What CLOUDBREAK has now, and what comes next.
 
 ## In the game now
 
 - **Six passes:** Hải Vân, Khau Phạ, Vĩnh Hy, Ô Quy Hồ, Ngoạn Mục and Mã Pì Lèng, 3.2 to 4.5 km long. Each has its own landscape and buildings, and can be driven in seven weathers.
 - **Four cars:** SAO LA, BÁO GẤM, TRĨ SAO and BÒ TÓT, each with a body, an engine sound and a way of driving of its own. Eight paints.
 - **Driving:** drift, boost in three levels, a jump on Hải Vân, and three camera views.
-- **Five ways to play:** Quick Race with up to seven opponents at four levels of difficulty, Time Trial against your own best run, Drift Challenge, Free Drive, and a Championship over all six passes.
+- **Six ways to play:** Quick Race with up to seven opponents at four levels of difficulty, Time Trial against your own best run, Drift Challenge, Free Drive, Snow Secrets on a snowy Ô Quy Hồ with a new snow every day, and a Championship over all six passes.
 - **Medals and records:** gold, silver and bronze times on every track, and a record for every car.
 - **Photo mode:** stop the race and move the camera around the car.
 - **Controls:** keyboard, gamepad and touch.

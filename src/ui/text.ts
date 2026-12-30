@@ -7,13 +7,14 @@ export const MODES: Record<GameMode, { solo: boolean }> = {
   quick: { solo: false },
   timeTrial: { solo: true },
   drift: { solo: true },
+  snow: { solo: true },
   free: { solo: true },
   championship: { solo: false },
 };
-export const RACE_MODES: readonly GameMode[] = ['quick', 'timeTrial', 'drift', 'free'];
+export const RACE_MODES: readonly GameMode[] = ['quick', 'timeTrial', 'drift', 'snow', 'free'];
 /** The championship leads the list as soon as there are enough tracks for one, and closes it until then. */
 export const challenges = (championship: boolean): readonly GameMode[] =>
-  championship ? ['championship', 'timeTrial', 'drift', 'free'] : ['timeTrial', 'drift', 'free', 'championship'];
+  championship ? ['championship', 'snow', 'timeTrial', 'drift', 'free'] : ['snow', 'timeTrial', 'drift', 'free', 'championship'];
 
 interface Option<T> {
   value: T;

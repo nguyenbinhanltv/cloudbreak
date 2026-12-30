@@ -27,6 +27,8 @@ export interface AudioFrame {
   /** The road passes above itself: a rival on another leg is behind the hill, however close he is. */
   stacked?: boolean;
   train: Vector3 | null;
+  /** The avalanche of the snow mode behind the car, 0 far .. 1 at the bumper; null while there is none. */
+  avalanche?: number | null;
   paused: boolean;
 }
 
@@ -36,6 +38,8 @@ export interface AudioOptions {
   /** Asked once, when the sound starts: true on a weak device, which then computes a third fewer samples. */
   light?: () => boolean;
 }
+
+type SnowEvent = { [N in GameEventName & `snow:${string}`]: { name: N; payload: GameEventMap[N] } }[GameEventName & `snow:${string}`];
 
 /** The sounds that belong to one race and go away with it. */
 interface Race {
@@ -108,6 +112,9 @@ export class AudioManager {
   private wrongWayNext = 0;
   private hornBlown = false;
   private calmAt = Infinity;
+  private covered = false;
+  /** The roar of the avalanche, as long as it is under way. */
+  private roar: { source: AudioBufferSourceNode; gain: GainNode; tone: BiquadFilterNode } | null = null;
 
   constructor(private readonly options: AudioOptions = {}) {}
 
@@ -196,11 +203,19 @@ export class AudioManager {
   }
 
   /** A hidden page stops drawing, so its sounds stop too: fade first, then sleep. */
-  private readonly onVisibility = (): void => {
+  private readonly onVisibility = (): void => this.listen();
+
+  /** Something lies over the game although the page is in sight, or it is gone again. */
+  cover(covered: boolean): void {
+    this.covered = covered;
+    this.listen();
+  }
+
+  private listen(): void {
     const { ctx, mixer } = this;
     if (!isLive(ctx) || !mixer) return;
     clearTimeout(this.sleep);
-    if (document.hidden) {
+    if (document.hidden || this.covered) {
       mixer.close();
       mixer.setPresence(false);
       this.sleep = window.setTimeout(() => void ctx.suspend().catch(() => undefined), 150);
@@ -208,7 +223,7 @@ export class AudioManager {
       this.wake();
       mixer.setPresence(true);
     }
-  };
+  }
 
   setVolumes(v: Settings['volume']): void {
     this.volumes = { ...v };
@@ -260,7 +275,41 @@ export class AudioManager {
     };
   }
 
+  private hushAvalanche(): void {
+    const { roar, ctx } = this;
+    if (!roar || !ctx) return;
+    this.roar = null;
+    roar.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.35);
+    roar.source.onended = () => roar.gain.disconnect();
+    roar.source.stop(ctx.currentTime + 2);
+  }
+
+  /** It is heard before it is seen: dull from afar, with all its hiss at the bumper. */
+  private updateAvalanche(near: number | null): void {
+    const { ctx, mixer, bank } = this;
+    if (near === null || !ctx || !mixer || !bank) {
+      this.hushAvalanche();
+      return;
+    }
+    if (!this.roar) {
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const tone = ctx.createBiquadFilter();
+      tone.type = 'lowpass';
+      tone.Q.value = 0.4;
+      tone.frequency.value = 200;
+      const source = bank.loop('rumble', tone);
+      if (!source) return;
+      tone.connect(gain).connect(mixer.hits);
+      this.roar = { source, gain, tone };
+    }
+    const now = ctx.currentTime;
+    this.roar.gain.gain.setTargetAtTime(db(-19 + 15 * near), now, 0.12);
+    this.roar.tone.frequency.setTargetAtTime(220 + 2400 * near * near, now, 0.12);
+  }
+
   private closeRace(): void {
+    this.hushAvalanche();
     this.race?.engine.end();
     this.race?.road.end();
     this.race?.rivals?.end();
@@ -335,7 +384,10 @@ export class AudioManager {
       race?.road.rest(frame.paused);
       race?.rivals?.rest(frame.paused);
       this.restAir(frame.paused);
-      if (frame.paused) mixer.close();
+      if (frame.paused) {
+        mixer.close();
+        this.hushAvalanche();
+      }
     }
     if (frame.paused) return;
     mixer.keepOpen();
@@ -351,6 +403,7 @@ export class AudioManager {
     const face = 0.8 + 0.12 * Math.sin(s * 0.71) + 0.08 * Math.sin(s * 1.63 + 1.3);
     mixer.setWall(frame.wall * face, frame.wallSide ?? -0.65);
     mixer.setTunnel(frame.tunnel);
+    this.updateAvalanche(frame.avalanche ?? null);
 
     // A hard-working engine right in front of the ears hides the birds; the ear gets them back when it rests.
     const busy = Math.min(1, player.throttle * (0.35 + 0.65 * player.rpm) + 0.5 * Math.min(1, player.speed / 60));
@@ -396,7 +449,7 @@ export class AudioManager {
   // ---------------------------------------------------------------- events
 
   /** A musical sign. Signs that arrive together line up one after the other instead of piling up. */
-  private cue(sound: SoundName, decibels: number, duck = 2.5, hold = 0.35): void {
+  private cue(sound: SoundName, decibels: number, duck = 2.5, hold = 0.35, rate = 1): void {
     const { ctx, mixer, bank } = this;
     if (!ctx || !mixer || !bank) return;
     const now = ctx.currentTime;
@@ -404,7 +457,7 @@ export class AudioManager {
     // More than three waiting would trail behind the action.
     if (at - now > 0.6) return;
     this.cueFree = at + 0.2;
-    bank.play(sound, mixer.cues, { gain: db(decibels), delay: at - now, signal: true });
+    bank.play(sound, mixer.cues, { gain: db(decibels), delay: at - now, signal: true, rate });
     mixer.engine.dip(duck, at - now + hold);
     mixer.road.dip(duck * 1.3, at - now + hold);
   }
@@ -546,6 +599,47 @@ export class AudioManager {
       }
       case 'respawn':
         if (mine) this.hit('respawn', -13, null);
+        break;
+      default:
+        this.snow({ name, payload } as SnowEvent);
+    }
+  }
+
+  /** What happens in the snow mode, always to the player. */
+  private snow({ name, payload: e }: SnowEvent): void {
+    const { mixer } = this;
+    switch (name) {
+      case 'snow:pile':
+        this.hit('heap', -7, null);
+        if (e.kind === 'rock') this.hit(Math.random() < 0.5 ? 'hitA' : 'hitB', -5, null, 0.9);
+        else if (e.kind === 'ice') this.hit('ice', -8, null);
+        else if (e.kind === 'boost') this.hit('ember', -9, null);
+        // Every step of the multiplier is heard: a little higher each time.
+        else this.cue(e.kind === 'gold' ? 'treasure' : 'gift', e.kind === 'gold' ? -5 : -8, 2.5, 0.3, 1 + 0.06 * (e.multiplier - 1));
+        break;
+      case 'snow:trail':
+        if (e.found) this.cue('trail', -6, 3, 0.6);
+        break;
+      case 'snow:avalanche':
+        if (e.phase === 'start') {
+          this.hit('avalanche', -1, null);
+          mixer!.engine.dip(6, 0.9, 0.6);
+        } else if (e.phase === 'buried') {
+          this.hit('buried', 0, null);
+          mixer!.engine.dip(14, 1.3, 0.4);
+          mixer!.road.dip(14, 1.3, 0.4);
+        } else this.cue('escaped', -4, 4, 0.8);
+        break;
+      case 'snow:slide':
+        if (e.phase === 'loose') this.hit('slide', -8, null, 0.9 + 0.2 * Math.random());
+        else if (e.phase === 'hit') this.hit('heap', -3, null, 0.7);
+        else this.cue('nearMiss', -10);
+        break;
+      case 'snow:saola':
+        if (e.phase === 'met') {
+          this.cueFree = 0;
+          this.cue('saola', -3, 7, 2.6);
+        } else this.cue('zone', -12, 1.5, 0.5);
         break;
     }
   }

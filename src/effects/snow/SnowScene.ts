@@ -1,0 +1,128 @@
+import { Group, PerspectiveCamera, Vector3, type Scene } from 'three';
+import type { GameEventMap, GameEventName, VehicleTelemetry } from '../../core/types';
+import { SAOLA, type SnowHunt } from '../../racing/SnowHunt';
+import type { RoadPath } from '../../world/RoadPath';
+import { Front } from './Front';
+import { Heaps } from './Heaps';
+import { Prints } from './Prints';
+import { Saola } from './Saola';
+import { Slides } from './Slides';
+import type { SnowStage } from './stage';
+
+/** Slides are numbered; this many can lie on the road. */
+const TONGUES = 8;
+
+/** Everything of the snow mode that can be seen: heaps, hoofprints, slides, the avalanche and the saola. Follows the rules in SnowHunt. */
+export class SnowScene {
+  private readonly group = new Group();
+  private readonly heaps: Heaps;
+  private readonly slides: Slides;
+  private readonly prints: Prints;
+  private readonly front: Front;
+  private readonly saola = new Saola();
+  private hunt: SnowHunt | null = null;
+  private readonly spot = new Vector3();
+  private time = 0;
+  private met = false;
+  /** Looks back while the avalanche is coming, for the mirror. */
+  readonly backward = new PerspectiveCamera(30, 4, 0.5, 32000);
+
+  constructor(
+    scene: Scene,
+    private readonly path: RoadPath,
+    stage: SnowStage,
+    detail: { heaps: number },
+    private readonly heightAt: (x: number, z: number) => number,
+  ) {
+    this.group.name = 'snow-secrets';
+    this.heaps = new Heaps(path, stage, detail.heaps);
+    this.slides = new Slides(path, stage, TONGUES);
+    this.prints = new Prints(path, stage.uniforms);
+    this.front = new Front(path, stage);
+    this.group.add(this.heaps.group, this.slides.group, this.prints.group, this.front.mesh, this.saola.root);
+    scene.add(this.group);
+  }
+
+  /** The snow of a new run, or nothing at all in the other modes. */
+  start(hunt: SnowHunt | null): void {
+    this.hunt = hunt;
+    this.group.visible = hunt !== null;
+    this.saola.hide();
+    this.time = 0;
+    this.met = false;
+    this.heaps.start(hunt?.piles ?? []);
+    this.slides.start(hunt?.slides ?? []);
+    this.prints.start(hunt?.trails ?? []);
+    this.front.start();
+  }
+
+  onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K], player: VehicleTelemetry): void {
+    if (!this.hunt) return;
+    const event = { name, payload } as { [N in GameEventName]: { name: N; payload: GameEventMap[N] } }[GameEventName];
+    if (event.name === 'snow:pile') {
+      const pile = this.hunt.piles.find((p) => p.s === event.payload.s && p.d === event.payload.d);
+      if (pile) this.heaps.burst(pile, player.velocity.x, player.velocity.z);
+    } else if (event.name === 'snow:saola') this.stand(event.payload.phase === 'met' ? SAOLA.meets : SAOLA.glimpse, event.payload.phase === 'met');
+    else if (event.name === 'snow:avalanche' && event.payload.phase === 'buried') this.front.bury(player.position.x, player.position.y, player.position.z);
+  }
+
+  /** Beside the road: close by when it has come to meet the car, further up when it only looks. */
+  private stand(s: number, near: boolean): void {
+    const { path, spot, saola } = this;
+    const right = near ? SAOLA.side : SAOLA.glimpseSide;
+    const edge = path.lookup(right > 0 ? path.halfRight : path.halfLeft, s) + (near ? 0 : path.def.shoulder);
+    path.toWorld(s, Math.sign(right) * (edge + Math.abs(right)), spot);
+    if (!near) spot.y = this.heightAt(spot.x, spot.z);
+    this.met = near;
+    const h = path.lookup(path.heading, s);
+    // Side on, a little towards those who come.
+    saola.place(spot.x, spot.y - 0.02, spot.z, h + Math.sign(right) * 2.15);
+  }
+
+  update(dt: number, eye: { x: number; z: number }, player: VehicleTelemetry): void {
+    const { hunt, path } = this;
+    if (!hunt) return;
+    this.time += dt;
+    const { s } = player;
+    this.heaps.update(dt, s, hunt.clock);
+    this.slides.update(dt, s);
+    this.prints.update(s, this.met ? this.saola.root.position : null, this.time);
+    const seen = path.nearest(eye.x, eye.z, 60, player.position.y)?.s ?? s;
+    this.front.update(dt, hunt.avalanche, seen, hunt.snapshot.danger, player);
+    this.saola.update(dt, player.position);
+  }
+
+  /** What the driver cannot help looking at: the saola, from when it is there until the car has passed it. Null most of the time. */
+  wonder(s: number): Vector3 | null {
+    return this.met && s < SAOLA.meets - 3 ? this.saola.root.position : null;
+  }
+
+  /** Points the mirror's camera at the road behind the car. False when there is nothing to see in it. */
+  lookBack(player: VehicleTelemetry, aspect: number): boolean {
+    const { hunt, path, backward, spot } = this;
+    if (hunt?.avalanche.phase !== 'chasing') return false;
+    path.toWorld(player.s - 2.5, player.d * 0.7, spot);
+    backward.position.set(spot.x, spot.y + 2.1, spot.z);
+    path.toWorld(Math.max(path.sMin, player.s - 40), 0, spot);
+    backward.up.set(0, 1, 0);
+    backward.lookAt(spot.x, spot.y + 3.2, spot.z);
+    if (backward.aspect !== aspect) {
+      backward.aspect = aspect;
+      backward.updateProjectionMatrix();
+    }
+    backward.updateMatrixWorld();
+    return true;
+  }
+
+  /** Everything once in front of the camera, so that no shader is made and no buffer sent for the first time during the run. */
+  showAll(at: Vector3): void {
+    if (!this.hunt) return;
+    for (const part of [this.heaps, this.slides, this.prints, this.front]) part.showAll(at);
+    this.saola.place(at.x, at.y, at.z, 0);
+  }
+
+  dispose(): void {
+    for (const part of [this.heaps, this.slides, this.prints, this.front, this.saola]) part.dispose();
+    this.group.removeFromParent();
+  }
+}

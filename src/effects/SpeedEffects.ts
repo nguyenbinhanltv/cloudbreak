@@ -36,11 +36,12 @@ uniform float uDistance;  // metres travelled, wrapped
 uniform vec3 uFall;       // rain velocity
 uniform vec3 uRainShift;  // how far rain has fallen, wrapped
 uniform vec3 uMoteShift;
-uniform vec4 uAmount;     // air streaks, warmth of the streaks, motes, rain
+uniform vec4 uAmount;     // air streaks, warmth of the streaks, motes, rain or snow
+uniform float uFlakes;    // 1: what falls is snow
 varying vec2 vQ;
 varying vec3 vClip;
 varying vec3 vLight;      // sun, sky, strength
-flat varying vec2 vKind;  // kind, warmth
+flat varying vec2 vKind;  // kind (3 snow), warmth
 
 vec3 wrapped( vec3 seed, vec3 box, vec3 shift, vec3 centre ) {
   return centre - box * 0.5 + mod( seed * box + shift - centre, box );
@@ -80,10 +81,18 @@ void main() {
     vec3 box = vec3( ${RAIN_BOX.map((v) => v.toFixed(1)).join(', ')} );
     centre = wrapped( iSeed.xyz, box, uRainShift, cameraPosition + uForward * 8.5 );
     halfAxis = ( uFall - uVelocity ) / 120.0;
+    if ( uFlakes > 0.5 ) {
+      // Flakes sail to and fro, and only a few of them are large.
+      centre += 0.45 * sin( uTime * vec3( 1.1, 0.7, 0.9 ) * ( 0.5 + iSeed.x ) + iSeed.yzx * 40.0 );
+      radius = mix( 0.008, 0.024, iSeed.y * iSeed.y );
+      sun = 0.35 + 0.65 * sunVisibility( centre );
+      strength = uAmount.w * mix( 0.55, 1.0, iSeed.z ) * ( 1.0 - smoothstep( 13.0, 18.5, distance( centre, cameraPosition ) ) );
+    } else {
     radius = mix( 0.003, 0.0058, iSeed.y );
     float into = pow( max( dot( normalize( centre - cameraPosition ), uSunDir ), 0.0 ), 6.0 );
     sun = 0.12 + 1.6 * into;
     strength = uAmount.w * step( iSeed.x, 0.25 + uAmount.w ) * mix( 0.5, 1.0, iSeed.z );
+    }
   }
   float dim;
   float dist;
@@ -93,7 +102,7 @@ void main() {
   if ( strength < 0.0005 ) world = centre;
   vQ = position.xy;
   vLight = vec3( sun, 1.0, strength );
-  vKind = vec2( kind, uAmount.y );
+  vKind = vec2( kind > 1.5 && uFlakes > 0.5 ? 3.0 : kind, uAmount.y );
   ${VERTEX_END}
   vClip = gl_Position.xyw;
 }
@@ -119,6 +128,9 @@ void main() {
     light = mix( plain, gold, vKind.y ) * vLight.z * rim * across * ends * ends;
   } else if ( vKind.x < 1.5 ) {
     light = uSunLight * vec3( 1.0, 0.92, 0.74 ) * vLight.z * across * ends * 2.2;
+  } else if ( vKind.x > 2.5 ) {
+    color = 0.85 * ( uSkyLight * 1.5 + uSunLight * vLight.x );
+    alpha = min( 1.0, vLight.z * across * ends * 1.3 );
   } else {
     color = uSkyLight * 2.6 + uSunLight * vLight.x;
     alpha = vLight.z * across * ends;
@@ -135,6 +147,8 @@ export interface SpeedFrame {
   /** Player's boost, 0..3, smoothed. */
   boost: number;
   rain: number;
+  /** Snowflakes in the air, 0..1. It never rains at the same time. */
+  snow: number;
   canopy: number;
   reducedMotion: boolean;
 }
@@ -157,6 +171,7 @@ export class SpeedEffects {
   private readonly amount = new Vector4();
   private readonly velocity = new Vector3();
   private readonly distance = { value: 0 };
+  private readonly flakes = { value: 0 };
 
   constructor(o: { parent: Object3D; path: RoadPath; quality: GraphicsPreset; uniforms: FxUniforms }) {
     const k = o.quality.particles;
@@ -183,6 +198,7 @@ export class SpeedEffects {
           uRainShift: { value: this.rainShift },
           uMoteShift: { value: this.moteShift },
           uAmount: { value: this.amount },
+          uFlakes: this.flakes,
         },
       }),
       order: 15,
@@ -215,7 +231,10 @@ export class SpeedEffects {
       if (this.travel.lengthSq() < 0.5) this.travel.set(0, 0, -1);
     }
     this.distance.value = (this.distance.value + speed * dt) % (TUNNEL * 512);
-    this.fall.set(this.windX * 1.6, -9.2, this.windZ * 1.6);
+    const falling = Math.max(f.rain, f.snow);
+    this.flakes.value = f.snow > 0 ? 1 : 0;
+    if (f.snow > 0) this.fall.set(this.windX * 1.1, -1.5, this.windZ * 1.1);
+    else this.fall.set(this.windX * 1.6, -9.2, this.windZ * 1.6);
     for (let i = 0; i < 3; i++) {
       const fall = this.rainShift.getComponent(i) + this.fall.getComponent(i) * dt;
       this.rainShift.setComponent(i, MathUtils.euclideanModulo(fall, RAIN_BOX[i]));
@@ -230,15 +249,15 @@ export class SpeedEffects {
     const fast = smoothstep(51, 72, speed);
     const third = smoothstep(2.1, 3, f.boost);
     const streaks = calm ? 0 : Math.max(fast * (0.85 + 0.1 * Math.min(2, f.boost)), third * 1.1 * smoothstep(30, 55, speed));
-    const motes = calm ? 0 : (0.3 + 0.5 * f.canopy) * (1 - 0.65 * smoothstep(15, 60, speed)) * (1 - Math.min(1, f.rain * 2));
-    this.amount.set(streaks, third * 0.92 + 0.3 * smoothstep(1, 2, f.boost), motes, f.rain);
+    const motes = calm ? 0 : (0.3 + 0.5 * f.canopy) * (1 - 0.65 * smoothstep(15, 60, speed)) * (1 - Math.min(1, falling * 2));
+    this.amount.set(streaks, third * 0.92 + 0.3 * smoothstep(1, 2, f.boost), motes, falling);
 
-    this.air.mesh.visible = streaks > 0.001 || motes > 0.001 || f.rain > 0.001;
-    this.air.mesh.geometry.instanceCount = f.rain > 0.001 ? this.air.capacity : this.steady;
+    this.air.mesh.visible = streaks > 0.001 || motes > 0.001 || falling > 0.001;
+    this.air.mesh.geometry.instanceCount = falling > 0.001 ? this.air.capacity : this.steady;
 
     this.debris.windX = this.windX;
     this.debris.windZ = this.windZ;
-    this.debris.update(dt, f.camera, f.player, f.vehicles, f.canopy, !calm);
+    this.debris.update(dt, f.camera, f.player, f.vehicles, f.canopy * (1 - 0.9 * f.snow), !calm);
   }
 
   reset(): void {
