@@ -45,7 +45,7 @@ Everything else is built on these. A change here reaches all six tracks: run `np
 ## Budgets (High preset, whole frame)
 
 1,000,000 triangles, 350 draw calls, 60 fps at 1080p on an Apple M4. Share: terrain 220k, vegetation 380k, rocks 80k, landmarks and props 90k, road 60k, player car 90k, opponents 60k, effects 20k.
-Download for a whole track, shared files included: aim for 45 MB. On High the six are at 42 to 60 MB, on Low at 20 to 29 MB.
+Download for a whole track, shared files included: aim for 45 MB. On High the six are at 31 to 50 MB, on Low at 20 to 29 MB.
 
 ## Files and downloads
 
@@ -127,11 +127,12 @@ Who gets which files (`src/core/ktx2/limits.ts`, `compressedTextures` in `Graphi
 | Low; phones on Low and Medium | KTX2 | 512 |
 | Medium; tablets on Medium; phones on High and Ultra | KTX2 | 1024 |
 | tablets on High and Ultra | KTX2 | 1024, the largest there is |
-| High and Ultra on a computer | WebP, as always | 2048 |
+| High and Ultra on a computer | WebP, as always | 2048; 1024 on High for what only the ground wears, for the woods seen from afar and for the relief of plants |
 
 A phone is a touch screen whose shorter side has fewer than 600 points. It draws about 1050 x 490 pixels on Medium, so 512 is enough.
 
 - **The files** are `public/ktx2/{512,1024}/<path of the WebP>.ktx2`, made by `tools/ktx2.py`; `tools/ktx2.json` remembers from which WebP, with which settings, and how large the error is. 262 files, 148 MB: 40 for 512 and 108 for 1024. Nobody downloads both sizes.
+- **Half sizes on High.** The land and its `canopy_*` are laid out in 1024 pixels there (`DETAIL` in `TerrainGenerator.ts`; nobody comes close enough to the canopy to see more), so the 2048 of what nothing else wears would be downloaded for nothing. The same goes for the relief of leaves and bark (`flora/**/*_surface`): its finest level shows from a few metres away at most. For all of these there is also `public/ktx2/1024/<path>.webp`, 46 files, 20 MB: the mip level the graphics card would have taken, 9 to 15 MB less for each track. `assets.sized(path, pixels)` picks it. Ultra keeps the large ones.
 - **Kinds.** ETC1S (a quarter of the bytes) for coloured surfaces and leaves. UASTC for normals, masks, lettering, and for smooth grey things: road, concrete, rock faces from afar. ETC1S has 32 steps per colour and puts green and violet patches on those. Masks exist in 512 only, except the roughness of the road. The rules are `kind_of` and the tables at the top of the tool; a new name that no rule covers is reported.
 - **Mip levels** come with the files, made as the graphics card makes them for WebP: colours averaged as light, normals not normalised again, alpha as it is (the leaf shader makes up for the coverage that small levels lose). The first reduction copies the browser's, because an honest mean takes the grain off the asphalt. Only the big rocks (`*_heroes_*`) are averaged: their unwrapped pieces are so small that every fourth pixel is noise.
 - **Array textures** are packed when they are encoded, not in the browser: `<surface>_ground` (colour, height) and `<surface>_relief` (normal x and y, roughness, occlusion) for the land, `layers_colour` and `layers_shape` for buildings. `AssetManager.layers([names])` joins several files into one `CompressedArrayTexture` and lets go of its copy in main memory once the graphics card has it. A new surface for the ground of a place goes into `GROUND` in the tool; the test compares that list with the plans. All layers of an array need one format, so files with alpha of both kinds become the same one (`formats.ts`).

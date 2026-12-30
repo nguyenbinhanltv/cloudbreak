@@ -252,7 +252,7 @@ export async function packGround(
   const ground = groundOf(plan);
   const trees = canopyOf(plan);
   const load = async (name: string, role: string): Promise<{ albedo: Texture; normal: Texture; orm: Texture; own: Texture[] }> => {
-    const path = (map: string): string => `textures/surfaces/${name}_${map}.webp`;
+    const path = (map: string): string => assets.sized(`textures/surfaces/${name}_${map}.webp`, role === 'canopy' ? canopySize : size);
     const [albedo, normal, orm] = await Promise.all([
       assets.texture(path('albedo'), { srgb: true }),
       assets.texture(path('normal')),

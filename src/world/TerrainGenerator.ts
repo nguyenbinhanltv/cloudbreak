@@ -26,7 +26,7 @@ interface Detail {
 export const DETAIL: Record<GraphicsPreset['level'], Detail> = {
   low: { error: 11, ground: 512, canopy: 1024, piece: { triangles: 1200, width: 300 }, defines: { LAND_SIMPLE: '' } },
   medium: { error: 4.5, ground: 1024, canopy: 1024, piece: { triangles: 6000, width: 400 }, defines: {} },
-  high: { error: 3.4, ground: 1024, canopy: 2048, piece: { triangles: 6000, width: 400 }, defines: {} },
+  high: { error: 3.4, ground: 1024, canopy: 1024, piece: { triangles: 6000, width: 400 }, defines: {} },
   ultra: { error: 2, ground: 2048, canopy: 2048, piece: { triangles: 6000, width: 400 }, defines: {} },
 };
 
@@ -389,8 +389,9 @@ export class TerrainGenerator implements WorldSystem, TerrainQuery {
       g.boundingSphere = box.getBoundingSphere(new Sphere());
       const mesh = new Mesh(g, this.groundMaterial);
       mesh.name = `terrain_${k}`;
-      // After everything that may stand in front of it: hidden ground is then never shaded.
-      mesh.renderOrder = 2;
+      // After everything that may stand in front of it, plants with leaves (1 to 3) too: hidden ground is then never
+      // shaded. Before their distant pictures (5), most of which stand behind it.
+      mesh.renderOrder = 4;
       mesh.matrixAutoUpdate = false;
       const close = roadDistance((p.min[0] + p.max[0]) / 2, (p.min[2] + p.max[2]) / 2) < shadowReach;
       mesh.castShadow = close && casts;

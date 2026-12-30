@@ -162,6 +162,11 @@ export class VehicleModel {
   /** Share of the headlights that is on where the car is. */
   private shine = 1;
   private beams: SpotLight[] = [];
+  /**
+   * Carries the beams and leans with the body, whichever model is seen. On a model they would go out with it when the car
+   * changes to a simpler one, and with the number of lights every shader of the scene is compiled anew: a third of a second.
+   */
+  private readonly mast = new Group();
   private brake = 0;
   private heat = 0;
   private wing = 0;
@@ -281,8 +286,9 @@ export class VehicleModel {
         beam.position.set(0, height, -1.6);
         beam.target.position.set(0, -0.2, -reach);
         this.beams.push(beam);
-        this.rigs[0].body.add(beam, beam.target);
+        this.mast.add(beam, beam.target);
       }
+      this.root.add(this.mast);
     }
     this.beams.forEach((beam, i) => (beam.intensity = BEAMS[i].power * strength));
     if (!on) {
@@ -292,6 +298,7 @@ export class VehicleModel {
         beam.dispose();
       }
       this.beams = [];
+      this.mast.removeFromParent();
     }
   }
 
@@ -322,6 +329,8 @@ export class VehicleModel {
     const { wheelAt, wingAt, wheels, fastWheels } = this.geometry[this.level];
     body.position.y = t.bodyHeave;
     body.rotation.set(t.bodyPitch, 0, t.bodyRoll);
+    this.mast.position.copy(body.position);
+    this.mast.rotation.copy(body.rotation);
     if (this.shadow) {
       this.shadow.position.copy(body.position);
       this.shadow.rotation.copy(body.rotation);

@@ -248,7 +248,9 @@ export class OpponentAI {
   private stepAside(dt: number, v: number): void {
     const { line, car, crowded } = this;
     const w = crowded ? 3.6 : this.haste;
-    this.verge = clamp(this.verge + (crowded || this.blocked ? 2.4 : -0.9) * dt, 0, VERGE);
+    // In a slide the tail hangs out by about this much and needs the shoulder for itself.
+    const tail = car.halfLength * Math.abs(Math.sin(car.slip));
+    this.verge = clamp(this.verge + (crowded || this.blocked ? 2.4 : -0.9) * dt, 0, Math.max(0, VERGE - tail));
     // Such a follower lags 2 / w behind, so it looks that far ahead.
     const s = car.s + (v * 2) / w;
     const way = this.wish(s) - line.offsetAt(s) - this.shift;
@@ -293,11 +295,11 @@ export class OpponentAI {
 
   /**
    * What the edge of the road takes away from the side step at a station, metres: where the racing line swings out
-   * quickly, the side step comes back too late. A ramp lies beyond that edge, and next to a car the room it needs
-   * comes first.
+   * quickly, the side step comes back too late. Also with a car alongside, or that would push this one into the wall.
+   * Only a ramp lies beyond that edge.
    */
   private trim(s: number, more = 0): number {
-    if (this.ramp !== null || this.crowded) return 0;
+    if (this.ramp !== null) return 0;
     const d = this.line.offsetAt(s) + this.shift + more;
     return this.line.clampOffset(s, d, this.verge, Math.min(0.5, 0.4 * Math.abs(this.shift))) - d;
   }
@@ -314,7 +316,9 @@ export class OpponentAI {
     // By the time the car is there the side step has moved on.
     const more = this.shiftRate * later;
     const e = this.trim(s, more);
-    return k / (1 + k * (this.shift + more + e)) - (this.trim(s + h, more) - 2 * e + this.trim(s - h, more)) / (h * h);
+    // The side step also moves on between the three places. Left out, a quick one along the edge looks like a sharp bend.
+    const step = (this.shiftRate * h) / Math.max(this.car.speed, 4);
+    return k / (1 + k * (this.shift + more + e)) - (this.trim(s + h, more + step) - 2 * e + this.trim(s - h, more - step)) / (h * h);
   }
 
   /** The path at this moment: racing line, side step, and the small wandering of a human hand. */

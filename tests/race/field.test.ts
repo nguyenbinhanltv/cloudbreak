@@ -9,6 +9,7 @@ import { carFor, mixField } from '../../src/racing/field';
 import { PERSONALITIES } from '../../src/racing/OpponentAI';
 import { RaceManager } from '../../src/racing/RaceManager';
 import { HaiVan } from '../../src/tracks/HaiVan';
+import { NgoanMuc } from '../../src/tracks/NgoanMuc';
 import { RoadPath } from '../../src/world/RoadPath';
 import { HeadlessRace, HUMANS } from '../../tools/sim-kit';
 
@@ -61,6 +62,17 @@ describe('a mixed field', () => {
       touches += run.events.of('collision').filter((c) => c.data.kind === 'vehicle' && c.data.impact > 3).length;
     }
     expect(touches).toBeLessThan(6);
+  });
+
+  it('gets round the hairpins side by side without being pushed into the walls', () => {
+    const road = new RoadPath(NgoanMuc);
+    let walls = 0;
+    for (const seed of [0, 1]) {
+      const drivers = PERSONALITIES.map((_, i) => (i * 3 + seed) % PERSONALITIES.length);
+      const run = new HeadlessRace({ difficulty: 'expert', drivers, seed, cars: drivers.map((i) => carFor(PERSONALITIES[i].id)), path: road }).run(200);
+      walls += run.events.of('collision').filter((c) => c.data.kind === 'barrier').length;
+    }
+    expect(walls).toBeLessThan(4);
   });
 
   it('is beaten by a good player from the back of the grid in every car, but not every time', () => {
