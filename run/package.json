@@ -1,0 +1,13 @@
+{
+  "name": "cloudbreak-run",
+  "private": true,
+  "type": "module",
+  "description": "CLOUDBREAK in the frame of RUN. See README.md.",
+  "scripts": {
+    "build": "vite build --config vite.config.ts",
+    "deploy": "npm run build && rundot deploy --orientation landscape"
+  },
+  "dependencies": {
+    "@series-inc/rundot-game-sdk": "5.50.0"
+  }
+}

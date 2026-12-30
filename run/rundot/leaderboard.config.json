@@ -1,0 +1,16 @@
+{
+  "requiresToken": false,
+  "scoreOrder": "highest",
+  "minScore": 0,
+  "maxScore": 100000,
+  "minDurationSec": 70,
+  "maxDurationSec": 3600,
+  "modes": {
+    "snow": { "displayName": "Snow Secrets" }
+  },
+  "periods": {
+    "daily": { "displayName": "Today", "type": "daily" }
+  },
+  "antiCheat": { "enableRateLimit": true, "enableZScoreDetection": true, "minTimeBetweenSubmissionsSec": 60 },
+  "displaySettings": { "maxEntriesPerPage": 50 }
+}
