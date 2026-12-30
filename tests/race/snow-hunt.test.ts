@@ -123,7 +123,7 @@ describe('the rules', () => {
     expect(hunt.finds.length).toBeGreaterThanOrEqual(5);
   });
 
-  it('a stone, ice and a hard wall end the row', () => {
+  it('a stone, ice and a hard wall cost one step of the multiplier, not all of them', () => {
     for (const kind of ['rock', 'ice'] as const) {
       const { hunt, car, drive } = run();
       hunt.snapshot.chain = 9;
@@ -136,7 +136,7 @@ describe('the rules', () => {
       const { points } = hunt.snapshot;
       drive(pile.s + 1, () => pile.d);
       expect(pile.burst).toBeGreaterThan(0);
-      expect(hunt.snapshot).toMatchObject({ chain: 0, multiplier: 1, points });
+      expect(hunt.snapshot).toMatchObject({ chain: 4, multiplier: 2, points });
       if (kind === 'ice') expect(car.physics.slick).toBeGreaterThan(0.3);
     }
     const { hunt } = run();
@@ -144,7 +144,22 @@ describe('the rules', () => {
     hunt.bumped(2);
     expect(hunt.snapshot.multiplier).toBe(3);
     hunt.bumped(9);
-    expect(hunt.snapshot.multiplier).toBe(1);
+    expect(hunt.snapshot).toMatchObject({ chain: 4, multiplier: 2 });
+    hunt.bumped(9);
+    hunt.bumped(9);
+    expect(hunt.snapshot).toMatchObject({ chain: 0, multiplier: 1 });
+  });
+
+  it('a long row does not make up for a mistake at the top', () => {
+    const { hunt, drive } = run();
+    hunt.snapshot.chain = 16;
+    hunt.snapshot.multiplier = MOST;
+    const good = hunt.piles.find((p) => p.kind === 'gift')!;
+    drive(good.s + 1, () => good.d);
+    expect(good.burst).toBeGreaterThan(0);
+    expect(hunt.snapshot).toMatchObject({ chain: 16, multiplier: MOST });
+    hunt.bumped(9);
+    expect(hunt.snapshot).toMatchObject({ chain: 12, multiplier: MOST - 1 });
   });
 
   it('show the saola to those who followed the prints, once, and to nobody else', () => {
@@ -183,9 +198,11 @@ describe('the rules', () => {
     expect(slow.hunt.avalanche.phase).toBe('chasing');
     expect(slow.hunt.snapshot.gap).toBeGreaterThan(20);
     slow.car.reset(2560, 0, 0);
+    slow.hunt.snapshot.chain = 13;
+    slow.hunt.snapshot.multiplier = 4;
     let deepest = 0;
     for (let i = 0; i < 60 && slow.hunt.avalanche.phase === 'chasing'; i++) slow.wait(0.25);
-    expect(slow.hunt.snapshot.buried).toBe(true);
+    expect(slow.hunt.snapshot).toMatchObject({ buried: true, chain: 0, multiplier: 1 });
     deepest = slow.car.physics.mire;
     expect(deepest).toBe(1);
     slow.wait(40);

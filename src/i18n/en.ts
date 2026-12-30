@@ -131,7 +131,7 @@ export const en = {
     },
     tips: [
       'Look at a heap before you hit it: a ribbon, a glow, blue splinters or a dark stone looks out of most of them.',
-      'Every four good things in a row raise your multiplier. A rock, ice or the avalanche ends the row.',
+      'Every four good things raise your multiplier by a step. A rock, ice or a hard wall takes a step away, the avalanche takes all of them.',
       'Follow the glowing hoofprints. Four trails, and something waits for you before the finish.',
       'The avalanche breaks loose after the hairpin. Watch the mirror and keep your foot down.',
       'Snow slides come from the right. Stay left, and stay calm.',

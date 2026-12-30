@@ -126,7 +126,7 @@ export const vi: Messages = {
     },
     tips: [
       'Nhìn đống tuyết trước khi lao vào: phần lớn đều để lộ một dải ruy băng, chút ánh lửa, mảnh băng xanh hay mỏm đá sẫm.',
-      'Cứ bốn thứ tốt liên tiếp thì hệ số điểm tăng một bậc. Trúng đá, băng hay bị vùi là mất chuỗi.',
+      'Cứ bốn thứ tốt thì hệ số điểm tăng một bậc. Trúng đá, băng hay đâm vào tường thì tụt một bậc, bị vùi thì mất hết.',
       'Lần theo những dấu chân phát sáng. Đủ bốn đoạn thì có gì đó đợi bạn trước vạch đích.',
       'Tuyết lở ngay sau khúc cua tay áo. Nhìn gương chiếu hậu và giữ ga.',
       'Các dòng tuyết đổ xuống từ bên phải. Giữ bên trái và bình tĩnh.',
