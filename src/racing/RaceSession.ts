@@ -241,6 +241,7 @@ export class RaceSession {
     this.photographer?.onEvent(name, payload);
     if (name === 'snow:pile' && (payload as GameEventMap['snow:pile']).kind === 'rock') this.chase.hit(9);
     else if (name === 'snow:avalanche' && (payload as GameEventMap['snow:avalanche']).phase === 'buried') this.chase.hit(14);
+    else if (name === 'snow:omen' && (payload as GameEventMap['snow:omen']).phase === 'crack') this.chase.hit(5);
     const me = this.race?.player.id;
     if (!('vehicle' in payload) || payload.vehicle !== me) return;
     const { chase } = this;
