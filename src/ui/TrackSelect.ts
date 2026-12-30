@@ -1,8 +1,12 @@
 import type { Difficulty, GameMode, TrackCard, TrackRecord } from '../core/types';
 import { say, t } from '../i18n';
+import { BOARD_ROWS, SNOW_PLACE } from '../config/GameConfig';
+import { dayOf } from '../racing/SnowHunt';
+import { albumCount } from './AlbumScreen';
+import { BoardPanel } from './BoardPanel';
 import { button, ChoiceRow, heading, RadioGroup, strokes } from './controls';
 import { fill, h, named } from './dom';
-import { formatDistance, formatTime, titleCase } from './format';
+import { formatDistance, formatInt, formatTime, titleCase } from './format';
 import { trackOf } from './MainMenu';
 import { trackOutline } from './outline';
 import type { Screen, Shell } from './screen';
@@ -113,6 +117,10 @@ export class SetupScreen implements Screen {
   private readonly difficulty: ChoiceRow<Difficulty>;
   private readonly opponents: ChoiceRow<number>;
   private readonly weather: ChoiceRow<string>;
+  /** Snow mode only: the snow of the day, or another one each time. */
+  private readonly snow: ChoiceRow<boolean>;
+  private readonly album: HTMLButtonElement;
+  private readonly board = new BoardPanel();
   private readonly go: HTMLButtonElement;
   /** Mode to return to when the page was opened for a challenge and left without starting it. */
   private before: GameMode | null = null;
@@ -136,12 +144,20 @@ export class SetupScreen implements Screen {
       label: t.setup.weather, value: selection.weatherId, options: catalog.weathers.map((w) => ({ value: w.id, label: t.weathers[w.id] ?? w.id })),
       change: (value) => (selection.weatherId = shell.weathers[selection.trackId] = value),
     });
+    this.snow = new ChoiceRow({
+      label: t.snow.row, value: shell.snowToday, options: [{ value: true, label: t.snow.today }, { value: false, label: t.snow.fresh }], note: '',
+      change: (value) => {
+        shell.snowToday = value;
+        this.sync();
+      },
+    });
+    this.album = button('', () => shell.open('album'));
     this.go = button(t.setup.start, () => shell.startRace(), { kind: 'primary', sound: 'start' });
     this.el = h('section', { class: 'page', 'aria-label': t.setup.title },
       h('div', 'column',
         heading(t.setup.title, () => this.back(), this.title),
-        h('div', 'rows', this.mode.el, this.difficulty.el, this.opponents.el, this.weather.el)),
-      h('div', 'actions', this.go),
+        h('div', 'rows', this.mode.el, this.difficulty.el, this.opponents.el, this.weather.el, this.snow.el), this.board.el),
+      h('div', 'actions', this.go, this.album),
     );
   }
 
@@ -156,13 +172,13 @@ export class SetupScreen implements Screen {
   }
 
   opened(): void {
-    const { selection } = this.shell;
+    const { selection, catalog } = this.shell;
     this.mode.set(selection.mode);
     this.difficulty.set(selection.difficulty);
     this.opponents.set(selection.opponents);
+    this.weather.offer((id) => catalog.weathers.find((w) => w.id === id)?.only?.includes(selection.trackId) ?? true);
     this.weather.set(selection.weatherId);
-    const track = trackOf(this.shell);
-    this.title.textContent = `${titleCase(track.name)}, ${formatDistance(track.length)}`;
+    this.snow.set(this.shell.snowToday);
     this.sync();
   }
 
@@ -180,5 +196,18 @@ export class SetupScreen implements Screen {
     const { mode } = this.shell.selection;
     this.mode.setNote(t.modes[mode].rule);
     this.difficulty.hidden = this.opponents.hidden = MODES[mode].solo;
+    const snow = mode === 'snow';
+    this.weather.hidden = snow;
+    this.snow.hidden = this.album.hidden = !snow;
+    // This mode has a road of its own, whichever is chosen for the others.
+    const track = trackOf(this.shell, snow ? SNOW_PLACE.trackId : undefined);
+    this.title.textContent = `${titleCase(track.name)}, ${formatDistance(track.length)}`;
+    const { board, snowToday } = this.shell;
+    if (snow && snowToday && board) void this.board.show(board.top(BOARD_ROWS));
+    else this.board.hide();
+    if (!snow) return;
+    this.album.textContent = `${t.snow.album} ${albumCount(this.shell)}`;
+    const best = this.shell.snowToday ? this.shell.bestOfDay(dayOf(new Date())) : null;
+    this.snow.setNote(best !== null ? t.snow.todayBest(formatInt(best)) : this.shell.snowToday ? t.snow.todayNote : t.snow.freshNote);
   }
 }

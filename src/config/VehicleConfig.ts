@@ -390,13 +390,16 @@ export function airDrag({ power, topSpeed, rolling }: VehicleTuning['engine']): 
   return (power / topSpeed - rolling) / (topSpeed * topSpeed);
 }
 
+/** Share of the grip that a road white from edge to edge takes away: far less than in nature, or nobody would get up the pass. */
+const SNOW_LOSS = 0.34;
+
 /**
  * Cornering limit of all four tyres on asphalt, m/s². `load` is the force on the road against the weight: a car that is
- * light over a crest corners less, one in a dip a little more.
+ * light over a crest corners less, one in a dip a little more. `snow` 0..1 is what lies on the road.
  */
-export function tyreGrip({ engine, grip }: VehicleTuning, speed: number, wetness: number, load: number): number {
+export function tyreGrip({ engine, grip }: VehicleTuning, speed: number, wetness: number, load: number, snow = 0): number {
   const press = load < 1 ? 0.55 + 0.45 * load : Math.min(1.1, 1 + 0.2 * (load - 1));
-  return (grip.base + grip.downforce * Math.min(1.35, (speed / engine.topSpeed) ** 2)) * (1 - grip.wetLoss * wetness) * press;
+  return (grip.base + grip.downforce * Math.min(1.35, (speed / engine.topSpeed) ** 2)) * (1 - grip.wetLoss * wetness) * (1 - SNOW_LOSS * snow) * press;
 }
 
 /** Downward pull on a car whose wheels are on the road, m/s². */

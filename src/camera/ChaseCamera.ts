@@ -61,6 +61,8 @@ export class ChaseCamera {
   private fresh = true;
   private readonly coord = { s: 0, d: 0 };
   private readonly target = new Vector3();
+  private drawn: Vector3 | null = null;
+  private drawnBy = 0;
   private readonly quaternion = new Quaternion();
   private readonly offset = new Vector3();
 
@@ -96,6 +98,18 @@ export class ChaseCamera {
     this.energy = Math.min(1, this.energy + clamp(impact / 16, 0, 0.8) * this.calm);
   }
 
+  /** Something large comes near: the ground trembles for as long as this is called. `strength` 0..1. */
+  rumble(strength: number, dt: number): void {
+    const level = 0.34 * strength * strength * this.calm;
+    if (this.energy < level) this.energy = Math.min(level, this.energy + dt * 2.4);
+  }
+
+  /** Turns the eyes a little towards something beside the road, `strength` 0..1; null looks ahead again. */
+  lookAt(point: Vector3 | null, strength = 1): void {
+    this.drawn = point;
+    this.drawnBy = strength;
+  }
+
   /** Short push when boost lights or climbs a level. */
   kick(strength: number): void {
     this.distance.velocity += strength * 1.7 * this.calm;
@@ -123,7 +137,8 @@ export class ChaseCamera {
     const trust = 1 - smoothstep(0.9, 1.6, misaligned);
     const glance = clamp(bend * 0.3, -0.21, 0.21) * trust;
     const yawTarget = heading - slide * 0.72 + glance;
-    const lookTarget = heading - slide * 0.95 + clamp(bend * 0.42, -0.3, 0.3) * trust;
+    let lookTarget = heading - slide * 0.95 + clamp(bend * 0.42, -0.3, 0.3) * trust;
+    if (this.drawn) lookTarget += clamp(wrapAngle(Math.atan2(t.position.x - this.drawn.x, t.position.z - this.drawn.z) - heading), -0.34, 0.34) * 0.7 * this.drawnBy * trust;
 
     // The rig pitches with the road, also in the air: the landing spot has to stay in view on a downhill jump.
     const slope = Math.atan(path.lookup(path.grade, t.s + 4));

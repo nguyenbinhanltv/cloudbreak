@@ -5,3 +5,4 @@ dist/
 blender/cache/
 screenshots/
 __pycache__/
+run/public/cdn-assets/

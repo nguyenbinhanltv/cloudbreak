@@ -124,6 +124,7 @@ export class Birds implements Mover {
     g.setIndex(index);
     this.mesh = new Mesh(g, new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: DoubleSide, flatShading: true }));
     this.mesh.name = 'oquyho-birds';
+    this.mesh.material.userData.snowless = true;
     this.mesh.frustumCulled = false;
     kit.add(this.mesh);
     kit.animate(this);

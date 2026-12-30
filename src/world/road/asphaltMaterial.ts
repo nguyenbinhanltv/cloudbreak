@@ -33,6 +33,10 @@ varying vec4 vSite;
 varying vec2 vRoadUv;
 varying vec3 vRoadWorld;
 varying vec3 vRoadRight;
+#ifdef SNOW
+attribute float aSnow;
+varying float vSnow;
+#endif
 `;
 
 const MAIN_VERTEX = /* glsl */ `
@@ -42,6 +46,9 @@ vSite = aSite;
 vRoadUv = uv;
 vRoadWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vRoadRight = vec3(-aDir.y, 0.0, aDir.x);
+#ifdef SNOW
+vSnow = aSnow;
+#endif
 `;
 
 const PARS_FRAGMENT = /* glsl */ `
@@ -79,6 +86,13 @@ float hash11(float n) { return fract(sin(n * 127.1 + 11.7) * 43758.5453); }
 
 float gWet;
 float gPuddle;
+#ifdef SNOW
+varying float vSnow;
+// Share of the asphalt that lies under snow, how hard wheels have pressed it, and the slope of its surface.
+float gSnow;
+float gPacked;
+vec2 gDrift;
+#endif
 vec4 gOrm;
 `;
 
@@ -104,6 +118,35 @@ float litter = mix(litterBed, smoothstep(0.0, 0.16, litterOrm.b - 1.0 + litterBe
 roadColor = mix(roadColor, texture2D(uLitter, uvL).rgb * ${vec3(e.colour)}, litter);
 paint *= 1.0 - litter;
 gOrm = mix(gOrm, litterOrm, litter);
+`;
+
+/**
+ * Snow on the road: deep along the edges and on the crown of each lane, pressed flat and then worn through in the wheel
+ * paths. Those stay the darkest thing in a white land, so the road can be read from far away.
+ */
+const SNOW_FRAGMENT = /* glsl */ `
+#ifdef SNOW
+#define SNOW_OWN
+{
+  float beside = abs(laneD) - 0.86;
+  float track = exp(-beside * beside / 0.2);
+  float verge = 1.0 - smoothstep(0.15, 1.7, edge + (nMid.g - 0.5) * 1.3);
+  float level = vSnow * 1.5 - 0.5 + 0.75 * verge * smoothstep(0.0, 0.25, vSnow) - track * (1.0 - 0.45 * vSnow) + (nMid.r - 0.5) * 0.7 + (nFine.g - 0.5) * 0.3;
+  gSnow = smoothstep(0.0, 0.3, level);
+  gPacked = track * (1.0 - verge);
+  vec2 uvN = vec2(rD, rS) / 5.7 + 0.11;
+  float near = 1.0 - smoothstep(0.01, 0.08, fS);
+  vec2 lumps = nFine.gg - vec2(texture2D(uNoise, uvN + vec2(0.012, 0.0)).g, texture2D(uNoise, uvN + vec2(0.0, 0.012)).g);
+  // Up from the wheel path on both sides.
+  gDrift = lumps * 1.6 * near - vec2(0.42 * track * beside * (laneD < 0.0 ? -1.0 : 1.0), 0.0);
+  vec3 snow = mix(SNOW_WHITE * (0.92 + 0.12 * nFine.r), vec3(0.50, 0.54, 0.60) * (0.85 + 0.3 * nFine.g), gPacked * 0.8);
+  roadColor = mix(roadColor, snow, gSnow);
+  gWet *= 1.0 - gSnow;
+  gPuddle *= 1.0 - gSnow;
+  paint *= 1.0 - gSnow;
+  gOrm.r = mix(gOrm.r, 1.0, gSnow);
+}
+#endif
 `;
 
 /** What the look leaves out is left out of the shader as well. */
@@ -188,6 +231,10 @@ ${dirt?.surface ? litterFragment(dirt, { width, amount, shade, crown }) : ''}
 // Water left by the rain. Traffic dries the wheel paths first, so they run ahead as lighter bands; the crown of each
 // lane, the gutters and the low spots stay dark, and only a few of them hold standing water.
 float amount = clamp(vSite.x * uWetness, 0.0, 1.0);
+#ifdef SNOW
+// What the wheels have melted.
+amount = max(amount, 0.62 * smoothstep(0.0, 0.3, vSnow));
+#endif
 float gutter = 1.0 - smoothstep(0.0, 1.7, edge + (nMid.g - 0.5) * 1.2);
 float low = nBroad.b * 0.44 + nMid.r * 0.24 + gutter * 0.24 - rut * 0.17 + (1.0 - gOrm.b) * 0.1 + nFine.g * 0.08;
 gWet = smoothstep(0.78 - amount, 1.24 - amount, low + 0.24);
@@ -195,7 +242,7 @@ gPuddle = smoothstep(1.23 - amount * 0.72, 1.28 - amount * 0.72, low + rut * 0.1
 gWet = max(gWet, gPuddle);
 roadColor *= mix(1.0, 0.5, gWet * (1.0 - 0.45 * paint));
 roadColor *= mix(1.0, 0.82, gPuddle);
-
+${SNOW_FRAGMENT}
 diffuseColor.rgb *= roadColor;
 `;
 }
@@ -205,6 +252,9 @@ float roughnessFactor = roughness * mix(gOrm.g, gOrm.g * 0.86, rut);
 roughnessFactor = mix(roughnessFactor, 0.55, paint * 0.7);
 roughnessFactor = mix(roughnessFactor, 0.34, gWet);
 roughnessFactor = mix(roughnessFactor, 0.045, gPuddle);
+#ifdef SNOW
+roughnessFactor = mix(roughnessFactor, mix(0.9, 0.5, gPacked), gSnow);
+#endif
 `;
 
 const NORMAL_FRAGMENT = /* glsl */ `
@@ -212,6 +262,9 @@ vec3 mapA = texture2D(normalMap, uvA).xyz * 2.0 - 1.0;
 vec3 mapB = texture2D(normalMap, uvB).xyz * 2.0 - 1.0;
 vec3 mapN = mix(mapA, vec3(mapB.y, mapB.x, mapB.z), swap);
 mapN.xy *= normalScale * mix(1.0, 0.45, gWet) * mix(1.0, 0.04, gPuddle) * (1.0 - 0.5 * paint);
+#ifdef SNOW
+mapN = mix(mapN, vec3(gDrift, 1.0), gSnow);
+#endif
 normal = normalize(tbn * mapN);
 `;
 
@@ -340,6 +393,7 @@ export interface AsphaltMaterial extends MeshStandardMaterial {
  *   aRoad   half width left, half width right, centre line (0 dashed, 1 solid, 2 double), side of the mountain (-1 left … 1 right)
  *   aSite   wetness, canopy cover, visible sky fraction, sunlight past the mountains
  *   aDir    road direction, x and z
+ *   aSnow   0..1 how much snow lies there; only read where the weather brings some
  */
 export function createAsphaltMaterial(textures: AsphaltTextures, reflections: boolean, look: RoadLook = {}, litter: AsphaltTextures | null = null): AsphaltMaterial {
   const material = new MeshStandardMaterial({

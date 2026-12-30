@@ -176,6 +176,7 @@ ${LEAN}`);
 	normal = normalize( normal - streamSlope.x * sideways - streamSlope.y * downwards );
 `));
   };
+  material.userData.snowless = true;
   material.customProgramCacheKey = () => 'stream-bed';
   return material;
 }

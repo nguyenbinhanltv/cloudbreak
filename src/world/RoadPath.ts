@@ -83,6 +83,8 @@ export class RoadPath {
   readonly canopy: Float64Array;
   readonly mist: Float64Array;
   readonly wetness: Float64Array;
+  /** Snow on the road, 0..1. None but in a weather that brings it. */
+  readonly snow: Float64Array;
 
   private wetnessList: AlongRoad | undefined;
 
@@ -109,6 +111,7 @@ export class RoadPath {
     this.canopy = this.blendZones('canopy', 30);
     this.mist = this.blendZones('mist', 70);
     this.wetness = this.blendZones('wetness', 40);
+    this.snow = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       const key = this.cellKey(this.x[i], this.z[i]);
       const cell = this.cells.get(key);
@@ -223,6 +226,15 @@ export class RoadPath {
     if (list === this.wetnessList) return;
     this.wetnessList = list;
     this.wetness.set(list ? this.wetness.map((_, i) => alongAt(list, this.sMin + i * DS, 0)) : this.blendZones('wetness', 40));
+  }
+
+  /** Lays snow along the road, or clears it. Like the wetness it is asked for when the road is built. */
+  setSnow(list: AlongRoad | undefined): void {
+    for (let i = 0; i < this.count; i++) this.snow[i] = alongAt(list, this.sMin + i * DS, 0);
+  }
+
+  get snowy(): boolean {
+    return this.snow.some((v) => v > 0);
   }
 
   /** Linear lookup in one of the per-metre arrays. */

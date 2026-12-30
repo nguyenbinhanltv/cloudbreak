@@ -416,6 +416,11 @@ function surface(plan: TerrainPlan, tideline: number, extra: boolean): string {
 	float nearOpen = 1.0;
 	vec3 nearThrough = vec3( 0.0 );
 	float dither = wide.a + mottle - 1.0;
+	#ifdef SNOW
+		// How far leaves, stones and crowns stand up, 0..1: the highest ones look out of the snow.
+		float nearHigh = 0.5;
+		float farHigh = 0.5;
+	#endif
 	#ifndef LAND_FAR
 	if ( away < 1.0 ) {
 		float cut = smoothstep( 0.27, 0.42, steep + ( mottle - 0.5 ) * 0.14 );
@@ -453,6 +458,9 @@ function surface(plan: TerrainPlan, tideline: number, extra: boolean): string {
 		nearRough = mix( r1.z, r0.z, k );
 		nearOpen = mix( r1.w, r0.w, k );
 		float litter = a == 0 ? k : b == 0 ? 1.0 - k : 0.0;
+		#ifdef SNOW
+			nearHigh = mix( c1.a, c0.a, k );
+		#endif
 		float blades = a == 1 ? k : b == 1 ? 1.0 - k : 0.0;
 		// Fallen leaves differ from spot to spot, dark where they stay wet.
 		nearColor *= mix( vec3( 1.0 ), mix( ${v3(floor.spots ?? floor.tint ?? NONE)}, ${v3(floor.tint ?? NONE)}, mottle ), litter );
@@ -467,6 +475,9 @@ function surface(plan: TerrainPlan, tideline: number, extra: boolean): string {
 			nearBump = mix( nearBump, - vec3( herb.slope.x, 0.0, herb.slope.y ) * N.y * 0.85, overgrown );
 			nearRough = mix( nearRough, 0.8, overgrown );
 			nearOpen = mix( nearOpen, herb.open, overgrown );
+			#ifdef SNOW
+				nearHigh = mix( nearHigh, herb.height, overgrown );
+			#endif
 		}
 		float green = clamp( overgrown + 0.6 * blades, 0.0, 1.0 );
 		nearColor *= mix( vec3( 1.0 ), patchTint, 0.3 * ( litter + blades ) ) * ( 0.74 + 0.5 * mottle );
@@ -572,7 +583,13 @@ function surface(plan: TerrainPlan, tideline: number, extra: boolean): string {
 			farOpen = mix( farOpen, r0.w, gap );
 			farSun = mix( farSun, 1.0, gap );
 			landThrough *= 1.0 - gap;
+			#ifdef SNOW
+				height = mix( height, 0.5, gap );
+			#endif
 		}
+		#ifdef SNOW
+			farHigh = height;
+		#endif
 	}
 
 	color = mix( nearColor, farColor, away );
@@ -595,6 +612,28 @@ function surface(plan: TerrainPlan, tideline: number, extra: boolean): string {
 	float seep = rock * smoothstep( 0.3, 0.8, flow ) * wet;
 	color *= 1.0 - 0.45 * seep;
 	rough = mix( rough, 0.38, seep * 0.7 );
+
+	#ifdef SNOW
+	#define SNOW_OWN
+	{
+		// Steep ground holds snow on its ledges only, and less of it falls through a closed wood.
+		// Whole mountains are coarser than the ground at the road: from afar their steep sides keep some of it.
+		float coarse = 0.2 * smoothstep( 250.0, 1600.0, far );
+		float holds = smoothstep( 0.52 - coarse, 0.76 - coarse, mix( N.y, normalize( N + bump ).y, 0.5 ) + ( mottle - 0.5 ) * 0.22 );
+		float thick = snowDepth( P.y ) * holds * ( 0.75 + 0.5 * mottle ) * mix( 1.0, 0.8 + 0.2 * landLight, forest );
+		float close = smoothstep( 0.0, 0.3, thick * 1.2 - nearHigh );
+		// On a wood seen from above it lies on the crowns and leaves the gaps between them dark.
+		float wood = smoothstep( 0.12, 0.62, thick * 1.05 + ( farHigh - 0.5 ) * 0.9 - 0.42 );
+		float lies = mix( close, wood, away );
+		color = mix( color, SNOW_WHITE * ( 0.93 + 0.1 * mottle ), lies );
+		bump *= 1.0 - 0.7 * lies * ( 1.0 - 0.6 * away );
+		rough = mix( rough, 0.86, lies );
+		open = mix( open, 1.0, 0.6 * lies * ( 1.0 - away ) );
+		nearOpen = mix( nearOpen, 1.0, lies );
+		shine = mix( shine, 0.8, lies );
+		landThrough *= 1.0 - lies;
+	}
+	#endif
 
 	landNormal = normalize( N + bump );
 	landRough = clamp( rough, 0.2, 1.0 );

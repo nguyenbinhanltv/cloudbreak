@@ -29,6 +29,14 @@ const FRAGMENT = /* glsl */ `
 ${FRAGMENT_PARS}
 varying vec2 vUvM;
 varying float vStrength;
+uniform float uSnow;     // 1: the road is white
+
+float strengthOfTrack( float edge, float scratch ) {
+  // Blocks of the tread, too fine to be seen from far away.
+  float tread = 0.5 + 0.5 * sin( vUvM.y * 42.0 + abs( vUvM.x ) * 5.0 );
+  tread = mix( tread, 0.5, smoothstep( 0.02, 0.08, fwidth( vUvM.y ) ) );
+  return clamp( vStrength * edge, 0.0, 1.0 ) * ( 0.42 + 0.22 * tread + 0.18 * scratch );
+}
 
 void main() {
   float x = abs( vUvM.x );
@@ -39,7 +47,10 @@ void main() {
   float worn = texture2D( uNoise, vec2( vUvM.x * 0.06, vUvM.y * 0.21 ) ).g;
   float body = press * mix( 0.62, 1.12, scratch ) * smoothstep( 0.1, 0.62, worn + vStrength * 0.75 );
   alpha = clamp( vStrength * edge * body, 0.0, 1.0 ) * 0.66;
-  color = vec3( 0.012, 0.0115, 0.0115 ) * ( uSunLight * 0.35 + uSkyLight );
+  // In snow a tyre presses a smooth, bluish groove down to the wet road.
+  float groove = strengthOfTrack( edge, scratch );
+  alpha = mix( alpha, groove, uSnow );
+  color = mix( vec3( 0.012, 0.0115, 0.0115 ), vec3( 0.20, 0.23, 0.28 ), uSnow ) * ( uSunLight * 0.35 + uSkyLight );
   ${FRAGMENT_END}
 }
 `;
@@ -86,6 +97,7 @@ export class SkidMarks {
   readonly mesh: Mesh<InstancedBufferGeometry>;
   private readonly layer: InstancedLayer;
   private readonly ring = { value: new Vector2() };
+  private readonly white = { value: 0 };
   private readonly tracks: TyreTrack[] = [];
   private readonly scratch = emptySection();
   private serial = 0;
@@ -108,7 +120,7 @@ export class SkidMarks {
         shared: uniforms,
         vertex: VERTEX,
         fragment: FRAGMENT,
-        uniforms: { uRing: this.ring },
+        uniforms: { uRing: this.ring, uSnow: this.white },
         decal: true,
         side: DoubleSide,
       }),
@@ -116,6 +128,11 @@ export class SkidMarks {
     });
     this.mesh = this.layer.mesh;
     this.ring.value.y = this.layer.capacity;
+  }
+
+  /** 0..1: marks are grooves in snow and not rubber on asphalt. */
+  set snow(amount: number) {
+    this.white.value = amount;
   }
 
   /** Index to pass to `track`, one per tyre. */

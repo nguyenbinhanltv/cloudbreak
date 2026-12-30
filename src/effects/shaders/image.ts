@@ -125,6 +125,31 @@ void main() {
 }
 `;
 
+/** A rear-view mirror over the picture: another view, swapped left and right, behind rounded corners. */
+export const MIRROR = /* glsl */ `
+varying vec2 vUv;
+uniform sampler2D uScene;
+uniform float uExposure;
+uniform vec2 uSize;       // CSS pixels
+uniform float uStrength;  // 0 gone, 1 there
+uniform vec4 uGain;
+uniform vec4 uShade;
+uniform vec4 uShine;
+${FILM_TONE}
+
+void main() {
+	vec2 p = abs( vUv - 0.5 ) * uSize;
+	float corner = min( uSize.y * 0.32, 16.0 );
+	float edge = length( max( p - uSize * 0.5 + corner, 0.0 ) ) - corner;
+	vec3 color = max( texture( uScene, vec2( 1.0 - vUv.x, vUv.y ) ).rgb, 0.0 ) * uExposure;
+	vec3 film = filmGrade( color, uGain, uShade, uShine );
+	// Glass darkens towards its frame.
+	film *= mix( 0.62, 0.96, smoothstep( 0.0, 12.0, - edge ) );
+	gl_FragColor = vec4( film, uStrength * ( 1.0 - smoothstep( - 0.8, 0.4, edge ) ) );
+	#include <colorspace_fragment>
+}
+`;
+
 export const COMPOSITE = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D uScene;

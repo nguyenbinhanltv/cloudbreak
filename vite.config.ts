@@ -24,7 +24,7 @@ const ONLY_FOR_TOOLS = ['tracks/', 'models/landmarks/houses.glb'];
  * Compressed copies of textures count only while the WebP they were made of have not changed since (tools/ktx2.py).
  * What the game never asks for is neither listed nor shipped in a build.
  */
-function assetManifest(): Plugin {
+export function assetManifest(): Plugin {
   const id = '\0virtual:assets';
   const root = join(import.meta.dirname, 'public');
   const walk = (dir: string, out: Record<string, number>): Record<string, number> => {
@@ -74,10 +74,19 @@ function assetManifest(): Plugin {
   };
 }
 
+/** `virtual:host`: what the game asks of the place it runs in (src/host/). Only the build for RUN takes the other one (run/vite.config.ts). */
+export function hostOf(place: 'web' | 'run'): Plugin {
+  return { name: 'host', resolveId: (source) => (source === 'virtual:host' ? join(import.meta.dirname, 'src/host', `${place}.ts`) : null) };
+}
+
 export default defineConfig({
   base: './',
-  plugins: [assetManifest()],
+  plugins: [assetManifest(), hostOf('web')],
   server: { host: '127.0.0.1', port: 5317, strictPort: true, watch: { ignored: ['**/blender/**', '**/docs/**'] } },
   build: { target: 'es2023', assetsInlineLimit: 0, chunkSizeWarningLimit: 1200 },
-  test: { environment: 'node', include: ['tests/**/*.test.ts'], testTimeout: 60_000 },
+  test: {
+    // src/host/run.ts is tried without the SDK of RUN, which is not part of this project.
+    alias: { '@series-inc/rundot-game-sdk/api': join(import.meta.dirname, 'tools/run-standin.ts') },
+    environment: 'node', include: ['tests/**/*.test.ts'], testTimeout: 60_000,
+  },
 } as Parameters<typeof defineConfig>[0]);

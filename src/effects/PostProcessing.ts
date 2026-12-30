@@ -32,7 +32,7 @@ import type { GraphicsPreset } from '../config/GraphicsConfig';
 import type { WeatherPreset } from '../config/WeatherPresets';
 import { installAtmosphere } from '../world/atmosphere';
 import { bakeMaterial, screenTriangle } from '../world/shaders/skyBake';
-import { BLOOM_DOWN, BLOOM_FIRST, BLOOM_UP, COMPOSITE, OCCLUSION, OCCLUSION_BLUR } from './shaders/image';
+import { BLOOM_DOWN, BLOOM_FIRST, BLOOM_UP, COMPOSITE, MIRROR, OCCLUSION, OCCLUSION_BLUR } from './shaders/image';
 import { filmMid } from './shaders/tone';
 
 /** The first is a quarter of the picture in both directions, every further one half of the one before. */
@@ -70,6 +70,9 @@ export class PostProcessing {
   private readonly occlude: ShaderMaterial;
   private readonly soften: ShaderMaterial;
   private readonly composite: ShaderMaterial;
+  private readonly reflect: ShaderMaterial;
+  private glass: WebGLRenderTarget | null = null;
+  private readonly before = new Vector4();
   private readonly lens = new Vector4();
   private readonly motion = new Vector4();
   /** Where the card can, 32 instead of 64 bits per sample: with multisampling that halves the largest cost of a frame. */
@@ -108,6 +111,9 @@ export class PostProcessing {
       uBoost: { value: 0 }, uExposure: { value: 1 }, uVignette: { value: 0.2 }, uBloomAmount: { value: 0.05 }, uGrain: { value: 0 },
       uGain: { value: new Vector4(1, 1, 1, 1.28) }, uShade: { value: new Vector4(1, 1, 1, 1) }, uShine: { value: new Vector4(1, 1, 1, filmMid(1.28)) },
     }, features);
+    const { uGain, uShade, uShine } = this.composite.uniforms;
+    this.reflect = bakeMaterial(MIRROR, { uScene: image(), uExposure: { value: 1 }, uSize: { value: new Vector2(1, 1) }, uStrength: { value: 1 }, uGain, uShade, uShine });
+    this.reflect.transparent = true;
   }
 
   /** Pixels of the picture. The canvas may have more: the last pass fills it whatever its size. */
@@ -193,6 +199,43 @@ export class PostProcessing {
     this.pass(this.composite, null);
   }
 
+  /**
+   * A second, small picture over the finished one: the view of `camera`, left and right swapped as in a mirror. `box` is its
+   * place in CSS pixels from the lower left corner. With `fresh` off the last view is shown again.
+   */
+  mirror(scene: Scene, camera: PerspectiveCamera, box: Vector4, strength: number, fresh: boolean): void {
+    if (!this.quality.post) return;
+    const { renderer } = this;
+    const [w, h] = [Math.round(box.z * 1.25), Math.round(box.w * 1.25)];
+    let { glass } = this;
+    if (!glass || glass.width !== w || glass.height !== h) {
+      glass?.dispose();
+      glass = this.glass = colour(w, h, { samples: this.quality.msaa, depthBuffer: true, ...this.packed });
+      fresh = true;
+    }
+    if (fresh) {
+      const shadows = renderer.shadowMap.autoUpdate;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.setRenderTarget(glass);
+      renderer.render(scene, camera);
+      renderer.shadowMap.autoUpdate = shadows;
+    }
+    const u = this.reflect.uniforms;
+    u.uScene.value = glass.texture;
+    u.uExposure.value = this.exposure;
+    u.uSize.value.set(box.z, box.w);
+    u.uStrength.value = strength;
+    renderer.getViewport(this.before);
+    const { autoClear } = renderer;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(null);
+    renderer.setViewport(box);
+    this.quad.material = this.reflect;
+    renderer.render(this.quad, this.flat);
+    renderer.setViewport(this.before);
+    renderer.autoClear = autoClear;
+  }
+
   private spreadLight(source: WebGLRenderTarget): void {
     const { bloom, first, down, up } = this;
     first.uniforms.uMap.value = source.texture;
@@ -223,6 +266,8 @@ export class PostProcessing {
   private release(): void {
     this.target?.depthTexture?.dispose();
     this.target?.dispose();
+    this.glass?.dispose();
+    this.glass = null;
     for (const t of this.bloom) t.dispose();
     for (const t of this.occlusion ?? []) t.dispose();
     this.target = this.occlusion = this.historyColor = this.historyDepth = null;
@@ -232,7 +277,7 @@ export class PostProcessing {
   dispose(): void {
     this.release();
     this.quad.geometry.dispose();
-    for (const m of [this.first, this.down, this.up, this.occlude, this.soften, this.composite]) m.dispose();
+    for (const m of [this.first, this.down, this.up, this.occlude, this.soften, this.composite, this.reflect]) m.dispose();
   }
 }
 

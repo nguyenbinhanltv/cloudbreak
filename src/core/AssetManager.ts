@@ -16,6 +16,7 @@ import {
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import manifest from 'virtual:assets';
+import host from 'virtual:host';
 import { blockTable, type BlockFamily } from './ktx2/formats';
 import type { Transcoder, Unpacked } from './ktx2/Transcoder';
 import { within } from './patience';
@@ -120,6 +121,12 @@ export class AssetManager {
     const name = path.replace(/^\//, '');
     const version = manifest[name]?.[1];
     return this.base + name + (version ? `?v=${version}` : '');
+  }
+
+  /** Where to fetch a file. A frame may keep the shipped ones elsewhere. */
+  private async address(path: string): Promise<string> {
+    const name = path.replace(/^\//, '');
+    return host.locate && manifest[name] ? host.locate(name) : this.url(path);
   }
 
   /** The cached original. Clone the scene (or use its geometry) instead of adding it twice. */
@@ -295,7 +302,7 @@ export class AssetManager {
       stop.abort(new Error('no answer'));
     }, 1000);
     try {
-      const response = await fetch(this.url(path), { signal: stop.signal });
+      const response = await fetch(await this.address(path), { signal: stop.signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       this.arrived();
       if (!response.body) return await response.blob();

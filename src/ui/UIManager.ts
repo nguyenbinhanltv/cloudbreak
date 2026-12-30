@@ -1,12 +1,16 @@
+import host from 'virtual:host';
 import './styles.css';
 import './hud.css';
 import './season.css';
 import type { VehicleSpec } from '../config/VehicleConfig';
+import type { Store } from '../host/Host';
 import { language, setLanguage, t, type Language } from '../i18n';
 import type { Championship } from '../racing/Championship';
+import { dayOf } from '../racing/SnowHunt';
 import type {
   GameCatalog, GameEventMap, GameEventName, GameMode, QualityLevel, RaceConfig, RaceResults, RaceSnapshot, RawInput, Settings, TrackCard, TrackRecord,
 } from '../core/types';
+import { AlbumScreen } from './AlbumScreen';
 import { CeremonyScreen } from './CeremonyScreen';
 import { h, svg } from './dom';
 import { DriftLesson } from './DriftLesson';
@@ -66,6 +70,8 @@ export interface UIOptions {
   championship: Championship;
   /** The record of one car, or the best of all of them. */
   records: (trackId: string, mode: GameMode, vehicleId?: string) => TrackRecord | null;
+  finds: Readonly<Record<string, number>>;
+  bestOfDay: (day: string) => number | null;
 }
 
 /** Set once the player has chosen about automatic acceleration on the touch controls of this device. */
@@ -73,16 +79,16 @@ const TOUCH_KEY = 'vetnang.touch.v1';
 
 function storedTouchChoice(): boolean {
   try {
-    return localStorage.getItem(TOUCH_KEY) !== null;
+    return storage()?.getItem(TOUCH_KEY) != null;
   } catch {
     return false;
   }
 }
 
 /** Reading the property alone can fail where a browser forbids to store anything. */
-function storage(): Storage | null {
+function storage(): Store | null {
   try {
-    return localStorage;
+    return host.store ?? localStorage;
   } catch {
     return null;
   }
@@ -132,8 +138,8 @@ export class UIManager {
   /** What had the focus when a page was left for another one on top of it. */
   private readonly memory = new Map<ScreenName, Element | null>();
   private readonly coarse = window.matchMedia('(pointer: coarse)');
-  /** An upright phone or tablet, or a slim window on a computer. The style sheet asks `data-turn`, so this is the only place that decides. */
-  private readonly narrow = window.matchMedia('(orientation: portrait) and (pointer: coarse), (orientation: portrait) and (max-width: 800px)');
+  /** An upright phone or tablet, or a slim window on a computer. The style sheet asks `data-turn`, so this is the only place that decides. A frame asks the player to turn the phone by itself. */
+  private readonly narrow = window.matchMedia(host.framed ? 'not all' : '(orientation: portrait) and (pointer: coarse), (orientation: portrait) and (max-width: 800px)');
   private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   private snapshot: RaceSnapshot | null = null;
@@ -166,6 +172,10 @@ export class UIManager {
       settings: this.settings,
       championship: o.championship,
       record: o.records,
+      finds: o.finds,
+      bestOfDay: o.bestOfDay,
+      snowToday: true,
+      board: host.board,
       open: (name) => this.open(name),
       back: () => this.back(),
       autoAccelerates: () => this.autoAccelerates(),
@@ -173,7 +183,10 @@ export class UIManager {
         this.settings.controls.autoAccelerate = on;
         if (this.touchOn()) this.keepTouchChoice();
       },
-      startRace: () => o.actions.startRace({ ...selection, opponents: MODES[selection.mode].solo ? 0 : selection.opponents }),
+      startRace: () => o.actions.startRace({
+        ...selection, opponents: MODES[selection.mode].solo ? 0 : selection.opponents,
+        ...(selection.mode === 'snow' && this.shell.snowToday && { daily: dayOf(new Date()) }),
+      }),
       applySettings: () => {
         o.actions.applySettings(structuredClone(this.settings));
         this.adopt();
@@ -226,8 +239,12 @@ export class UIManager {
 
   private buildPages(): Pages {
     const { shell } = this;
+    const prepare = (mode: GameMode): void => {
+      this.screens.setup.prepare(mode);
+      this.open('setup');
+    };
     return {
-      main: new MainMenu(shell),
+      main: new MainMenu(shell, () => prepare('snow')),
       tracks: new TracksScreen(shell),
       setup: new SetupScreen(shell),
       vehicles: new VehiclesScreen(shell),
@@ -237,8 +254,7 @@ export class UIManager {
           this.open('season');
           return;
         }
-        this.screens.setup.prepare(mode);
-        this.open('setup');
+        prepare(mode);
       }),
       settings: new SettingsScreen(shell),
       pause: new PauseScreen(shell, () => {
@@ -252,6 +268,7 @@ export class UIManager {
       photo: new PhotoScreen(shell),
       season: new SeasonScreen(shell),
       podium: new CeremonyScreen(shell),
+      album: new AlbumScreen(shell),
     };
   }
 
@@ -398,7 +415,7 @@ export class UIManager {
     this.closeAll();
     this.overlays.clear();
     this.setHud(false);
-    this.loading.show(track, config?.season);
+    this.loading.show(track, config);
     this.navigator.wake();
   }
 
@@ -417,13 +434,14 @@ export class UIManager {
     this.overlays.intro(track, config);
   }
 
-  showHUD(): void {
+  /** `mirror`: this graphics level draws a rear-view mirror in the snow mode. */
+  showHUD(mirror = false): void {
     this.closeAll();
     this.overlays.clear();
     this.setHud(true);
     // The cards of the real catalogue are whole vehicle specifications.
     const car = this.catalog.vehicles.find((v) => v.id === this.selection.vehicleId) as Partial<VehicleSpec> | undefined;
-    this.hud.start(car?.tuning?.boost.need);
+    this.hud.start(car?.tuning?.boost.need, mirror, new Set(Object.keys(this.shell.finds)));
     this.drift.restart();
     this.races++;
     this.onTurn();
@@ -453,7 +471,8 @@ export class UIManager {
     this.offerRescue((stuck && this.rolled > 0) || snapshot.wrongWay);
     const driving = !this.stack.length && (racing || snapshot.phase === 'countdown');
     this.showCoach(driving && !this.touchOn() && ((this.races <= 2 && this.rolled < 2) || (stuck && this.rolled === 0)));
-    if (!this.stack.length) this.showLesson(this.drift.update(snapshot, dt));
+    // Nobody reads about drifting with an avalanche behind them.
+    if (!this.stack.length) this.showLesson(this.drift.update(snapshot, dt) && (snapshot.hunt?.gap ?? null) === null);
     if (this.touchInput.active && (this.padLook -= dt) <= 0) {
       this.padLook = 0.3;
       if (this.navigator.padInUse()) this.setDevice('pad');
@@ -587,7 +606,7 @@ export class UIManager {
   private keepTouchChoice(): void {
     this.touchChosen = true;
     try {
-      localStorage.setItem(TOUCH_KEY, '1');
+      storage()?.setItem(TOUCH_KEY, '1');
     } catch {
       // Private browsing: the choice lasts as long as the page.
     }
@@ -656,7 +675,7 @@ export class UIManager {
   };
 
   private readonly onResize = (): void => {
-    if (this.hudOn) this.hud.map.resize();
+    if (this.hudOn) this.hud.resize();
     if (this.touchInput.active) this.touch.measure();
   };
 

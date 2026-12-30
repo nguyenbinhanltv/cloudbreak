@@ -6,6 +6,7 @@ import type { LoadingPart, TrackWorld } from '../tracks/world';
 import { ChunkManager } from './ChunkManager';
 import { Landmarks } from './Landmarks';
 import { RoadGenerator } from './RoadGenerator';
+import { laySnow } from './shaders/snow';
 import { StaticBatches } from './StaticBatches';
 import type { RoadPath } from './RoadPath';
 import { RockSystem } from './RockSystem';
@@ -110,7 +111,9 @@ export class EnvironmentManager {
     };
     const line = (part: LoadingPart): string => (world.loading?.[part] ? say(world.loading[part]) : t.loading[part]);
     await stage(WEIGHTS.weather, line('weather'), () => this.weather.load(weatherId));
-    path.setWetness(this.weather.preset.along?.wetness);
+    const { along, snow } = this.weather.preset;
+    path.setWetness(along?.wetness);
+    path.setSnow(snow && along?.snow);
     // Every part is on the list from its first step on, so that `dispose` gives back what it holds however far it came.
     await stage(WEIGHTS.terrain * 0.6, line('terrain'), () => {
       this.systems.push(this.terrain);
@@ -133,6 +136,7 @@ export class EnvironmentManager {
     await add(WEIGHTS.flora, line('flora'), new VegetationSystem());
     for (const extra of extras) await add(extra.weight ?? EXTRA_WEIGHT, extra.label ? say(extra.label) : line('landmarks'), extra);
     this.road.setWetness(Math.max(0.15, this.weather.wetness));
+    if (snow) laySnow(this.scene, this.terrain.materials, snow.cover);
     if (quality.level === 'low') this.packed = new StaticBatches(this.scene);
     this.separateShadowMaterials();
     await stage(WEIGHTS.sightlines, line('flora'), (report) => {
@@ -157,6 +161,11 @@ export class EnvironmentManager {
       if (!material) this.shadowMaterials.set(kind, (material = new MeshDepthMaterial()));
       mesh.customDepthMaterial = material;
     });
+  }
+
+  /** Height of the land, for whatever comes to stand on it later. */
+  groundAt(x: number, z: number): number {
+    return this.terrain.heightAt(x, z);
   }
 
   update(dt: number, camera: PerspectiveCamera, player: Focus): void {

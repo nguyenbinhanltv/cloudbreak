@@ -46,6 +46,8 @@ const COAST: HorizonPlan = {
 };
 /** Light from a sea of clouds comes back from below almost as strongly as it fell in. */
 const CLOUD_BOUNCE: RGB = [0.42, 0.43, 0.44];
+/** The same from a land under snow, with the dark woods in it. */
+const SNOW_BOUNCE: RGB = [0.46, 0.48, 0.52];
 
 /**
  * Light and air of one weather. Everything derives from a single model of the sky, so sun, fill light, reflections,
@@ -87,6 +89,7 @@ export class WeatherSystem {
   private eyes = 1;
   private dust = 1;
   private lamps: number | null = null;
+  private flakes = 0;
 
   constructor(
     private readonly renderer: WebGLRenderer,
@@ -116,6 +119,11 @@ export class WeatherSystem {
 
   get rain(): number {
     return this.preset.rain;
+  }
+
+  /** Snowflakes in the air where the player is, 0..1. */
+  get snowfall(): number {
+    return this.flakes;
   }
 
   /** 0..1 how much of the sun the camera sees past the mountains. */
@@ -163,7 +171,7 @@ export class WeatherSystem {
     this.sun.color.setRGB(direct[0] / strongest, direct[1] / strongest, direct[2] / strongest);
     this.sunPower = strongest * sun.disc * light.sun;
     this.fill.color.setRGB(...irradiance);
-    const bounce = air.clouds && air.clouds.cover > 0.8 ? CLOUD_BOUNCE : (this.plan.horizon ?? COAST).bounce;
+    const bounce = preset.snow ? SNOW_BOUNCE : air.clouds && air.clouds.cover > 0.8 ? CLOUD_BOUNCE : (this.plan.horizon ?? COAST).bounce;
     this.fill.groundColor.setRGB(
       bounce[0] * (direct[0] * sun.disc * this.sunDirection.y + irradiance[0]),
       bounce[1] * (direct[1] * sun.disc * this.sunDirection.y + irradiance[1]),
@@ -222,6 +230,7 @@ export class WeatherSystem {
     this.hazeDensity = density;
     this.along = preset.along ?? {};
     this.eyes = this.dust = 1;
+    this.flakes = preset.snow?.fall ?? 0;
     this.lamps = null;
     const { banks } = this.along;
     this.air.banks = Boolean(banks?.length);
@@ -257,7 +266,7 @@ export class WeatherSystem {
       return { x: at.x, y: land.heightAt(at.x, at.z), z: at.z, heading, length: bank.length / 2, width: bank.width / 2, height: bank.height, density: bank.density };
     });
     if (!this.shade) return;
-    await this.shade.cast(land, this.place.area, this.sunDirection, this.sunlight, (this.plan.horizon ?? COAST).bounce as RGB);
+    await this.shade.cast(land, this.place.area, this.sunDirection, this.sunlight, this.preset.snow ? SNOW_BOUNCE : ((this.plan.horizon ?? COAST).bounce as RGB));
     this.recompile();
   }
 
@@ -315,6 +324,7 @@ export class WeatherSystem {
       const near = jump ? 1 : Math.min(1, dt * 4);
       this.eyes += (alongAt(along.exposure, s, 1) - this.eyes) * near;
       this.dust += (alongAt(along.haze, s, 1) - this.dust) * near;
+      if (preset.snow) this.flakes = preset.snow.fall * alongAt(along.snowfall, s, 1);
       this.lamps = along.lamps ? alongAt(along.lamps, s, 0) : null;
       this.renderer.toneMappingExposure = this.exposure;
       air.haze = this.hazeDensity * this.dust;

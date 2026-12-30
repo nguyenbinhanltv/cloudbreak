@@ -1,9 +1,13 @@
+import host from 'virtual:host';
 import { AudioManager } from '../audio/AudioManager';
-import { DIFFICULTIES, FLOW, PLAYABLE_MODES, TRACKS, buildCatalog, pathOf } from '../config/GameConfig';
+import type { BoardPage } from '../host/Host';
+import { BOARD_ROWS, DIFFICULTIES, FLOW, PLAYABLE_MODES, SNOW_PLACE, TRACKS, buildCatalog, pathOf } from '../config/GameConfig';
 import { PAINTS, VEHICLES } from '../config/VehicleConfig';
 import { t } from '../i18n';
 import { Championship } from '../racing/Championship';
+import { SAOLA_PAGE } from '../racing/finds';
 import type { RaceSession } from '../racing/RaceSession';
+import { dayOf, drawOfDay } from '../racing/SnowHunt';
 import { hasWorld, loadWorld } from '../tracks/worlds';
 import { readKeyboard } from '../ui/keys';
 import { motion } from '../ui/motion';
@@ -19,7 +23,7 @@ import { InputManager, createRawInput, type InputAction } from './InputManager';
 import { textureLimits } from './ktx2/limits';
 import { Renderer } from './Renderer';
 import { DEFAULT_SELECTION, type SaveData } from './SaveData';
-import type { GameCatalog, GameMode, QualityLevel, RaceConfig, SeasonEntry, Settings, TrackCard, TrackRecord } from './types';
+import type { GameCatalog, GameEventMap, GameEventName, GameMode, HuntResults, QualityLevel, RaceConfig, SeasonEntry, Settings, TrackCard, TrackRecord, VehicleId } from './types';
 
 export type Stage = 'boot' | 'menu' | 'loading' | 'intro' | 'race' | 'finish' | 'results';
 
@@ -60,6 +64,8 @@ export class Game {
   private place = '';
   private config: RaceConfig;
   private finishClock = 0;
+  /** Seconds left of the slow moment with the saola. */
+  private wonder = 0;
   private hudHidden = false;
   /** Rises with every request to load or leave, so that an outdated load can tell that it is outdated. */
   private ticket = 0;
@@ -87,7 +93,7 @@ export class Game {
     this.renderer = new Renderer(canvas, this.save.settings.quality);
     this.limitTextures();
     this.catalog = buildCatalog(unfinished ? hasWorld : undefined);
-    for (const [track, id] of Object.entries(save.weathers)) if (!this.hasWeather(id)) delete save.weathers[track];
+    for (const [track, id] of Object.entries(save.weathers)) if (!this.hasWeather(id, track)) delete save.weathers[track];
     for (const [car, id] of Object.entries(save.paints)) if (!PAINTS.some((p) => p.id === id)) delete save.paints[car];
     this.config = this.validated(this.save.selection);
     this.championship = new Championship({ tracks: this.catalog.tracks, vehicles: VEHICLES, saved: save.championship, save: () => save.save() });
@@ -96,6 +102,10 @@ export class Game {
       this.ui.onEvent(name, payload);
       this.audio.onEvent(name, payload);
       this.session?.onEvent(name, payload);
+      feel(name, payload, this.session?.race.player.id);
+    });
+    this.events.on('snow:saola', ({ phase }) => {
+      if (phase === 'met' && !motion.reduced) this.wonder = FLOW.wonder;
     });
     this.events.on('finish', ({ vehicle }) => {
       if (vehicle === this.session?.race.player.id) this.onFinish();
@@ -122,6 +132,8 @@ export class Game {
       paints: save.paints,
       championship: this.championship,
       records: (trackId, mode, vehicleId) => save.record(trackId, mode, vehicleId),
+      finds: save.finds,
+      bestOfDay: (day) => save.bestOf(day),
       actions: {
         startRace: (config) => void this.startRace(config),
         startSeasonRace: (next) => void this.startSeasonRace(next),
@@ -170,6 +182,15 @@ export class Game {
       this.pause();
     });
     window.addEventListener('focus', () => (this.away = false));
+    host.watch({
+      away: (covered) => {
+        this.audio.cover(covered);
+        if (!covered) return;
+        if (this.stage === 'race') this.pause();
+        this.keepSelection(this.ui.selection);
+      },
+      back: () => this.goBack(),
+    });
     // Another tab has saved something.
     window.addEventListener('storage', () => save.adopt());
     this.toMenu();
@@ -199,8 +220,8 @@ export class Game {
     this.assets.setLimits(textureLimits(this.renderer.quality, this.renderer.gl));
   }
 
-  private hasWeather(id: string): boolean {
-    return this.catalog.weathers.some((w) => w.id === id);
+  private hasWeather(id: string, trackId: string): boolean {
+    return this.catalog.weathers.some((w) => w.id === id && (w.only?.includes(trackId) ?? true));
   }
 
   /** Old saves may name a car or track that no longer exists; names left empty take what fits the track. */
@@ -213,7 +234,7 @@ export class Game {
       trackId: track.id,
       vehicleId: car.id,
       paintId: car.id === c.vehicleId && PAINTS.some((p) => p.id === c.paintId) ? c.paintId : (this.save.paints[car.id] ?? car.paintId),
-      weatherId: track.id === c.trackId && this.hasWeather(c.weatherId) ? c.weatherId : (this.save.weathers[track.id] ?? track.weather),
+      weatherId: track.id === c.trackId && this.hasWeather(c.weatherId, track.id) ? c.weatherId : (this.save.weathers[track.id] ?? track.weather),
       mode: PLAYABLE_MODES.includes(c.mode) ? c.mode : 'quick',
       difficulty: DIFFICULTIES.includes(c.difficulty) ? c.difficulty : 'normal',
       opponents: Math.min(7, Math.max(0, Math.round(Number(c.opponents)) || 0)),
@@ -253,7 +274,7 @@ export class Game {
     if (this.stage === 'loading') return;
     const config = this.validated(request);
     this.keepSelection(config);
-    await this.enter(config);
+    await this.enter(config.mode === 'snow' ? { ...config, ...SNOW_PLACE } : config);
   }
 
   /** The last race of the season again as long as its result is open, or with `next` always the one after it. */
@@ -274,7 +295,7 @@ export class Game {
 
   private async enter(request: RaceConfig): Promise<void> {
     // Every race draws its rivals anew; driving the same one again (restart) keeps them.
-    const config = (this.config = { ...request, draw: request.draw ?? Math.floor(Math.random() * 1e9) });
+    const config = (this.config = { ...request, draw: request.draw ?? (request.daily ? drawOfDay(request.daily) : Math.floor(Math.random() * 1e9)) });
     const ticket = ++this.ticket;
     this.stage = 'loading';
     this.setPaused(false);
@@ -283,6 +304,7 @@ export class Game {
     this.audio.stopRace();
     this.ui.showLoading(this.trackCard(config.trackId), config);
     goFullscreenOnPhones();
+    host.note('race_start', { mode: config.mode, track: config.trackId });
     this.keepWayBack();
     // Let the loading screen appear before the heavy work begins.
     await nextFrames(2);
@@ -364,14 +386,14 @@ export class Game {
   private toGrid(): void {
     const session = this.session!;
     this.stage = 'race';
-    this.finishClock = 0;
+    this.finishClock = this.wonder = 0;
     this.hudHidden = false;
     this.loop.timeScale = 1;
     this.input.enabled = true;
     session.cinematic.skip();
     session.chase.snap();
     session.race.startCountdown();
-    this.ui.showHUD();
+    this.ui.showHUD(this.renderer.quality.post);
     // Nobody at the wheel: the loading took its time, and the player is somewhere else. Not every browser reports the return.
     if (this.away && !document.hasFocus()) this.pause();
   }
@@ -386,6 +408,8 @@ export class Game {
       return;
     }
     if (race) this.config = this.seasonConfig(race);
+    // Snow that has been driven through hides nothing any more, unless it is the one of the day.
+    if (this.config.mode === 'snow' && !this.config.daily) this.config = { ...this.config, draw: Math.floor(Math.random() * 1e9) };
     const ticket = ++this.ticket;
     this.setPaused(false);
     this.stage = 'loading';
@@ -446,6 +470,15 @@ export class Game {
     this.backButton.reach(this.stage === 'menu' ? this.ui.depth : this.paused ? 1 : 2);
   }
 
+  /** Time runs slower for a moment when the saola of the snow mode stands there. */
+  private marvel(dt: number): void {
+    if (this.wonder <= 0) return;
+    this.wonder = Math.max(0, this.wonder - dt);
+    const since = FLOW.wonder - this.wonder;
+    const slow = Math.min(1, since / 0.35, this.wonder / 0.8);
+    this.loop.timeScale = 1 - (1 - FLOW.wonderPace) * slow * slow * (3 - 2 * slow);
+  }
+
   private setPaused(on: boolean): void {
     this.paused = on;
     this.loop.timeScale = on ? 0 : 1;
@@ -473,13 +506,28 @@ export class Game {
       time: race.finishTime ?? race.time, splits: [...race.splits], vehicleId: config.vehicleId, date: new Date().toISOString(),
     };
     if (config.mode === 'drift') run.driftScore = race.results(null, false).driftScore;
+    if (race.hunt) run.points = race.results(null, false).hunt!.points;
     const ghost = this.session!.recordedRun();
     if (ghost) run.ghost = ghost;
     const { previous, isRecord } = this.save.submit(config.trackId, bookOf(config.mode), run);
     const results = race.results(previous, isRecord);
     if (config.mode === 'championship') this.championship.submit(results);
+    const { hunt } = results;
+    if (hunt) {
+      hunt.fresh = this.save.collect(hunt.saola ? [...hunt.finds, SAOLA_PAGE] : hunt.finds);
+      if (config.daily) hunt.today = { day: config.daily, best: this.save.submitDay(config.daily, hunt.points), board: this.enlist(config.daily, hunt, run.time) };
+    }
+    host.note('race_finish', { mode: config.mode, track: config.trackId, seconds: Math.round(run.time), ...(hunt && { points: hunt.points, saola: hunt.saola ? 1 : 0, avalanche: hunt.avalanche }) });
     this.ui.hideHUD();
     this.ui.showResults(results);
+  }
+
+  /** Puts a run on the list of its day and asks for the list. A day that has ended meanwhile has a list no more. */
+  private async enlist(day: string, hunt: HuntResults, seconds: number): Promise<BoardPage | null> {
+    const { board } = host;
+    if (!board || dayOf(new Date()) !== day) return null;
+    await board.submit(hunt.points, seconds, { heaps: hunt.opened, trails: hunt.trails, saola: hunt.saola ? 1 : 0 });
+    return board.top(BOARD_ROWS);
   }
 
   private onAction(action: InputAction): void {
@@ -558,10 +606,13 @@ export class Game {
       }
       if (session.cinematic.shot > 0) this.showResults();
     }
-    if (this.stage === 'race' && !this.paused) this.watchPace(dt);
+    if (this.stage === 'race' && !this.paused) {
+      this.watchPace(dt);
+      this.marvel(dt);
+    }
     if (this.stage === 'race' || this.stage === 'finish') this.ui.updateHUD(session.race.snapshot, dt);
     this.audio.update(dt, session.audio(this.paused));
-    session.render(dt);
+    session.render(dt, this.paused);
     renderer.endFrame(dt, !this.paused);
   }
 
@@ -580,7 +631,7 @@ export class Game {
   /** Redraws the race without moving it. */
   private draw(dt: number): void {
     this.renderer.beginFrame();
-    this.session!.render(dt);
+    this.session!.render(dt, this.paused);
     this.renderer.endFrame(0, false);
   }
 }
@@ -601,9 +652,20 @@ function nextFrames(n: number): Promise<void> {
   });
 }
 
+/** What a hand on the phone feels, where the frame can make it feel anything. */
+function feel<K extends GameEventName>(name: K, payload: GameEventMap[K], me: VehicleId | undefined): void {
+  if (name === 'snow:pile') host.buzz((payload as GameEventMap['snow:pile']).kind === 'rock' ? 'heavy' : 'light');
+  else if (name === 'snow:avalanche' && (payload as GameEventMap['snow:avalanche']).phase !== 'close') host.buzz('heavy');
+  else if (name === 'snow:saola' && (payload as GameEventMap['snow:saola']).phase === 'met') host.buzz('success');
+  else if (name === 'collision') {
+    const { vehicle, impact } = payload as GameEventMap['collision'];
+    if (vehicle === me && impact > 4) host.buzz(impact > 9 ? 'heavy' : 'medium');
+  }
+}
+
 /** Phones play in landscape without browser bars. Called from the tap that starts the race; refusal is fine. */
 function goFullscreenOnPhones(): void {
-  if (!window.matchMedia('(pointer: coarse)').matches || document.fullscreenElement) return;
+  if (host.framed || !window.matchMedia('(pointer: coarse)').matches || document.fullscreenElement) return;
   const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
   document.documentElement
     .requestFullscreen?.({ navigationUI: 'hide' })

@@ -25,7 +25,7 @@
 
 .hud-left { position: absolute; top: calc(52 * var(--u)); left: max(calc(64 * var(--u)), calc(var(--inset-l) + 14px)); }
 .hud-left::before {
-  top: calc(-60 * var(--u)); left: calc(-80 * var(--u)); width: calc(960 * var(--u)); height: calc(430 * var(--u));
+  top: calc(-60 * var(--u) + var(--bleed)); left: calc(-80 * var(--u) - var(--inset-l)); width: calc(960 * var(--u) + var(--inset-l)); height: calc(430 * var(--u) - var(--bleed));
   /* Close to the figures and with a smooth way out: a wide shade makes a clear sky look dirty, and an edge shows in it. */
   background: radial-gradient(100% 100% at 0 0, rgb(8 10 12 / 0.560) 0%, rgb(8 10 12 / 0.526) 15%, rgb(8 10 12 / 0.439) 30%, rgb(8 10 12 / 0.322) 45%, rgb(8 10 12 / 0.197) 60%, rgb(8 10 12 / 0.088) 75%, rgb(8 10 12 / 0.022) 88%, transparent);
 }
@@ -36,7 +36,8 @@
 .hud[data-mode='quick'] .standing-place,
 .hud[data-mode='championship'] .standing-place,
 .hud[data-mode='timeTrial'] .standing-split:not(:empty),
-.hud[data-mode='drift'] .standing-score { display: flex; }
+.hud[data-mode='drift'] .standing-score,
+.hud[data-mode='snow'] .standing-score { display: flex; }
 .hud[data-mode='timeTrial'] .standing-split[data-trend=''] { display: none; }
 .standing-split[data-trend='gain'] { color: var(--jade); }
 .standing-split[data-trend='loss'] { color: var(--red-text); }
@@ -59,7 +60,7 @@
 
 .hud-right { position: absolute; top: calc(52 * var(--u)); right: max(calc(64 * var(--u)), calc(var(--inset-r) + 14px)); text-align: right; }
 .hud-right::before {
-  top: calc(-60 * var(--u)); right: calc(-80 * var(--u)); width: calc(640 * var(--u)); height: calc(480 * var(--u));
+  top: calc(-60 * var(--u) + var(--bleed)); right: calc(-80 * var(--u) - var(--inset-r)); width: calc(640 * var(--u) + var(--inset-r)); height: calc(480 * var(--u) - var(--bleed));
   background: radial-gradient(100% 100% at 100% 0, rgb(8 10 12 / 0.560) 0%, rgb(8 10 12 / 0.526) 15%, rgb(8 10 12 / 0.439) 30%, rgb(8 10 12 / 0.322) 45%, rgb(8 10 12 / 0.197) 60%, rgb(8 10 12 / 0.088) 75%, rgb(8 10 12 / 0.022) 88%, transparent);
 }
 .clock { height: calc(56 * var(--u)); font-size: calc(62 * var(--u)); font-weight: 600; line-height: calc(56 * var(--u)); letter-spacing: -0.01em; }
@@ -116,6 +117,58 @@
 .drift-fan { position: relative; width: calc(58 * var(--u)); height: calc(64 * var(--u)); }
 .drift-fan i { position: absolute; right: 0; bottom: 0; width: max(2px, calc(4 * var(--u))); height: 100%; background: rgb(248 242 232 / 0.5); transform-origin: 50% 100%; }
 .drift-fan .drift-needle { width: max(3px, calc(7 * var(--u))); background: var(--amber); }
+
+/* ── Snow mode ─────────────────────────────────────────────────────────────────────────────────── */
+
+.snow-times:empty, .hud:not([data-mode='snow']) :is(.snow-corner, .snow-front) { display: none; }
+.snow-times { margin-left: calc(20 * var(--u)); color: var(--amber); font-size: 0.72em; font-weight: 680; letter-spacing: -0.02em; transform-origin: 0 60%; }
+.snow-corner { display: flex; align-items: center; gap: calc(34 * var(--u)); margin-top: calc(8 * var(--u)); }
+/* Four good things in a row: the next step of the multiplier. */
+.snow-chain { display: flex; gap: calc(6 * var(--u)); }
+.snow-chain i { width: max(14px, calc(30 * var(--u))); height: max(6px, calc(10 * var(--u))); background: rgb(12 14 16 / 0.55); box-shadow: 0 0 0 max(1px, calc(1.6 * var(--u))) rgb(248 242 232 / 0.7); transform: skewX(-18deg); transition: background-color 0.12s linear; }
+.snow-chain i[data-on='1'] { background: var(--amber); }
+.snow-corner[data-full='1'] .snow-chain i { background: #fff3da; }
+.snow-hooves { display: flex; gap: calc(7 * var(--u)); }
+.snow-hoof { display: block; color: rgb(12 14 16 / 0.6); transition: color 0.3s linear, opacity 0.6s linear; }
+.snow-hoof[data-on='1'] { color: #ffc774; filter: drop-shadow(0 0 calc(7 * var(--u)) rgb(255 170 70 / 0.8)); }
+.snow-corner[data-lost='1'] .snow-hoof:not([data-on='1']) { opacity: 0.35; }
+.hoof { display: block; width: max(17px, calc(32 * var(--u))); height: max(17px, calc(32 * var(--u))); fill: currentColor; stroke: rgb(248 242 232 / 0.8); stroke-width: 1.5; }
+
+.snow-front, .snow-frost, .snow-white { position: absolute; inset: var(--bleed) 0 0; pointer-events: none; }
+/* In front of the road, behind the figures. */
+.snow-front { z-index: -2; }
+/* The breath of the avalanche on the lens. */
+.snow-frost { opacity: 0; background: radial-gradient(72% 74% at 50% 54%, transparent 58%, rgb(226 238 250 / 0.34) 82%, rgb(240 247 255 / 0.82) 104%); }
+.snow-white { background: radial-gradient(90% 90% at 50% 60%, rgb(232 240 250 / 0.9), rgb(206 220 236)); opacity: 0; transition: opacity 0.7s linear 0.15s; }
+.snow-white[data-on='1'] { opacity: 1; transition: opacity 0.16s linear; }
+
+/* The renderer draws the road behind the car into this frame. */
+.snow-mirror { position: absolute; top: var(--my); left: var(--mx); width: var(--mw); opacity: 0; transition: opacity 0.25s linear; }
+.snow-mirror[data-on='1'] { opacity: 1; }
+.snow-glass { display: none; height: var(--mh); box-shadow: 0 0 0 max(3px, calc(5 * var(--u))) #14171a, 0 0 0 max(4px, calc(7 * var(--u))) rgb(248 242 232 / 0.45), 0 calc(8 * var(--u)) calc(26 * var(--u)) rgb(8 10 12 / 0.5); }
+.snow-mirror[data-glass='1'] .snow-glass { display: block; }
+.snow-mirror[data-close='1'] .snow-glass { box-shadow: 0 0 0 max(3px, calc(5 * var(--u))) var(--red-deep), 0 0 0 max(4px, calc(7 * var(--u))) #ffd0c4, 0 calc(8 * var(--u)) calc(26 * var(--u)) rgb(8 10 12 / 0.5); }
+.vn .snow-gap { display: grid; grid-template-columns: 1fr auto; align-items: baseline; margin: max(7px, calc(12 * var(--u))) 0 0; padding: max(3px, calc(5 * var(--u))) max(8px, calc(14 * var(--u))) max(5px, calc(8 * var(--u))); background: rgb(12 14 16 / 0.72); font: 600 max(12px, calc(22 * var(--u))) / 1.3 var(--display); }
+.snow-gap b { font: 660 max(15px, calc(30 * var(--u))) / 1.1 var(--figures); }
+.snow-gap small { font-size: 0.7em; }
+.snow-gap-bed { grid-column: 1 / -1; position: relative; height: max(4px, calc(7 * var(--u))); margin-top: max(2px, calc(4 * var(--u))); overflow: hidden; background: rgb(248 242 232 / 0.25); }
+.snow-gap-fill { position: absolute; inset: 0; background: linear-gradient(90deg, #cfe3f6, #fff 55%, #ff8a70 82%, var(--red)); transform: translateX(-100%); }
+.snow-mirror[data-close='1'] .snow-gap b { color: var(--red-text); }
+
+.snow-note { position: absolute; top: calc(150 * var(--u)); left: 50%; display: flex; align-items: center; gap: calc(20 * var(--u)); width: max-content; max-width: 60vw; padding: calc(10 * var(--u)) calc(28 * var(--u)) calc(10 * var(--u)) calc(20 * var(--u)); background: rgb(12 14 16 / 0.74); box-shadow: inset max(3px, calc(5 * var(--u))) 0 var(--tone, var(--white)); font-family: var(--display); transform: translate(-50%, 0); opacity: 0; transition: opacity 0.25s linear, top 0.2s var(--ease); }
+.snow-note[data-on='1'] { opacity: 1; transition: opacity 0.1s linear, top 0.2s var(--ease); }
+.snow-mirror[data-on='1'] ~ .snow-note { top: calc(var(--my) + var(--mh) + max(48px, 82 * var(--u))); }
+.snow-note[data-tone='good'] { --tone: var(--amber); }
+.snow-note[data-tone='gold'] { --tone: #ffe2a0; background: linear-gradient(90deg, rgb(112 66 12 / 0.9), rgb(12 14 16 / 0.8)); }
+.snow-note[data-tone='bad'] { --tone: var(--red); }
+.vn .snow-note p { display: grid; margin: 0; }
+.snow-note strong { font-size: max(16px, calc(36 * var(--u))); font-weight: 660; line-height: 1.2; white-space: nowrap; }
+.snow-note span { color: #e2dbcf; font-size: max(12px, calc(23 * var(--u))); font-weight: 520; line-height: 1.3; white-space: pre; }
+.snow-note > b { color: var(--amber); font: 680 max(18px, calc(42 * var(--u))) / 1 var(--figures); }
+.snow-note[data-tone='gold'] > b { color: #ffe2a0; }
+.find { display: block; width: calc(64 * var(--u)); height: calc(64 * var(--u)); }
+.snow-note .hoof { width: calc(52 * var(--u)); height: calc(52 * var(--u)); color: #ffc774; }
+.snow-note .find { min-width: 32px; min-height: 32px; }
 
 /* ── Short messages ────────────────────────────────────────────────────────────────────────────── */
 
@@ -273,6 +326,10 @@
   .standing small { font-size: calc(22 * var(--k)); }
   .standing-split, .standing-score { font-size: calc(40 * var(--k)); }
   .place-move { width: 16px; height: 13px; margin-left: 9px; }
+  .snow-times { margin-left: calc(9 * var(--k)); }
+  .snow-corner { gap: calc(14 * var(--k)); margin-top: calc(2 * var(--k)); }
+  .snow-note { top: calc(18 * var(--k)); gap: calc(9 * var(--k)); padding: calc(5 * var(--k)) calc(14 * var(--k)) calc(5 * var(--k)) calc(11 * var(--k)); }
+  .snow-mirror[data-on='1'] ~ .snow-note { top: calc(var(--my) + var(--mh) + 46px); }
   .progress { margin-top: calc(8 * var(--k)); gap: 9px; }
   .progress-line { width: calc(142 * var(--k)); height: 16px; }
   .clock { height: calc(26 * var(--k)); font-size: calc(27 * var(--k)); line-height: calc(26 * var(--k)); }

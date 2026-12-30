@@ -1,5 +1,6 @@
 import type { WeatherCard } from '../core/types';
 import type { AlongPlan, WeatherPlan } from '../world/plans/weather';
+import type { SnowCover } from '../world/shaders/snow';
 
 type RGB = readonly [number, number, number];
 
@@ -138,6 +139,8 @@ export interface WeatherPreset extends WeatherCard {
   wetness: number;
   /** 0..1 */
   rain: number;
+  /** Snow that lies on the land and flakes in the air, 0..1. */
+  snow?: { cover: SnowCover; fall: number };
   exposure: number;
   grade: ColorGrade;
   image: { bloom: number; vignette: number };
@@ -147,7 +150,7 @@ export interface WeatherPreset extends WeatherCard {
   along?: AlongPlan;
 }
 
-export type WeatherId = 'golden-sunrise' | 'tropical-noon' | 'cloudy-morning' | 'golden-hour' | 'rainy-road' | 'wet-night' | 'above-clouds';
+export type WeatherId = 'golden-sunrise' | 'tropical-noon' | 'cloudy-morning' | 'golden-hour' | 'rainy-road' | 'wet-night' | 'above-clouds' | 'first-snow';
 
 const NEUTRAL: RGB = [1, 1, 1];
 
@@ -342,8 +345,40 @@ export const WEATHERS: readonly WeatherPreset[] = [
   },
 ];
 
+/** Weathers that only the places named in `only` ever see. */
+export const RARE_WEATHERS: readonly WeatherPreset[] = [
+  {
+    // The first snow of the winter, on the one pass that is high enough for it. A pale sun, long blue shade.
+    id: 'first-snow',
+    only: ['oquyho'],
+    sun: { azimuth: 110, elevation: 11, tone: 8, power: 1.3, tint: NEUTRAL, disc: 1 },
+    sky: {
+      tone: 14,
+      aerosol: 0.09,
+      tint: [1.1, 1.24, 1.44],
+      clouds: {
+        towers: { amount: 0, base: 0.4, top: 5, azimuth: 30, spread: 90 },
+        deck: { cover: 0.3, base: 2.2, depth: 0.35, soft: 0.12 },
+        cirrus: 0.4,
+        density: 34,
+        seed: 12,
+      },
+      stars: 0,
+    },
+    air: { range: 7000, height: 700, close: 12000, mist: 0.0045, mistFloor: 0, cloudShade: 0, deck: null, clouds: null },
+    light: { environment: 1.2, fill: 0.3, sun: 1 },
+    wetness: 0.35,
+    rain: 0,
+    snow: { cover: { high: 1, low: 0.6, from: 0, to: 300 }, fall: 1 },
+    exposure: 1.5,
+    grade: { gain: [0.965, 1.01, 1.025], contrast: 1.3, saturation: 1.04, shadows: [0.96, 1.01, 1.05], highlights: [1, 1, 0.99] },
+    image: { bloom: 0.5, vignette: 0.2 },
+    headlights: 0.2,
+  },
+];
+
 export function weatherById(id: string): WeatherPreset {
-  return WEATHERS.find((w) => w.id === id) ?? WEATHERS[0];
+  return WEATHERS.find((w) => w.id === id) ?? RARE_WEATHERS.find((w) => w.id === id) ?? WEATHERS[0];
 }
 
 /** One of the common weathers as it looks over a certain place. */

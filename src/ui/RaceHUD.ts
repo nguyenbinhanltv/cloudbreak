@@ -6,6 +6,7 @@ import { clockValue, formatDecimal, formatDelta, formatInt, formatTime } from '.
 import { Minimap } from './Minimap';
 import { play } from './motion';
 import { ICONS } from './icons';
+import { SnowHUD } from './SnowHUD';
 import { reveal, shift, StyleSlot, turn } from './steps';
 
 const GEARS = ['R', 'N', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
@@ -65,6 +66,7 @@ function buildBeam(): { el: SVGSVGElement; fills: SVGRectElement[] } {
 export class RaceHUD {
   readonly el: HTMLElement;
   readonly map = new Minimap();
+  private readonly snow = new SnowHUD();
 
   private readonly place = new Digits('00');
   private readonly placeOf = document.createTextNode('');
@@ -158,10 +160,12 @@ export class RaceHUD {
       h('div', 'boost', h('div', 'boost-head', h('span', 'boost-label', this.boostLabel), this.boostNameEl), beam.el),
     );
     this.el = h('div', { class: 'hud', 'aria-hidden': 'true' },
+      this.snow.front,
       h('div', 'hud-left',
         h('div', 'standing standing-place', this.place.el, h('small', null, this.placeOf), this.placeMove),
         this.splitEl,
-        h('div', 'standing standing-score', this.score.el, h('small', null, this.scoreOf)),
+        h('div', 'standing standing-score', this.score.el, h('small', null, this.scoreOf), this.snow.multiplier),
+        this.snow.corner,
         h('div', 'progress', this.track, h('span', 'progress-left', this.toGo.el, ' km')),
       ),
       h('div', 'hud-right', h('div', 'clock', this.clock.el), this.bestEl, this.map.el),
@@ -183,6 +187,7 @@ export class RaceHUD {
     this.driftMetres.setSign(group);
     // The target of the drift challenge is written when the race is taken over.
     this.stale = true;
+    this.snow.relabel();
     this.shownLevel = this.shownReady = -1;
     this.setWrong(this.shownWrong);
     if (this.zoneText) this.zoneName.data = say(this.zoneText);
@@ -190,10 +195,17 @@ export class RaceHUD {
     for (const line of this.lines) if (line.label.data) this.writeLine(line);
   }
 
-  /** Call when the HUD is shown for a new race. `need`: the boost thresholds of the player's car, if it has its own. */
-  start(need: readonly number[] | undefined): void {
+  /** Call when the HUD is shown for a new race. `need`: the boost thresholds of the player's car, if it has its own. The rest is for the snow mode. */
+  start(need: readonly number[] | undefined, mirror: boolean, known: ReadonlySet<string>): void {
     if (need) this.need = need;
+    this.snow.start(mirror, known);
     this.begin();
+  }
+
+  /** The window has another size. */
+  resize(): void {
+    this.map.resize();
+    this.snow.place();
   }
 
   private begin(): void {
@@ -210,6 +222,7 @@ export class RaceHUD {
     for (const el of [this.notice, this.zone, this.placeMove]) el.dataset.on = '';
     this.cluster.dataset.drift = '';
     this.setWrong(false);
+    this.snow.restart();
     this.map.restart();
     this.map.resize();
   }
@@ -268,6 +281,10 @@ export class RaceHUD {
       this.place.set(s.position);
     }
     if (s.mode === 'drift') this.score.set(Math.max(0, Math.round(s.driftScore)));
+    if (s.hunt) {
+      this.score.set(s.hunt.points);
+      this.snow.update(s.hunt, dt);
+    }
     this.trackFill.transform(reveal(s.progress));
     this.toGo.set(Math.max(0, Math.ceil((length - s.distance) / 100)));
     for (let i = 0; i < racers.length; i++) this.ticks[i].transform(shift(racers[i].distance / length));
@@ -350,6 +367,7 @@ export class RaceHUD {
       case 'checkpoint': this.passCheckpoint(payload as GameEventMap['checkpoint']); break;
       case 'zone': this.showZone((payload as GameEventMap['zone']).name); break;
       case 'position': this.changePlace(payload as GameEventMap['position']); break;
+      default: if (this.mode === 'snow') this.snow.onEvent(name, payload);
     }
   }
 
@@ -380,8 +398,8 @@ export class RaceHUD {
   }
 
   private passCheckpoint(e: GameEventMap['checkpoint']): void {
-    // Driving for its own sake: no clock, so no split either.
-    if (this.mode === 'free') return;
+    // Driving for its own sake: no clock, so no split either. In the snow the middle of the view belongs to what is found.
+    if (this.mode === 'free' || this.mode === 'snow') return;
     const trend = e.delta === null ? '' : e.delta <= 0 ? 'gain' : 'loss';
     this.passed = e;
     this.writeCheckpoint(e);

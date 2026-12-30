@@ -6,6 +6,7 @@
  *  - steer: -1..1, positive steers RIGHT.
  *  - d, lateral values: positive is to the RIGHT.
  */
+import type { BoardPage } from '../host/Host';
 import type { Quaternion, Vector3 } from 'three';
 import type { VehicleSpec } from '../config/VehicleConfig';
 import type { Language, LocalText } from '../i18n';
@@ -97,6 +98,9 @@ export interface VehicleTelemetry {
 
 export type RewardKind = 'drift' | 'cleanExit' | 'overtake' | 'nearMiss' | 'landing' | 'cleanLine';
 
+/** What a heap of snow in the snow mode can hide. */
+export type PileKind = 'gift' | 'gold' | 'boost' | 'ice' | 'rock';
+
 export interface GameEventMap {
   countdown: { value: 3 | 2 | 1 | 0 };
   'race:start': { time: number };
@@ -118,6 +122,14 @@ export interface GameEventMap {
   land: { vehicle: VehicleId; airTime: number; distance: number; /** m/s vertical. */ impact: number; clean: boolean };
   gear: { vehicle: VehicleId; gear: number; up: boolean };
   respawn: { vehicle: VehicleId };
+  /** Snow mode: the car went through a heap. `points` already holds the multiplier. */
+  'snow:pile': { vehicle: VehicleId; kind: PileKind; find: string | null; points: number; multiplier: number; s: number; d: number };
+  /** The end of a trail of hoofprints, followed or lost. */
+  'snow:trail': { vehicle: VehicleId; trail: number; found: boolean; points: number; multiplier: number; trails: number; needed: number };
+  /** `gap`: metres behind the car, or how close it came. */
+  'snow:avalanche': { phase: 'start' | 'escaped' | 'close' | 'buried'; gap: number; points: number };
+  'snow:slide': { phase: 'loose' | 'hit' | 'dodged'; index: number; s: number; points: number };
+  'snow:saola': { phase: 'glimpse' | 'met'; points: number };
 }
 
 export type GameEventName = keyof GameEventMap;
@@ -125,7 +137,7 @@ export interface EventSink {
   emit<K extends GameEventName>(name: K, payload: GameEventMap[K]): void;
 }
 
-export type GameMode = 'quick' | 'timeTrial' | 'drift' | 'free' | 'championship';
+export type GameMode = 'quick' | 'timeTrial' | 'drift' | 'snow' | 'free' | 'championship';
 export type Difficulty = 'easy' | 'normal' | 'hard' | 'expert';
 export type QualityLevel = 'low' | 'medium' | 'high' | 'ultra';
 
@@ -139,6 +151,8 @@ export interface RaceConfig {
   opponents: number;
   /** Number of the draw for the rivals: the same one brings the same drivers in the same order, also when the race is driven again. */
   draw?: number;
+  /** Snow mode only: the day (YYYY-MM-DD) whose snow this is. Everybody meets the same heaps on that day. */
+  daily?: string;
   /** Championship only: the field is known by name. Other races draw theirs. */
   season?: SeasonEntry;
 }
@@ -170,6 +184,50 @@ export interface RacerSnapshot {
   finishTime: number | null;
 }
 
+/** What the HUD shows of the snow mode. */
+export interface HuntSnapshot {
+  points: number;
+  multiplier: number;
+  /** Good things in a row. */
+  chain: number;
+  /** Trails followed to their end, trails it takes to meet the saola, and trails still ahead. */
+  trails: number;
+  needed: number;
+  left: number;
+  /** Metres between the avalanche and the car, null while none is coming. */
+  gap: number | null;
+  /** 0..1 how close that is. */
+  danger: number;
+  /** The car is under the snow. */
+  buried: boolean;
+}
+
+/** One run of the snow mode, counted up. */
+export interface HuntResults {
+  points: number;
+  timeBonus: number;
+  medal: 'gold' | 'silver' | 'bronze' | null;
+  opened: number;
+  heaps: number;
+  stones: number;
+  /** Trails followed to their end, of all there were. */
+  trails: number;
+  laid: number;
+  dodged: number;
+  slides: number;
+  avalanche: 'escaped' | 'buried' | 'none';
+  /** Metres. */
+  closest: number | null;
+  saola: boolean;
+  multiplier: number;
+  /** Ids from src/racing/finds.ts, each one once. */
+  finds: readonly string[];
+  /** Those among them that the album did not have yet. */
+  fresh?: readonly string[];
+  /** Snow of the day: the best run on it before this one, null for the first. */
+  today?: { day: string; best: number | null; board?: Promise<BoardPage | null> };
+}
+
 /** Everything the HUD draws, refreshed every frame. */
 export interface RaceSnapshot {
   phase: RacePhase;
@@ -196,6 +254,8 @@ export interface RaceSnapshot {
   driftAngle: number;
   driftScore: number;
   driftTarget: number | null;
+  /** Snow mode only. */
+  hunt: HuntSnapshot | null;
   wrongWay: boolean;
 }
 
@@ -216,6 +276,9 @@ export interface RaceResults {
   driftTarget: number | null;
   /** Best score so far in the drift challenge, null before the first run and in other modes. */
   previousDriftScore: number | null;
+  /** Snow mode only, with the best score so far. */
+  hunt: HuntResults | null;
+  previousPoints: number | null;
   standings: readonly {
     /** Id of the personality, or 'player'. */
     driver: string;
@@ -306,6 +369,8 @@ export interface TrackCard {
 /** Names are in the language files, by id. */
 export interface WeatherCard {
   id: string;
+  /** The tracks that have it. Missing: all of them. */
+  only?: readonly string[];
 }
 
 export interface GameCatalog {
@@ -325,6 +390,8 @@ export interface TrackRecord {
   date: string;
   /** Drift challenge only. There the points decide which run is the record. */
   driftScore?: number;
+  /** Snow mode only, and as decisive there. */
+  points?: number;
   /** Time trial only: the run itself, from GhostRecorder. */
   ghost?: string;
 }

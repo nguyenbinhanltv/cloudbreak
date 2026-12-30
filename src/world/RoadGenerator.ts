@@ -268,6 +268,7 @@ export class RoadGenerator implements WorldSystem {
     const road = new Float32Array(n * 4);
     const site = new Float32Array(n * 4);
     const dir = new Float32Array(n * 2);
+    const snow = p.snowy ? new Float32Array(n) : null;
     const index: number[] = [];
     let v = 0;
     for (let r = 0; r < rows; r++) {
@@ -304,6 +305,7 @@ export class RoadGenerator implements WorldSystem {
         uv[v * 2 + 1] = s;
         road.set([hl, hr, mark, uphill], v * 4);
         site.set([wet, canopy, sky, sun], v * 4);
+        if (snow) snow[v] = p.lookup(p.snow, s);
         dir[v * 2] = -sin;
         dir[v * 2 + 1] = -cos;
         if (r < rows - 1 && c < cols) {
@@ -323,6 +325,7 @@ export class RoadGenerator implements WorldSystem {
     g.setAttribute('aRoad', new BufferAttribute(road, 4));
     g.setAttribute('aSite', new BufferAttribute(site, 4));
     g.setAttribute('aDir', new BufferAttribute(dir, 2));
+    if (snow) g.setAttribute('aSnow', new BufferAttribute(snow, 1));
     g.setIndex(index);
     g.computeBoundingSphere();
     return g;

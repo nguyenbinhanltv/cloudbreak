@@ -34,6 +34,15 @@ interface SaveFile {
   paints: Record<string, string>;
   records: Record<string, TrackRecord>;
   championship: ChampionshipSave;
+  /** What was found in the snow and how often, by id. */
+  finds: Record<string, number>;
+  /** The best run on the snow of one day. */
+  today: DayBest | null;
+}
+
+export interface DayBest {
+  day: string;
+  points: number;
 }
 
 /** Keeps only the keys that exist in the defaults, with matching types, so an old or edited save cannot break the game. */
@@ -83,9 +92,13 @@ function ownChoices(list: unknown, key?: string, last?: string): Record<string, 
 /** Every car has a record of its own on every road, for each mode. */
 const place = (trackId: string, mode: string, vehicleId: string): string => `${trackId}:${mode}:${vehicleId}`;
 
-/** Whether run `a` beats run `b`: by points in the drift challenge, by time everywhere else, both as exact as the screen shows them. */
+/** The points of a run in the modes that are about points. */
+const pointsOf = (run: TrackRecord, mode: string): number | undefined => (mode === 'drift' ? run.driftScore : run.points);
+const BY_POINTS: readonly string[] = ['drift', 'snow'] satisfies GameMode[];
+
+/** Whether run `a` beats run `b`: by points in the drift challenge and in the snow, by time everywhere else, both as exact as the screen shows them. */
 function beats(a: TrackRecord, b: TrackRecord, mode: string): boolean {
-  return mode === 'drift' ? Math.round(a.driftScore ?? 0) > Math.round(b.driftScore ?? 0) : Math.round(a.time * 1000) < Math.round(b.time * 1000);
+  return BY_POINTS.includes(mode) ? Math.round(pointsOf(a, mode) ?? 0) > Math.round(pointsOf(b, mode) ?? 0) : Math.round(a.time * 1000) < Math.round(b.time * 1000);
 }
 
 /** Saves from the time with one car have no car in the name of a record: it goes to the one it was driven in. */
@@ -95,11 +108,22 @@ function goodRecords(stored: unknown): Record<string, TrackRecord> {
   for (const [key, r] of Object.entries(stored as Record<string, TrackRecord>)) {
     if (!r || !Number.isFinite(r.time) || r.time <= 0 || !Array.isArray(r.splits) || !r.splits.every(Number.isFinite)) continue;
     const [trackId, mode, vehicleId = r.vehicleId || DEFAULT_SELECTION.vehicleId] = key.split(':');
-    if (mode === 'drift' ? !Number.isFinite(r.driftScore) : r.driftScore !== undefined && !Number.isFinite(r.driftScore)) continue;
+    if (BY_POINTS.includes(mode) && !Number.isFinite(pointsOf(r, mode))) continue;
+    if ([r.driftScore, r.points].some((n) => n !== undefined && !Number.isFinite(n))) continue;
     const at = place(trackId, mode, vehicleId);
     if (!out[at] || beats(r, out[at], mode)) out[at] = r;
   }
   return out;
+}
+
+function goodFinds(stored: unknown): Record<string, number> {
+  if (typeof stored !== 'object' || stored === null) return {};
+  return Object.fromEntries(Object.entries(stored).filter((e): e is [string, number] => Number.isFinite(e[1]) && e[1] > 0));
+}
+
+function goodDay(stored: unknown): DayBest | null {
+  const { day, points } = (typeof stored === 'object' && stored !== null ? stored : {}) as Partial<DayBest>;
+  return typeof day === 'string' && Number.isFinite(points) ? { day, points: points! } : null;
 }
 
 /** The parts another tab may change as well, as this tab last read or wrote them. */
@@ -127,6 +151,8 @@ export class SaveData {
   readonly paints: Record<string, string>;
   /** The season under way and the best ones. Championship.ts changes it in place. */
   readonly championship: ChampionshipSave;
+  readonly finds: Record<string, number>;
+  private today: DayBest | null;
   private readonly records: Record<string, TrackRecord>;
   private known: Known;
 
@@ -139,6 +165,8 @@ export class SaveData {
     this.paints = ownChoices(stored.paints, last?.vehicleId, last?.paintId);
     this.records = goodRecords(stored.records);
     this.championship = readChampionship(stored.championship);
+    this.finds = goodFinds(stored.finds);
+    this.today = goodDay(stored.today);
     this.known = this.present();
   }
 
@@ -176,16 +204,41 @@ export class SaveData {
     return { previous, isRecord };
   }
 
+  /** Puts what was found into the album. Returns what is new in it. */
+  collect(found: readonly string[]): string[] {
+    this.adopt();
+    const fresh = found.filter((id) => !this.finds[id]);
+    for (const id of found) this.finds[id] = (this.finds[id] ?? 0) + 1;
+    if (found.length) this.save();
+    return fresh;
+  }
+
+  /** The best run on the snow of that day. */
+  bestOf(day: string): number | null {
+    return this.today?.day === day ? this.today.points : null;
+  }
+
+  /** Remembers a run on the snow of a day when it is the best one. Returns the best before. */
+  submitDay(day: string, points: number): number | null {
+    this.adopt();
+    const before = this.bestOf(day);
+    if (before === null || points > before) {
+      this.today = { day, points };
+      this.save();
+    }
+    return before;
+  }
+
   /** The game may be open in several tabs: each one only writes what was changed in it. */
   save(): void {
     const file = this.adopt();
-    const { known, weathers, paints, records, championship } = this;
+    const { known, weathers, paints, records, championship, finds, today } = this;
     // Every tab goes on with its own settings and its own choice of car and track, but what another one has stored stays stored.
     const settings = JSON.stringify(this.settings) === known.settings && file.settings ? sane(merge(DEFAULT_SETTINGS, file.settings)) : this.settings;
     const selection = JSON.stringify(this.selection) === known.selection && file.selection ? merge(DEFAULT_SELECTION, file.selection) : this.selection;
     const write = (runs: Record<string, TrackRecord>): boolean => {
       try {
-        this.storage?.setItem(KEY, JSON.stringify({ settings, selection, weathers, paints, records: runs, championship } satisfies SaveFile));
+        this.storage?.setItem(KEY, JSON.stringify({ settings, selection, weathers, paints, records: runs, championship, finds, today } satisfies SaveFile));
         return this.storage !== null;
       } catch {
         return false;
@@ -202,6 +255,9 @@ export class SaveData {
     const file = readFile(this.storage);
     const { known, championship } = this;
     this.adoptRecords(file);
+    for (const [id, n] of Object.entries(goodFinds(file.finds))) this.finds[id] = Math.max(this.finds[id] ?? 0, n);
+    const day = goodDay(file.today);
+    if (day && (!this.today || day.day > this.today.day || (day.day === this.today.day && day.points > this.today.points))) this.today = day;
     for (const part of ['weathers', 'paints'] as const) {
       for (const [key, id] of Object.entries(ownChoices(file[part]))) if (this[part][key] === known[part][key]) this[part][key] = known[part][key] = id;
     }

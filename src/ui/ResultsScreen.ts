@@ -1,9 +1,14 @@
-import type { RaceResults, TrackCard } from '../core/types';
+import type { HuntResults, RaceResults, TrackCard } from '../core/types';
 import { t } from '../i18n';
+import { SAOLA_PAGE } from '../racing/finds';
+import { HUNT_MEDALS } from '../racing/SnowHunt';
 import { pointsOf } from '../racing/Championship';
 import { button } from './controls';
 import { fill, h, named, type Child } from './dom';
+import { findPicture } from './findIcons';
 import { formatDecimal, formatDelta, formatInt, formatTime, titleCase } from './format';
+import { albumCount } from './AlbumScreen';
+import { BoardPanel } from './BoardPanel';
 import { dot, driverName } from './PointsTable';
 import type { Screen, Shell } from './screen';
 import { MODES } from './text';
@@ -13,16 +18,25 @@ function stat(label: string, value: string, unit = ''): HTMLElement {
   return h('div', 'figure', h('dt', null, label), h('dd', null, value, unit && h('small', null, ` ${unit}`)));
 }
 
+/** Scores of the medals of the snow mode, those that are reached lit. */
+function huntMedals(points: number): HTMLElement {
+  return h('div', 'medals', ...(['gold', 'silver', 'bronze'] as const).map((m) =>
+    h('span', { class: 'medal-time', 'data-reached': points >= HUNT_MEDALS[m] },
+      h('i', `sun sun-${m}`), h('span', 'medal-name', t.medalsShort[m]), h('b', null, formatInt(HUNT_MEDALS[m])))));
+}
+
 export class ResultsScreen implements Screen {
   readonly el: HTMLElement;
   private readonly left = h('div', 'result-main');
   private readonly right = h('div', 'result-side');
+  private readonly found = h('div', 'found');
+  private readonly board = new BoardPanel();
   private readonly figures = h('dl', 'figures');
   private readonly actions = h('div', 'actions');
 
   /** `leave` goes to the menu and opens a page there. */
   constructor(private readonly shell: Shell, private readonly leave: (page: 'tracks' | 'season') => void) {
-    this.el = h('section', { class: 'page page-results', 'aria-label': t.results.label }, this.left, this.right, this.figures, this.actions);
+    this.el = h('section', { class: 'page page-results', 'aria-label': t.results.label }, this.left, this.right, this.found, this.figures, this.actions);
   }
 
   first(): HTMLElement | null {
@@ -48,6 +62,12 @@ export class ResultsScreen implements Screen {
       fill(this.actions, button(t.season.table, () => this.leave('season'), { kind: 'primary' }), again('plain', t.results.again), menu);
       return;
     }
+    if (r.hunt) {
+      fill(this.actions,
+        again('primary', t.results.again),
+        button(`${t.snow.album} ${albumCount(this.shell)}`, () => this.shell.open('album')), menu);
+      return;
+    }
     const next = r.config.mode === 'quick' ? this.following(r.config.trackId) : null;
     fill(this.actions,
       again('primary', t.results.again),
@@ -61,6 +81,12 @@ export class ResultsScreen implements Screen {
 
   show(r: RaceResults): void {
     this.offer(r);
+    this.el.dataset.hunt = r.hunt ? '1' : '';
+    fill(this.found);
+    if (r.hunt) {
+      this.showHunt(r, r.hunt);
+      return;
+    }
     // Missing when another tab has driven the season on meanwhile: then this race did not count.
     const { latest } = this.shell.championship;
     const race = r.config.mode === 'championship' && latest?.trackId === r.config.trackId ? latest : null;
@@ -128,5 +154,40 @@ export class ResultsScreen implements Screen {
       stat(t.results.collisions, formatInt(r.collisions)));
     // Alone on the road there is no table: the right half is left to the landscape.
     this.el.dataset.solo = mode.solo ? '1' : '';
+  }
+
+  /** The snow mode: points, what is missing to the next medal, and everything that was found. */
+  private showHunt(r: RaceResults, hunt: HuntResults): void {
+    const text = t.snow.results;
+    const { points, medal, today } = hunt;
+    const next = medal === 'gold' ? null : medal === 'silver' ? 'gold' : medal === 'bronze' ? 'silver' : 'bronze';
+    // The snow of the day is compared with itself, any other with the best run in this car.
+    const best = today ? today.best : r.previousPoints;
+    const record = best === null ? '' : points > best ? t.results.betterScore(formatInt(points - best)) : today ? t.snow.todayBest(formatInt(best)) : t.results.record(formatInt(best));
+    fill(this.left,
+      h('p', 'result-facts', h('span', null, t.modes.snow.name), today ? h('span', null, t.snow.today) : named('span', null, titleCase(r.trackName))),
+      h('p', 'hero hero-score', formatInt(points), h('small', null, t.pointsUnit)),
+      h('p', 'result-time', formatTime(r.time), hunt.timeBonus > 0 && h('small', null, `${text.time} +${formatInt(hunt.timeBonus)}`)),
+      record && h('p', 'result-best', record),
+      h('p', { class: 'verdict', 'data-good': medal !== null }, next ? text.toMedal[next](formatInt(HUNT_MEDALS[next] - points)) : text.top, h('i', 'ray')),
+      h('div', 'award', medal && h('p', 'award-medal', h('i', `sun sun-${medal}`), t.medals[medal]), huntMedals(points)));
+    fill(this.right);
+    const fresh = new Set(hunt.fresh);
+    const list = [...(hunt.saola ? [SAOLA_PAGE] : []), ...hunt.finds].sort((a, b) => Number(fresh.has(b)) - Number(fresh.has(a)));
+    fill(this.found,
+      h('p', 'found-title', list.length ? text.found : text.nothing),
+      h('div', 'found-list', ...list.map((id) => h('span', { class: 'found-item', 'data-fresh': fresh.has(id) },
+        findPicture(id), h('span', null, t.finds[id].name), fresh.has(id) && h('b', null, t.snow.fresher)))),
+      this.board.el);
+    if (this.shell.board && today?.board) void this.board.show(today.board);
+    else this.board.hide();
+    fill(this.figures,
+      stat(text.heaps, `${hunt.opened}/${hunt.heaps}`),
+      stat(text.trails, `${hunt.trails}/${hunt.laid}`),
+      stat(text.slides, `${hunt.dodged}/${hunt.slides}`),
+      stat(text.avalanche, hunt.avalanche === 'buried' ? text.buried : text.escaped, hunt.avalanche === 'escaped' && hunt.closest !== null ? `(${formatInt(hunt.closest)} m)` : ''),
+      stat(text.saola, hunt.saola ? text.met : text.unseen),
+      stat(text.row, `×${hunt.multiplier}`));
+    this.el.dataset.solo = '1';
   }
 }

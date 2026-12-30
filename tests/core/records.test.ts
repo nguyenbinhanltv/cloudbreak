@@ -179,3 +179,42 @@ describe('two tabs', () => {
     expect(new SaveData(store).paints.saola).toBe('jade');
   });
 });
+
+describe('what the snow has given back', () => {
+  it('stays in the album, and says what is new', () => {
+    const store = memory();
+    const save = new SaveData(store);
+    expect(save.collect(['khen', 'li-xi'])).toEqual(['khen', 'li-xi']);
+    expect(save.collect(['khen', 'canh-dao'])).toEqual(['canh-dao']);
+    expect(new SaveData(store).finds).toEqual({ khen: 2, 'li-xi': 1, 'canh-dao': 1 });
+  });
+
+  it('keeps the best run of a day, for that day only', () => {
+    const store = memory();
+    const save = new SaveData(store);
+    expect(save.bestOf('2027-01-05')).toBeNull();
+    expect(save.submitDay('2027-01-05', 4000)).toBeNull();
+    expect(save.submitDay('2027-01-05', 3000)).toBe(4000);
+    expect(save.submitDay('2027-01-05', 6000)).toBe(4000);
+    expect(new SaveData(store).bestOf('2027-01-05')).toBe(6000);
+    expect(save.submitDay('2027-01-06', 1000)).toBeNull();
+    expect(save.bestOf('2027-01-05')).toBeNull();
+  });
+
+  it('is not lost to a second tab, an old save or a broken one', () => {
+    const store = memory();
+    const one = new SaveData(store);
+    const two = new SaveData(store);
+    one.collect(['khen']);
+    one.submitDay('2027-01-05', 6000);
+    two.collect(['li-xi']);
+    two.submitDay('2027-01-05', 5000);
+    const after = new SaveData(store);
+    expect(after.finds).toEqual({ khen: 1, 'li-xi': 1 });
+    expect(after.bestOf('2027-01-05')).toBe(6000);
+    expect(new SaveData(memory('{"records":{}}')).finds).toEqual({});
+    const broken = new SaveData(memory('{"finds":{"khen":"x","li-xi":-2,"canh-dao":3},"today":{"day":5}}'));
+    expect(broken.finds).toEqual({ 'canh-dao': 3 });
+    expect(broken.bestOf('5')).toBeNull();
+  });
+});

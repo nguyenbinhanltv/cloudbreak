@@ -1,3 +1,4 @@
+import host from 'virtual:host';
 import licences from '../../THIRD-PARTY-LICENSES.txt?url';
 import type { Settings } from '../core/types';
 import { language, LANGUAGES, t } from '../i18n';
@@ -109,8 +110,23 @@ export class SettingsScreen implements Screen {
         t.settings.qualityNote),
       this.choice(t.settings.calm, onOff(), (s) => s.reducedMotion ?? motion.reduced, (s, v) => (s.reducedMotion = v),
         t.settings.calmNote),
-      h('p', 'licences', h('a', { href: licences, target: '_blank', rel: 'noopener' }, t.settings.licences)),
+      this.licences(),
     );
+  }
+
+  private licences(): HTMLElement {
+    const link = h('a', { href: licences, target: '_blank', rel: 'noopener' }, t.settings.licences);
+    const el = h('div', 'licences', link);
+    // A frame does not open other pages: there the text unfolds below.
+    if (host.framed) {
+      link.addEventListener('click', (event) => {
+        event.preventDefault();
+        const open = el.querySelector('pre');
+        if (open) open.remove();
+        else void fetch(licences).then((r) => r.text()).then((text) => el.append(h('pre', { tabindex: 0 }, text))).catch(() => undefined);
+      });
+    }
+    return el;
   }
 
   private sound(): HTMLElement {

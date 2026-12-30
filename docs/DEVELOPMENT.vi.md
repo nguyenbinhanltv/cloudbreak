@@ -18,12 +18,14 @@ src/effects    khói, tia lửa, vệt lốp, hậu kỳ
 src/audio      động cơ và âm thanh, tổng hợp hoàn toàn bằng mã
 src/ui         menu, HUD, kết quả
 src/i18n       chữ tiếng Anh và tiếng Việt
+src/host       những gì khác nhau giữa web thường và khung của RUN
 blender/       script Python dựng xe, địa hình, cây, đá, công trình
 public/        tài nguyên đã đóng gói
 dev/           trang xem thử từng phần, không nằm trong bản dựng
 tools/         kiểm tra, chụp màn hình, xuất âm thanh, nén texture
 tests/         các bài kiểm tra tự động, có cả những cuộc đua trọn vẹn
 deploy/, k8s/  image và cluster
+run/           bản cho run.world, xem run/README.md
 ```
 
 ## Đưa lên máy chủ bất kỳ

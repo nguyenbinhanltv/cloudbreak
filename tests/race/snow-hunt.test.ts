@@ -1,0 +1,239 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { TRACKS } from '../../src/config/GameConfig';
+import { VEHICLES } from '../../src/config/VehicleConfig';
+import { en } from '../../src/i18n/en';
+import { vi } from '../../src/i18n/vi';
+import { ALBUM, FINDS } from '../../src/racing/finds';
+import { AVALANCHE, dayOf, drawOfDay, HUNT_MEDALS, layOut, MOST, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
+import { Vehicle } from '../../src/vehicle/Vehicle';
+import { RoadPath } from '../../src/world/RoadPath';
+import { DT, NEUTRAL, Recorder } from '../../tools/sim-kit';
+
+const def = TRACKS.find((t) => t.id === 'oquyho')!;
+const path = new RoadPath(def);
+
+/** A run in which the car is simply moved along the road. */
+function run(seed = 7, start = 0) {
+  const events = new Recorder();
+  const car = new Vehicle({ id: 0, isPlayer: true, spec: VEHICLES[0], path, events, wetnessAt: () => 0 });
+  car.reset(start, 0, 0);
+  const hunt = new SnowHunt(path, events, car, seed, () => 30, () => 0.4);
+  let time = 0;
+  /** Drives on at `speed` to `to`; `lane` says where on the road. */
+  const drive = (to: number, lane: (s: number) => number, speed = 35): void => {
+    for (let s = car.physics.s; s < to; s += speed * DT) {
+      time += DT;
+      car.reset(s, lane(s), speed);
+      hunt.update(DT, time);
+    }
+  };
+  /** Stands still for `seconds`. */
+  const wait = (seconds: number): void => {
+    for (let t = 0; t < seconds; t += DT) {
+      time += DT;
+      car.step(DT, NEUTRAL);
+      hunt.update(DT, time);
+    }
+  };
+  return { hunt, car, events, drive, wait, time: () => time };
+}
+
+/** As far from every heap as the road allows. */
+const around = (hunt: SnowHunt) => (s: number): number => {
+  const near = hunt.piles.filter((p) => Math.abs(p.s - s) < 14).map((p) => p.d);
+  let best = 0;
+  let room = -1;
+  for (let d = -4.4; d <= 4.4; d += 0.4) {
+    const free = Math.min(9, ...near.map((n) => Math.abs(n - d)));
+    if (free > room + 0.01) [best, room] = [d, free];
+  }
+  return best;
+};
+
+describe('the snow of a run', () => {
+  it('is the same for the same number and another one for another', () => {
+    expect(layOut(path, 5)).toEqual(layOut(path, 5));
+    expect(layOut(path, 5).piles).not.toEqual(layOut(path, 6).piles);
+  });
+
+  it('fits into what the list of the day of RUN takes', () => {
+    const { maxScore } = JSON.parse(readFileSync('run/rundot/leaderboard.config.json', 'utf8'));
+    let best = 0;
+    for (let day = 0; day < 60; day++) {
+      const { piles, trails, slides } = layOut(path, drawOfDay(dayOf(new Date(Date.UTC(2027, 0, 1 + day)))));
+      const heaps = piles.reduce((sum, { kind }) => sum + (kind in POINTS ? POINTS[kind as 'gift' | 'boost' | 'gold'] : 0), 0);
+      // Everything on the road at the highest multiplier, at a speed no car reaches.
+      best = Math.max(best, MOST * (heaps + trails.length * POINTS.trail + slides.length * POINTS.dodge + POINTS.escape + POINTS.close) + POINTS.saola + 6000);
+    }
+    expect(maxScore).toBeGreaterThan(best);
+    expect(maxScore).toBeLessThan(best * 1.6);
+  });
+
+  it('changes at midnight UTC, for everybody at once', () => {
+    expect(dayOf(new Date('2027-01-05T23:59:59Z'))).toBe('2027-01-05');
+    expect(dayOf(new Date('2027-01-06T06:59:59+07:00'))).toBe('2027-01-05');
+    expect(dayOf(new Date('2027-01-06T07:00:00+07:00'))).toBe('2027-01-06');
+    const month = Array.from({ length: 31 }, (_, i) => drawOfDay(`2027-01-${String(i + 1).padStart(2, '0')}`));
+    expect(new Set(month).size).toBe(31);
+    expect(drawOfDay('2027-01-05')).toBe(drawOfDay('2027-01-05'));
+  });
+
+  it('is fair on every day: on the road, with a way past every stone and something good in every row', () => {
+    for (let day = 0; day < 60; day++) {
+      const { piles, trails, slides } = layOut(path, drawOfDay(`d${day}`));
+      expect(piles.length).toBeGreaterThan(60);
+      const good = piles.filter((p) => p.kind !== 'rock' && p.kind !== 'ice');
+      expect(good.length).toBeGreaterThan(piles.length * 0.6);
+      expect(piles.filter((p) => p.kind === 'gold').length).toBeLessThan(12);
+      for (const p of piles) {
+        expect(p.d).toBeGreaterThan(-path.lookup(path.halfLeft, p.s) + 0.4);
+        expect(p.d).toBeLessThan(path.lookup(path.halfRight, p.s) - 0.4);
+        // The avalanche is enough to think about.
+        expect(p.s < AVALANCHE.wakes || p.s > AVALANCHE.ends).toBe(true);
+        // Never two stones side by side.
+        if (p.kind === 'rock') expect(piles.filter((q) => q !== p && q.kind === 'rock' && Math.abs(q.s - p.s) < 12)).toHaveLength(0);
+        // A stone always shows.
+        if (p.kind === 'rock') expect(p.plain).toBe(false);
+      }
+      expect(trails.length).toBeGreaterThan(TRAILS_NEEDED);
+      for (const t of trails) for (const p of piles) expect(p.s < t.from - 4 || p.s > t.to + 4).toBe(true);
+      for (const slide of slides) {
+        expect(slide.s - SLIDE_HALF).toBeGreaterThan(AVALANCHE.wakes);
+        // Room for the car on the left of a slide that has come to rest.
+        const edge = slideEdge(path, { ...slide, age: SLIDE_TIME });
+        expect(edge + path.lookup(path.halfLeft, slide.s)).toBeGreaterThan(2.6);
+      }
+    }
+  });
+});
+
+describe('the rules', () => {
+  it('pay for presents, and more for several good things in a row', () => {
+    const { hunt, events, drive } = run();
+    // One in each row: two at once are for another lane.
+    const goods = hunt.piles.filter((p, i, all) => p.kind === 'gift' && !all.slice(0, i).some((q) => q.kind === 'gift' && p.s - q.s < 28)).slice(0, 5);
+    const clear = around(hunt);
+    drive(goods[4].s + 6, (s) => goods.find((g) => Math.abs(g.s - s) < 14)?.d ?? clear(s));
+    const opened = events.of('snow:pile').map((e) => e.data);
+    expect(opened.filter((e) => e.kind === 'gift').length).toBeGreaterThanOrEqual(5);
+    expect(opened[0]).toMatchObject({ points: POINTS.gift, multiplier: 1 });
+    expect(hunt.snapshot.points).toBe(events.of('snow:pile').reduce((n, e) => n + e.data.points, 0) + events.of('snow:trail').reduce((n, e) => n + e.data.points, 0));
+    if (!opened.some((e) => e.kind === 'rock' || e.kind === 'ice')) expect(hunt.snapshot.multiplier).toBeGreaterThan(1);
+    expect(hunt.finds.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('a stone, ice and a hard wall end the row', () => {
+    for (const kind of ['rock', 'ice'] as const) {
+      const { hunt, car, drive } = run();
+      hunt.snapshot.chain = 9;
+      hunt.snapshot.multiplier = 3;
+      const pile = hunt.piles.find((p) => p.kind === kind)!;
+      const clear = around(hunt);
+      drive(pile.s - 14, clear);
+      hunt.snapshot.chain = 9;
+      hunt.snapshot.multiplier = 3;
+      const { points } = hunt.snapshot;
+      drive(pile.s + 1, () => pile.d);
+      expect(pile.burst).toBeGreaterThan(0);
+      expect(hunt.snapshot).toMatchObject({ chain: 0, multiplier: 1, points });
+      if (kind === 'ice') expect(car.physics.slick).toBeGreaterThan(0.3);
+    }
+    const { hunt } = run();
+    hunt.snapshot.multiplier = 3;
+    hunt.bumped(2);
+    expect(hunt.snapshot.multiplier).toBe(3);
+    hunt.bumped(9);
+    expect(hunt.snapshot.multiplier).toBe(1);
+  });
+
+  it('show the saola to those who followed the prints, once, and to nobody else', () => {
+    const follow = run();
+    const clear = around(follow.hunt);
+    follow.drive(4150, (s) => {
+      const t = follow.hunt.trails.find((q) => s >= q.from - 3 && s <= q.to + 2);
+      return t ? t.prints.reduce((a, b) => (Math.abs(b.s - s) < Math.abs(a.s - s) ? b : a)).d : clear(s);
+    });
+    expect(follow.hunt.snapshot.trails).toBe(follow.hunt.trails.length);
+    const met = follow.events.of('snow:saola').filter((e) => e.data.phase === 'met');
+    expect(met).toHaveLength(1);
+    expect(met[0].data.points).toBe(POINTS.saola);
+    expect(follow.hunt.results(100)).toMatchObject({ saola: true, trails: follow.hunt.trails.length });
+
+    const past = run();
+    past.drive(4150, (s) => {
+      const t = past.hunt.trails.find((q) => s >= q.from - 3 && s <= q.to + 2);
+      return t ? (t.prints[0].d > 0 ? -4.6 : 4.6) : clear(s);
+    });
+    expect(past.hunt.snapshot.trails).toBeLessThan(TRAILS_NEEDED);
+    expect(past.hunt.results(100).saola).toBe(false);
+    // It showed itself from afar all the same: a reason to come back.
+    expect(past.events.of('snow:saola').map((e) => e.data.phase)).toEqual(['glimpse']);
+  });
+
+  it('let a fair driver escape from the avalanche, and bury whoever stands still, who then can go on', () => {
+    const fast = run(7, 2400);
+    fast.drive(3500, () => -4.2, 36);
+    expect(fast.hunt.results(100).avalanche).toBe('escaped');
+    expect(fast.hunt.results(100).closest).toBeGreaterThan(5);
+    expect(fast.hunt.snapshot).toMatchObject({ gap: null, danger: 0, buried: false });
+
+    const slow = run(7, 2480);
+    slow.drive(2560, () => 0, 30);
+    expect(slow.hunt.avalanche.phase).toBe('chasing');
+    expect(slow.hunt.snapshot.gap).toBeGreaterThan(20);
+    slow.car.reset(2560, 0, 0);
+    let deepest = 0;
+    for (let i = 0; i < 60 && slow.hunt.avalanche.phase === 'chasing'; i++) slow.wait(0.25);
+    expect(slow.hunt.snapshot.buried).toBe(true);
+    deepest = slow.car.physics.mire;
+    expect(deepest).toBe(1);
+    slow.wait(40);
+    expect(slow.hunt.snapshot.buried).toBe(false);
+    expect(slow.hunt.avalanche.phase).toBe('over');
+    expect(slow.hunt.results(200)).toMatchObject({ avalanche: 'buried', timeBonus: 0 });
+  });
+
+  it('make slides that come from the mountain side and lie still in the end', () => {
+    const { slides } = layOut(path, 3);
+    const [slide] = slides;
+    expect(slideReach(0)).toBe(0);
+    expect(slideReach(SLIDE_TIME)).toBeCloseTo(1, 5);
+    let edge = Infinity;
+    for (let age = 0; age <= SLIDE_TIME + 1; age += 0.1) {
+      const now = slideEdge(path, { ...slide, age });
+      expect(now).toBeLessThanOrEqual(edge + 1e-9);
+      edge = now;
+    }
+  });
+
+  it('hand out medals that are worth it, and the last points for speed', () => {
+    const { hunt } = run();
+    expect(hunt.results(100).timeBonus).toBeGreaterThan(hunt.results(110).timeBonus);
+    expect(hunt.results(200)).toMatchObject({ points: 0, medal: null });
+    for (const [medal, points] of Object.entries(HUNT_MEDALS)) {
+      hunt.snapshot.points = points;
+      expect(hunt.results(200).medal).toBe(medal);
+      hunt.snapshot.points = points - 1;
+      expect(hunt.results(200).medal).not.toBe(medal);
+    }
+  });
+});
+
+describe('the album', () => {
+  it('has a page and words in both languages for everything', () => {
+    expect(new Set(ALBUM).size).toBe(FINDS.length + 1);
+    for (const id of ALBUM) {
+      for (const pack of [en, vi]) {
+        expect(pack.finds[id].name, id).toBeTruthy();
+        expect(pack.finds[id].about, id).toBeTruthy();
+      }
+    }
+  });
+});
+
+it('the saola stands where nobody can drive into it', () => {
+  const left = -path.lookup(path.halfLeft, SAOLA.meets);
+  expect(SAOLA.side).toBeLessThan(0);
+  expect(left).toBeLessThan(-4);
+});

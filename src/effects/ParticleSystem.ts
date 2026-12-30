@@ -40,6 +40,11 @@ export const PUFFS = {
   /** Water thrown up by a tyre: hangs for a moment, then falls out. */
   spray: { style: 1, albedo: [0.92, 0.95, 1], life: 0.62, grow: 1.05, growRate: 4.2, drag: 3.4, lift: -1.6, thin: 0.72, erode: 0.3, smear: 0.05 },
   dust: { style: 0, albedo: [0.44, 0.36, 0.26], life: 1.25, grow: 1.35, growRate: 2.6, drag: 2.6, lift: 0.35, thin: 0.75, erode: 0.7, smear: 0.03 },
+  /** Loose snow behind a wheel: a bright cloud that sinks back on the road. */
+  powder: { style: 0, albedo: [1.12, 1.09, 1.03], life: 0.95, grow: 1.35, growRate: 3.4, drag: 2.9, lift: -0.9, thin: 0.8, erode: 0.6, smear: 0.04 },
+  /** The cloud over an avalanche, and the wind before it. */
+  avalanche: { style: 0, albedo: [1.12, 1.1, 1.07], life: 1.9, grow: 3.4, growRate: 2.4, drag: 0.8, lift: 0.4, thin: 0.3, erode: 0.55, smear: 0.02 },
+  gust: { style: 0, albedo: [1.12, 1.1, 1.05], life: 1.1, grow: 1.6, growRate: 2.6, drag: 0.5, lift: -0.3, thin: 0.7, erode: 0.7, smear: 0.05 },
   /** Powdered concrete from a barrier. */
   chalk: { style: 0, albedo: [0.62, 0.59, 0.54], life: 0.85, grow: 0.95, growRate: 3.6, drag: 3.4, lift: -0.4, thin: 0.8, erode: 0.7, smear: 0.03 },
 } as const satisfies Record<string, PuffKind>;
@@ -280,16 +285,11 @@ export class ParticleSystem {
     p[o + SIZE] = n.size;
   }
 
-  update(dt: number, camera: PerspectiveCamera): void {
+  /** `mirror`: a second camera that looks the other way, for which the particles behind this one are drawn as well. */
+  update(dt: number, camera: PerspectiveCamera, mirror: PerspectiveCamera | null = null): void {
     const p = this.p;
     for (let k = 0; k < KINDS.length; k++) this.dragNow[k] = 1 - Math.exp(-KINDS[k].drag * dt);
 
-    const m = camera.matrixWorld.elements;
-    const ex = m[12];
-    const ey = m[13];
-    const ez = m[14];
-    const tanY = 1 / camera.projectionMatrix.elements[5];
-    const tanX = 1 / camera.projectionMatrix.elements[0];
     let visible = 0;
 
     for (let i = 0; i < this.live; ) {
@@ -322,17 +322,11 @@ export class ParticleSystem {
       }
       p[o + ROT] += p[o + SPIN] * dt * (1 - t);
 
-      const rx = p[o + X] - ex;
-      const ry = p[o + Y] - ey;
-      const rz = p[o + Z] - ez;
-      const depth = -(rx * m[8] + ry * m[9] + rz * m[10]);
-      if (depth > 0.45 && depth < 260) {
-        const reach = size * 1.6;
-        if (Math.abs(rx * m[0] + ry * m[1] + rz * m[2]) < depth * tanX + reach && Math.abs(rx * m[4] + ry * m[5] + rz * m[6]) < depth * tanY + reach) {
-          p[o + DEPTH] = depth;
-          this.keys[i] = 65535 - Math.min(65535, depth * 250);
-          this.order[visible++] = i;
-        }
+      const depth = this.depthIn(camera, o, size * 1.6) || (mirror && this.depthIn(mirror, o, size * 1.6));
+      if (depth) {
+        p[o + DEPTH] = depth;
+        this.keys[i] = 65535 - Math.min(65535, depth * 250);
+        this.order[visible++] = i;
       }
       i++;
     }
@@ -341,6 +335,19 @@ export class ParticleSystem {
     this.write(visible);
     this.drawn = visible;
     this.layer.commit(visible);
+  }
+
+  /** Metres in front of a camera, 0 when it does not see the particle. */
+  private depthIn(camera: PerspectiveCamera, o: number, reach: number): number {
+    const { p } = this;
+    const m = camera.matrixWorld.elements;
+    const lens = camera.projectionMatrix.elements;
+    const rx = p[o + X] - m[12];
+    const ry = p[o + Y] - m[13];
+    const rz = p[o + Z] - m[14];
+    const depth = -(rx * m[8] + ry * m[9] + rz * m[10]);
+    if (depth <= 0.45 || depth >= 260) return 0;
+    return Math.abs(rx * m[0] + ry * m[1] + rz * m[2]) < depth / lens[0] + reach && Math.abs(rx * m[4] + ry * m[5] + rz * m[6]) < depth / lens[5] + reach ? depth : 0;
   }
 
   private write(count: number): void {
