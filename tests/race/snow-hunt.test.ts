@@ -6,7 +6,7 @@ import { en } from '../../src/i18n/en';
 import { vi } from '../../src/i18n/vi';
 import { ALBUM, DAY_FINDS, daysUntil, findOfDay, FINDS } from '../../src/racing/finds';
 import { readDuel, writeDuel } from '../../src/racing/duel';
-import { AVALANCHE, dayOf, drawOfDay, HUNT_MEDALS, layOut, MOST, NARROW, OMEN, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
+import { AVALANCHE, DIG, dayOf, drawOfDay, HUNT_MEDALS, layOut, MOST, NARROW, OMEN, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
 import { Vehicle } from '../../src/vehicle/Vehicle';
 import { RoadPath } from '../../src/world/RoadPath';
 import { DT, NEUTRAL, Recorder } from '../../tools/sim-kit';
@@ -214,6 +214,39 @@ describe('the rules', () => {
     expect(slow.hunt.snapshot.buried).toBe(false);
     expect(slow.hunt.avalanche.phase).toBe('over');
     expect(slow.hunt.results(200)).toMatchObject({ avalanche: 'buried', timeBonus: 0 });
+  });
+
+  it('dig the car out for whoever turns the wheel from side to side, and for the others after a while', () => {
+    /** Under the snow with ×5; `every`: seconds between two turns of the wheel, 0 for none, `hold`: only ever to one side. */
+    const bury = (every: number, hold = false) => {
+      const { hunt, car, events } = run(7, 2560);
+      hunt.update(DT, 0);
+      hunt.avalanche.s = 2560;
+      Object.assign(hunt.snapshot, { multiplier: 5, chain: 17 });
+      hunt.update(DT, 0);
+      expect(hunt.snapshot).toMatchObject({ buried: true, dug: 0, multiplier: 1 });
+      let t = 0;
+      for (let dug = 0; hunt.snapshot.buried && t < 5; t += DT) {
+        car.step(DT, { ...NEUTRAL, steer: every === 0 ? 0 : hold || Math.floor(t / every) % 2 ? 1 : -1 });
+        hunt.update(DT, t);
+        expect(hunt.snapshot.dug).toBeGreaterThanOrEqual(dug);
+        dug = hunt.snapshot.dug;
+      }
+      return { t, ...hunt.snapshot, end: hunt.results(100).avalanche, said: events.of('snow:dig').map((e) => e.data) };
+    };
+    const [still, held, slow, quick, frantic] = [bury(0), bury(0.2, true), bury(0.5), bury(0.18), bury(0.06)];
+    for (const same of [still, held]) {
+      expect(same.t).toBeCloseTo(DIG.stuck, 1);
+      expect(same).toMatchObject({ multiplier: 1, chain: 0, said: [{ phase: 'free', kept: 1 }] });
+    }
+    expect(slow.t).toBeLessThan(still.t - 0.3);
+    expect(quick.t).toBeLessThan(still.t - 0.7);
+    expect(quick).toMatchObject({ multiplier: 3, chain: 8, dug: 1 });
+    expect(quick.said.map((e) => e.phase)).toEqual([...quick.said.slice(1).map(() => 'swing'), 'free']);
+    expect(quick.said.slice(0, 3).map((e) => e.side)).toEqual([1, -1, 1]);
+    // Nobody gets out at once, and it stays an avalanche that was not escaped.
+    expect(frantic.t).toBeGreaterThan(DIG.least - 0.02);
+    expect(frantic.end).toBe('buried');
   });
 
   it('let the avalanche gain on every mistake: one is a fright, several are the end', () => {

@@ -623,6 +623,9 @@ export class AudioManager {
       case 'snow:trail':
         if (e.found) this.cue('trail', -6, 3, 0.6);
         break;
+      case 'snow:dig':
+        this.hit('heap', e.phase === 'free' ? -4 : -9, null, e.phase === 'free' ? 0.8 : 1.15 + 0.25 * Math.random());
+        break;
       case 'snow:omen':
         if (e.phase === 'birds') this.hit('birds', -5, null);
         else {

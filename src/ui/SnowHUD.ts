@@ -56,6 +56,10 @@ export class SnowHUD {
   private shownFrost = -1;
   private chased = false;
   private buried = false;
+  /** Under the snow: which way to turn the wheel next, and how far the car is out. */
+  private readonly turns = [h('i', { 'data-side': 'left' }), h('i', { 'data-side': 'right' })] as const;
+  private readonly dug: StyleSlot;
+  private readonly digEl: HTMLElement;
   private noteLeft = 0;
   private noteRank = 0;
 
@@ -69,7 +73,10 @@ export class SnowHUD {
     this.mirror = h('div', 'snow-mirror',
       h('i', 'snow-glass'),
       h('p', 'snow-gap', h('span', null, this.label), h('b', null, this.metres.el, h('small', null, ' m')), h('i', 'snow-gap-bed', level)));
-    this.front = h('div', 'snow-front', this.frost, this.white, this.mirror, this.note);
+    const out = h('i', 'snow-dig-fill');
+    this.dug = new StyleSlot(out.style);
+    this.digEl = h('div', 'snow-dig', this.turns[0], h('span', null, out), this.turns[1]);
+    this.front = h('div', 'snow-front', this.frost, this.white, this.digEl, this.mirror, this.note);
     this.relabel();
   }
 
@@ -103,7 +110,7 @@ export class SnowHUD {
     this.past = false;
     this.goalEl.dataset.past = '';
     this.chased = this.buried = false;
-    this.mirror.dataset.on = this.white.dataset.on = '';
+    this.mirror.dataset.on = this.white.dataset.on = this.digEl.dataset.on = '';
   }
 
   /** Puts the frame where the renderer puts the picture. */
@@ -175,8 +182,10 @@ export class SnowHUD {
     }
     if (s.buried !== this.buried) {
       this.buried = s.buried;
-      this.white.dataset.on = s.buried ? '1' : '';
+      this.white.dataset.on = this.digEl.dataset.on = s.buried ? '1' : '';
+      this.turn(0);
     }
+    if (s.buried) this.dug.transform(reveal(s.dug));
     if (this.noteLeft > 0 && (this.noteLeft -= dt) <= 0) {
       this.note.dataset.on = '';
       this.noteRank = 0;
@@ -192,6 +201,12 @@ export class SnowHUD {
     this.note.dataset.tone = tone;
     this.note.dataset.on = '1';
     play(this.note, [{ transform: 'translate(-50%, -.5em)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], 220);
+  }
+
+  /** Lights the arrow of the side that comes next; before the first turn both. */
+  private turn(side: number): void {
+    this.turns[0].dataset.on = side <= 0 ? '1' : '';
+    this.turns[1].dataset.on = side >= 0 ? '1' : '';
   }
 
   /** What a mistake costs, told before the display has moved. */
@@ -226,6 +241,12 @@ export class SnowHUD {
         if (e.phase === 'start') this.say(4, 'bad', null, snow.avalanche, snow.avalancheAbout);
         else if (e.phase === 'buried') this.say(4, 'bad', null, snow.buried, snow.buriedAbout);
         else this.say(4, 'gold', null, snow.escaped, e.phase === 'close' ? snow.close(formatInt(Math.max(1, e.gap))) : '', e.points);
+        break;
+      }
+      case 'snow:dig': {
+        const e = payload as GameEventMap['snow:dig'];
+        if (e.phase === 'swing') this.turn(-e.side);
+        else if (e.kept > 1) this.say(4, 'good', null, snow.free, snow.kept(e.kept));
         break;
       }
       case 'snow:slide': {

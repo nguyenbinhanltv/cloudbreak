@@ -687,6 +687,7 @@ function nextFrames(n: number): Promise<void> {
 function feel<K extends GameEventName>(name: K, payload: GameEventMap[K], me: VehicleId | undefined): void {
   if (name === 'snow:pile') host.buzz((payload as GameEventMap['snow:pile']).kind === 'rock' ? 'heavy' : 'light');
   else if (name === 'snow:avalanche' && (payload as GameEventMap['snow:avalanche']).phase !== 'close') host.buzz('heavy');
+  else if (name === 'snow:dig') host.buzz((payload as GameEventMap['snow:dig']).phase === 'free' ? 'medium' : 'light');
   else if (name === 'snow:omen' && (payload as GameEventMap['snow:omen']).phase === 'crack') host.buzz('medium');
   else if (name === 'snow:task') host.buzz('success');
   else if (name === 'snow:saola' && (payload as GameEventMap['snow:saola']).phase === 'met') host.buzz('success');

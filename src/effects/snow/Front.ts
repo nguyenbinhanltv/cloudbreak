@@ -150,6 +150,23 @@ export class Front {
     }
   }
 
+  /** Snow slides off the car: to one side, or all of it at once. */
+  shake({ position: at, s }: { position: { x: number; y: number; z: number }; s: number }, side: number, free: boolean): void {
+    const n = this.stage.puffs.next;
+    const heading = this.path.lookup(this.path.heading, s);
+    const [rx, rz] = [Math.cos(heading), -Math.sin(heading)];
+    for (let i = Math.round((free ? 20 : 9) * (0.6 + 0.4 * this.stage.amount)); i > 0; i--) {
+      const out = free ? (i % 2 ? 1 : -1) : side;
+      const along = (Math.random() - 0.5) * 4;
+      const push = out * (2 + Math.random() * 4);
+      Object.assign(n, {
+        x: at.x + rx * out * 0.8 + rz * along, y: at.y + 0.6 + Math.random() * 0.7, z: at.z + rz * out * 0.8 - rx * along, vx: rx * push, vy: 1.2 + Math.random() * 2.4, vz: rz * push,
+        size: 0.4 + Math.random() * 0.6, opacity: 0.85, age: 0, scale: 1 + Math.random() * 0.6, ground: at.y, slopeX: 0, slopeZ: 0,
+      });
+      this.stage.puffs.emit(PUFFS.powder);
+    }
+  }
+
   showAll(at: { x: number; y: number; z: number }): void {
     const { position } = this.mesh.geometry.attributes;
     for (let i = 0; i < position.count; i++) position.setXYZ(i, at.x + (i % COLS) * 0.02, at.y, at.z + Math.floor(i / COLS) * 0.02);
