@@ -59,6 +59,8 @@ Download for a whole track, shared files included: aim for 45 MB. On High the si
 
 "Auto" (`detectQuality` in `src/core/Renderer.ts`) goes by touch screen, processor, memory and the name of the graphics card: units inside Intel and AMD processors start on Medium, drawing without a graphics card on Low. After that only the resolution adapts. When it is at its limit and the picture still stutters for seven seconds on the road, the game offers the next lower level, once for each level.
 
+**A change of level on the road** does not stop the game. The number of samples and the place the scene is drawn into are part of what the card builds for a material, so another level needs nearly everything built again: all at once that is a standstill of 1 s from High to Medium and of 6 s from Medium to Low, on an M4. `Changeover` (`src/core/Changeover.ts`) lets the old level go on for two or three seconds and does a little of it before every frame: it asks for the programs, waits until they are built, and draws one of each kind of thing into a tiny picture of the new sort. The longest frame is then about 0.1 s. In the menu the change comes at once, and `Renderer.arrive()` ends a change that is under way when a track is loaded or the race is left.
+
 ## Nothing appears from one frame to the next
 
 - **Plants:** a far cell of 32 m shows only a part of its plants. The rest fades in over the last 60 % of the way before its first mesh (`arriving` in `src/world/VegetationSystem.ts`), and levels of detail change through a screen door.
