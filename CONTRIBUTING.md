@@ -33,4 +33,4 @@ The tests drive whole races on every track, so they take a while. To run only a 
 
 **A merge into `main` is a release.** The workflow tests it, builds the image and publishes it, and a few minutes later it is live. The way back is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#going-back).
 
-Code you send in is published under the MIT License. [LICENSE](LICENSE) says what it covers and what it does not.
+Code you send in is published under the [Apache License 2.0](LICENSE). [NOTICE](NOTICE) says what it covers and what it does not.
