@@ -117,7 +117,7 @@ Leave out `legs`: `'stacked'` is the default and right for every road that climb
 
 What the ground is made of. `ground` sets texture, tile and tint for `floor`, `grass`, `soil`, `sand`, `rock`; anything left out is a wet tropical mountain. `canopy` is the forest seen from afar: it must match the trees, or hills behind the pines show rainforest (`canopy: { surface: 'canopy_pine', height: 23, red: 1.3 }`). `faces.beds` and `faces.flutes` make a wall of several hundred metres read as rock; leave them out for low granite cliffs. `wet` 0 to 1. `coarser: 1.6` before anything else when there are too many triangles. `shader` takes GLSL of the place (`cover`, `surface`), `overlay` ground made by code of the place, such as real terraces.
 
-Ground textures, name and tile in metres: `SURFACES` in `src/world/road/surfaces.ts`. Each set is 2 to 5 MB to download, so use few. A new one goes into `GROUND` in `tools/ktx2.py`; then, as after every new or changed WebP, `npm run textures`.
+Ground textures, name and tile in metres: `SURFACES` in `src/world/road/surfaces.ts`. Each set is 2 to 5 MB to download, so use few. A new one goes into `GROUND` in `tools/ktx2.py`, and into `ONLY_GROUND` if neither road nor rocks wear it (High then loads a quarter of the pixels); then, as after every new or changed WebP, `npm run textures`.
 
 ### Weather: `WeatherPlan`
 

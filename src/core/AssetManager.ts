@@ -211,6 +211,12 @@ export class AssetManager {
     return this.finish(t, options);
   }
 
+  /** The WebP to load when nobody needs more than `pixels` of it: its copy of half the size if there is one (tools/ktx2.py), else itself. */
+  sized(path: string, pixels: number): string {
+    const half = `ktx2/1024/${path}`;
+    return pixels <= 1024 && this.has(half) ? half : path;
+  }
+
   /** The best compressed copy of a picture for the current limits, or null. A size that is missing is not worth having. */
   private copyOf(name: string): string | null {
     if (!this.blocks) return null;

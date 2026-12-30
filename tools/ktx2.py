@@ -15,6 +15,9 @@ There are two sizes, 512 and 1024 pixels on the shorter side (of the relief of b
 only in 512 is meant to: 1024 would not be seen. Several WebP can end up in one copy, packed the way the shaders want them
 (see GROUND and `compose` below).
 
+High loads WebP. It lays the ground out in 1024 pixels, so the 2048 of surfaces that only the ground wears would be downloaded for
+nothing: those have a WebP of half the size among the copies, public/ktx2/1024/….webp.
+
 `tools/ktx2.json` remembers from which WebP each copy was made. The game leaves a copy alone when its WebP has changed since
 (vite.config.ts), so a forgotten run costs memory and never shows an old picture.
 
@@ -61,6 +64,9 @@ KINDS = {
     'atlas normal': dict(srgb=False, uastc=True, mean=True),
     'mask': dict(srgb=False, uastc=True, finest=512),
     'data': dict(srgb=False, uastc=True),
+    # WebP of half the size: exactly the mip level that the graphics card would have taken from the large one.
+    'half colour': dict(srgb=True, webp=88),
+    'half data': dict(srgb=False, webp=88),
 }
 
 # Surfaces that lie in the ground arrays of a place (src/world/shaders/terrainTextures.ts): `<name>_ground` is colour and height,
@@ -111,7 +117,8 @@ def wanted():
             if limit <= most or limit == SIZES[0]:
                 out[f'ktx2/{limit}/{name}.ktx2'] = (kind, recipe, limit, sources)
 
-    pictures = sorted(str(p.relative_to(PUBLIC)) for p in PUBLIC.glob('**/*.webp') if not any(x.startswith('.') for x in p.parts))
+    pictures = sorted(str(p.relative_to(PUBLIC)) for p in PUBLIC.glob('**/*.webp')
+                      if p.relative_to(PUBLIC).parts[0] != 'ktx2' and not any(x.startswith('.') for x in p.parts))
     for path in pictures:
         name = path[:-5]
         folder, _, file = name.rpartition('/')
@@ -132,6 +139,7 @@ def wanted():
             add(f'{base}_ground', 'grey' if surface in GREY_GROUND else 'colour', 'ground', None, path, f'{base}_orm.webp')
             add(f'{base}_relief', 'data', 'relief', None, f'{base}_normal.webp', f'{base}_orm.webp')
         if surface in ONLY_GROUND:
+            out[f'ktx2/1024/{path}'] = ('half colour' if file.endswith('_albedo') else 'half data', 'half', 1024, (path,))
             continue
         kind = kind_of(name)
         if kind:
@@ -151,7 +159,7 @@ def read(path):
 def compose(recipe, sources):
     """The picture of a copy at full size: height, width, channels; for layers one more axis in front."""
     a, *rest = [read(s) for s in sources]
-    if recipe == 'picture':
+    if recipe in ('picture', 'half'):
         # An alpha channel that says nothing would cost a second set of blocks.
         return a[..., :3] if a.shape[2] == 4 and a[..., 3].min() == 255 else a
     b = rest[0]
@@ -273,7 +281,19 @@ def must(code, what):
 
 def settings(kind):
     """Everything besides the picture that decides how the file looks. Part of the index: another setting encodes again."""
+    if 'webp' in KINDS[kind]:
+        return f'webp {KINDS[kind]["webp"]}'
     return 'uastc 2 rdo 1.25 zstd 20 b' if KINDS[kind]['uastc'] else 'etc1s 255 level 3 b'
+
+
+def halve(picture, file, look):
+    """Writes the WebP of half the size and compares it with what it should be: PSNR of every channel."""
+    f = picture.astype(np.float32) / 255
+    f = resize(to_linear(f) if look['srgb'] else f, f.shape[1] // 2, f.shape[0] // 2)
+    small = np.clip(np.rint((to_srgb(f) if look['srgb'] else f) * 255), 0, 255).astype(np.uint8)
+    Image.fromarray(small).save(file, 'WEBP', quality=look['webp'], method=6)
+    made = np.asarray(Image.open(file).convert('RGB')).astype(np.float32)
+    return [round(float(10 * np.log10(65025 / max(e, 1e-3))), 1) for e in ((made - small) ** 2).mean((0, 1))]
 
 
 def encode(k, layers, file, srgb, uastc):
@@ -367,7 +387,7 @@ def main():
         fresh = entry and entry['from'] == now and entry['how'] == how and file.exists() and file.stat().st_size == entry['bytes']
         if o.only in name and (o.force or not fresh):
             todo.append((name, kind, recipe, size, sources, how, now))
-    there = [f'ktx2/{p.relative_to(TREE)}' for p in TREE.glob('**/*.ktx2') if not p.name.startswith('.')]
+    there = [f'ktx2/{p.relative_to(TREE)}' for end in ('ktx2', 'webp') for p in TREE.glob(f'**/*.{end}') if not p.name.startswith('.')]
     old = [name for name in there if name not in jobs]
     for path in strange:
         print(f'no rule   {path} (add one to kind_of, or name it in UNUSED)')
@@ -393,14 +413,18 @@ def main():
         look = KINDS[kind]
         picture = compose(recipe, sources)
         # The relief of walls and roofs is a matter of seams and dents: a phone does with half of it.
-        layers = [levels(p, size // 2 if recipe == 'layers shape' else size, look['srgb'], look.get('mean', False)) for p in (picture if picture.ndim == 4 else [picture])]
+        layers = [] if recipe == 'half' else [
+            levels(p, size // 2 if recipe == 'layers shape' else size, look['srgb'], look.get('mean', False)) for p in (picture if picture.ndim == 4 else [picture])]
         file = place(name)
         file.parent.mkdir(parents=True, exist_ok=True)
         # The game and other programs watch the folder: a file appears there when it is complete.
         temporary = file.with_name(f'.{file.name}.{os.getpid()}')
         try:
-            encode(k, layers, temporary, look['srgb'], look['uastc'])
-            psnr = error(k, temporary, layers)
+            if recipe == 'half':
+                psnr = halve(picture, temporary, look)
+            else:
+                encode(k, layers, temporary, look['srgb'], look['uastc'])
+                psnr = error(k, temporary, layers)
             temporary.replace(file)
         finally:
             temporary.unlink(missing_ok=True)

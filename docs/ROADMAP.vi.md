@@ -19,5 +19,5 @@ Những gì XÉ MÂY có trong bản 1.0, và những việc sẽ làm tiếp.
 ## Sẽ làm tiếp
 
 1. **Sửa theo góp ý của bạn.** Xe lái ra sao, đối thủ khó đến đâu, game chạy thế nào trên máy của bạn: điều người chơi phản hồi được làm trước. [Báo lỗi hoặc gửi ý tưởng](https://github.com/nguyenbinhanltv/cloudbreak/issues/new/choose).
-2. **Giảm dung lượng tải ở mức Cao.** Mỗi đường cần 42 đến 60 MB. Với mạng 10 Mbit/s, lần đầu phải chờ khoảng một phút.
+2. **Giảm dung lượng tải ở mức Cao.** Mỗi đường cần 34 đến 56 MB. Với mạng 10 Mbit/s, lần đầu phải chờ khoảng một phút.
 3. **Texture nén cho mức Cao và Cực cao.** Mức Thấp, mức Vừa và điện thoại đã dùng. Mức Cao và Cực cao vẫn dùng WebP, đẹp hơn một chút nhưng tốn bộ nhớ đồ họa hơn.

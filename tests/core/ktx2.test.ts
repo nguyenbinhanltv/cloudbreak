@@ -39,7 +39,7 @@ vi.mock('../../src/core/ktx2/Transcoder', () => ({
 vi.mock('virtual:assets', () => ({
   default: Object.fromEntries([
     'textures/v.webp', 'textures/a_albedo.webp', 'textures/b_orm.webp', 'textures/c_albedo.webp', 'ktx2/512/textures/a_albedo.ktx2', 'ktx2/1024/textures/a_albedo.ktx2',
-    'ktx2/512/textures/b_orm.ktx2', 'ktx2/512/textures/x/layers.ktx2', 'ktx2/512/textures/y/layers.ktx2', 'ktx2/512/textures/z/layers.ktx2',
+    'ktx2/1024/textures/c_albedo.webp', 'ktx2/512/textures/b_orm.ktx2', 'ktx2/512/textures/x/layers.ktx2', 'ktx2/512/textures/y/layers.ktx2', 'ktx2/512/textures/z/layers.ktx2',
   ].map((name) => [name, [1, name === 'textures/v.webp' ? '0a1b2c3d' : '']])),
 }));
 
@@ -149,6 +149,15 @@ describe('AssetManager', () => {
     await assets.texture('textures/b_orm.webp');
     expect(await assets.texture('textures/c_albedo.webp')).not.toBeInstanceOf(CompressedTexture);
     expect(asked).toEqual(['/game/ktx2/512/textures/b_orm.ktx2', '/game/textures/c_albedo.webp']);
+  });
+
+  it('has a WebP of half the size for whoever can use no more', async () => {
+    limits(2048, false);
+    expect(assets.sized('textures/c_albedo.webp', 1024)).toBe('ktx2/1024/textures/c_albedo.webp');
+    expect(assets.sized('textures/c_albedo.webp', 2048)).toBe('textures/c_albedo.webp');
+    expect(assets.sized('textures/b_orm.webp', 1024)).toBe('textures/b_orm.webp');
+    expect(await assets.texture(assets.sized('textures/c_albedo.webp', 1024))).toBeTruthy();
+    expect(asked).toEqual(['/game/ktx2/1024/textures/c_albedo.webp']);
   });
 
   it('never touches them when they are switched off, and never for a picture turned upside down', async () => {
@@ -280,7 +289,7 @@ describe('the files', () => {
 
   it('leave no picture out (if they do: npm run textures)', () => {
     const known = new Set([...index.unused, ...Object.values(index.files).flatMap((copy) => Object.keys(copy.from))]);
-    const pictures = readdirSync(join(ROOT, 'public'), { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.webp') && !/(^|\/)\./.test(name));
+    const pictures = readdirSync(join(ROOT, 'public'), { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.webp') && !name.startsWith('ktx2') && !/(^|\/)\./.test(name));
     expect(pictures.filter((name) => !known.has(name))).toEqual([]);
   });
 
