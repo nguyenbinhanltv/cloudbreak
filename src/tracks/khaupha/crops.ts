@@ -90,9 +90,11 @@ export class Crops implements Extra {
     const last = REACH[0][3] * this.scale;
     this.wind.uCropRise.value.set(0.3, last * 0.34, last * 0.7, 0.88);
     const atlases = [...new Set(KINDS.map((k) => k.atlas))];
-    const picture = (atlas: string, name: string, srgb: boolean): Promise<Texture | null> => assets.texture(`${atlas}_${name}.webp`, { srgb, repeat: false, anisotropy: 4 });
+    const picture = (path: string, srgb: boolean): Promise<Texture | null> => assets.texture(path, { srgb, repeat: false, anisotropy: 4 });
+    // As with all other plants (VegetationSystem): only Ultra loads the finest level of the relief.
+    const relief = quality.level === 'ultra' ? 2048 : 1024;
     const [pictures, models] = await Promise.all([
-      Promise.all(atlases.map((a) => Promise.all([picture(a, 'albedo', true), picture(a, 'surface', false)]))),
+      Promise.all(atlases.map((a) => Promise.all([picture(`${a}_albedo.webp`, true), picture(assets.sized(`${a}_surface.webp`, relief), false)]))),
       Promise.all(KINDS.map((k) => loadLevels(assets, k.name, k.model))),
     ]);
     onProgress?.(0.4);

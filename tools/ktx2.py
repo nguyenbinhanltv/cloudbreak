@@ -16,7 +16,8 @@ only in 512 is meant to: 1024 would not be seen. Several WebP can end up in one 
 (see GROUND and `compose` below).
 
 High loads WebP. It lays the ground and the tree tops far away out in 1024 pixels, so the 2048 of what only they wear would be
-downloaded for nothing: those have a WebP of half the size among the copies, public/ktx2/1024/….webp.
+downloaded for nothing: those have a WebP of half the size among the copies, public/ktx2/1024/….webp. So has the relief of leaves
+and bark, whose finest level nobody gets close enough to see.
 
 `tools/ktx2.json` remembers from which WebP each copy was made. The game leaves a copy alone when its WebP has changed since
 (vite.config.ts), so a forgotten run costs memory and never shows an old picture.
@@ -142,6 +143,8 @@ def wanted():
             out[f'ktx2/1024/{path}'] = ('half colour' if file.endswith('_albedo') else 'half data', 'half', 1024, (path,))
         if surface in ONLY_GROUND:
             continue
+        if '/flora/' in name and file.endswith('_surface') and Image.open(PUBLIC / path).width == 2048:
+            out[f'ktx2/1024/{path}'] = ('half data', 'half', 1024, (path,))
         kind = kind_of(name)
         if kind:
             add(name, kind, 'picture', None, path)
@@ -292,8 +295,9 @@ def halve(picture, file, look):
     f = picture.astype(np.float32) / 255
     f = resize(to_linear(f) if look['srgb'] else f, f.shape[1] // 2, f.shape[0] // 2)
     small = np.clip(np.rint((to_srgb(f) if look['srgb'] else f) * 255), 0, 255).astype(np.uint8)
-    Image.fromarray(small).save(file, 'WEBP', quality=look['webp'], method=6)
-    made = np.asarray(Image.open(file).convert('RGB')).astype(np.float32)
+    image = Image.fromarray(small)
+    image.save(file, 'WEBP', quality=look['webp'], method=6, exact=True)
+    made = np.asarray(Image.open(file).convert(image.mode)).astype(np.float32)
     return [round(float(10 * np.log10(65025 / max(e, 1e-3))), 1) for e in ((made - small) ** 2).mean((0, 1))]
 
 

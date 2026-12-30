@@ -30,7 +30,7 @@ deploy/, k8s/  the image and the cluster
 
 Copy everything in `dist/` to any web server, into any folder. It is static files with relative paths and needs no special settings. Opening `index.html` directly does not work: browsers load the game's code only from a web server. Use https: browsers only allow the synthesized engine, tire and wind sounds there (and on localhost).
 
-The folder has about 350 MB. A player downloads about 3.5 MB for the menu and then what the chosen track needs: 32 to 54 MB on High, 20 to 29 MB on Low. Files carry their version in the address, so after an update nobody drives with old ones from the browser cache.
+The folder has about 360 MB. A player downloads about 3.5 MB for the menu and then what the chosen track needs: 29 to 48 MB on High, 20 to 29 MB on Low. Files carry their version in the address, so after an update nobody drives with old ones from the browser cache.
 
 The game's own address is served by a cluster. A push to `main` is tested, packed into an image, tried out and published, and Argo CD brings it there. [DEPLOYMENT.md](DEPLOYMENT.md) describes the way there and the way back.
 

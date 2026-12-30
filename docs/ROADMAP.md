@@ -19,5 +19,5 @@ What CLOUDBREAK has in version 1.0, and what comes next.
 ## What comes next
 
 1. **Changes after your feedback.** How the cars handle, how hard the opponents are, how well the game runs on your device: what players tell us comes first. [Report a problem or send an idea](https://github.com/nguyenbinhanltv/cloudbreak/issues/new/choose).
-2. **Smaller downloads on High.** A track needs 32 to 54 MB there. At 10 Mbit/s that is a wait of about a minute the first time.
+2. **Smaller downloads on High.** A track needs 29 to 48 MB there. At 10 Mbit/s that is a wait of up to 40 seconds the first time.
 3. **Compressed textures for High and Ultra.** Low, Medium and phones have them already. High and Ultra still use WebP, which looks a little better but takes more graphics memory.
