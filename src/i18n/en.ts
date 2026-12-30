@@ -106,7 +106,7 @@ export const en = {
       escape: () => 'Escape the avalanche',
       saola: () => 'Meet the saola',
     } as Record<TaskId, (n: string) => string>,
-    remind: { ask: 'Remind me tomorrow', comes: 'You will hear from us', blocked: 'Messages are off', message: 'New snow has fallen on Ô Quy Hồ.' },
+    remind: { ask: 'Remind me tomorrow', comes: 'You will hear from us', blocked: 'Messages are off', message: 'New snow has fallen on the pass.' },
     done: 'Done',
     open: 'Not done yet',
     taskDone: 'Done for today',
