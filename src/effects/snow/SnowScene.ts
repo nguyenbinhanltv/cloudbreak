@@ -66,6 +66,7 @@ export class SnowScene {
       const pile = this.hunt.piles.find((p) => p.s === event.payload.s && p.d === event.payload.d);
       if (pile) this.heaps.burst(pile, player.velocity.x, player.velocity.z);
     } else if (event.name === 'snow:saola') this.stand(event.payload.phase === 'met' ? SAOLA.meets : SAOLA.glimpse, event.payload.phase === 'met');
+    else if (event.name === 'snow:dig') this.front.shake(player, event.payload.side, event.payload.phase === 'free');
     else if (event.name === 'snow:omen') this.omen[event.payload.phase === 'birds' ? 'rouse' : 'crack']();
     else if (event.name === 'snow:avalanche' && event.payload.phase === 'buried') this.front.bury(player.position.x, player.position.y, player.position.z);
   }
