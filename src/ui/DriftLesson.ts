@@ -6,6 +6,8 @@ const KEY = 'vetnang.drift.v1';
 /** Who has seen it this often without drifting does not want to. */
 const TIMES = 12;
 const PER_RACE = 4;
+/** In the snow the drift is not what the run is about, and there is more to read. */
+const PER_HUNT = 1;
 
 /** A bend worth a drift: the road turns by this much within so many metres. */
 const TURN = (26 * Math.PI) / 180;
@@ -44,6 +46,11 @@ export class DriftLesson {
     return this.left > 0;
   }
 
+  /** The line stands over the road at this moment. */
+  get speaking(): boolean {
+    return this.clock > 0;
+  }
+
   setRoad({ points, start }: MapRoad): void {
     this.bends = bendsOf(points, start);
   }
@@ -55,14 +62,16 @@ export class DriftLesson {
 
   /** Every frame of a race. True while the line is to be seen. */
   update(s: RaceSnapshot, dt: number): boolean {
+    // Nobody reads about drifting with an avalanche behind them.
+    const busy = s.drifting || s.phase !== 'racing' || (s.hunt?.gap ?? null) !== null;
     if (this.clock > 0) {
       this.clock -= dt;
-      if (this.clock > 0 && !s.drifting && s.phase === 'racing') return true;
+      if (this.clock > 0 && !busy) return true;
       this.clock = -PAUSE;
       return false;
     }
     if (this.clock < 0) this.clock = Math.min(0, this.clock + dt);
-    if (this.clock < 0 || !this.left || this.inRace >= PER_RACE || s.phase !== 'racing' || s.drifting || s.wrongWay || s.speedKmh < FAST) return false;
+    if (this.clock < 0 || !this.left || this.inRace >= (s.hunt ? PER_HUNT : PER_RACE) || busy || s.wrongWay || s.speedKmh < FAST) return false;
     const speed = s.speedKmh / 3.6;
     if (!this.bends.some((at) => at > s.distance + speed * LATE && at < s.distance + speed * EARLY)) return false;
     this.inRace++;

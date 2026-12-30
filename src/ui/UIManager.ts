@@ -16,7 +16,7 @@ import { CeremonyScreen } from './CeremonyScreen';
 import { h, svg } from './dom';
 import { DriftLesson } from './DriftLesson';
 import { DuelScreen } from './DuelScreen';
-import { SnowLesson, type SnowThing } from './SnowLesson';
+import { SnowLesson, toTeach, type SnowThing } from './SnowLesson';
 import { keyName, shortKeys } from './keys';
 import { GarageScreen, VehiclesScreen } from './Garage';
 import { ICONS } from './icons';
@@ -496,7 +496,7 @@ export class UIManager {
     this.offerRescue((stuck && this.rolled > 0) || snapshot.wrongWay);
     const driving = !this.stack.length && (racing || snapshot.phase === 'countdown');
     this.showCoach(driving && !this.touchOn() && ((this.races <= 2 && this.rolled < 2) || (stuck && this.rolled === 0)));
-    if (!this.stack.length) this.showLesson(this.settings.lessons ? this.toTeach(snapshot, dt) : null);
+    if (!this.stack.length) this.showLesson(this.settings.lessons ? toTeach(snapshot, dt, this.snow, this.drift) : null);
     if (this.touchInput.active && (this.padLook -= dt) <= 0) {
       this.padLook = 0.3;
       if (this.navigator.padInUse()) this.setDevice('pad');
@@ -652,13 +652,6 @@ export class UIManager {
     if (this.touchInput.active !== (this.hudOn && touch && this.stack.length === 0)) this.touch.setActive(this.hudOn && touch && this.stack.length === 0);
     if (this.hudOn) this.hud.map.resize();
   };
-
-  private toTeach(snapshot: RaceSnapshot, dt: number): 'drift' | SnowThing | null {
-    const thing = snapshot.hunt ? this.snow.update(snapshot, dt) : null;
-    // Nobody reads about drifting with an avalanche behind them.
-    if (thing || (snapshot.hunt?.gap ?? null) !== null) return thing;
-    return this.drift.update(snapshot, dt) ? 'drift' : null;
-  }
 
   private showLesson(what: 'drift' | SnowThing | null): void {
     // The old words stay while the line fades.

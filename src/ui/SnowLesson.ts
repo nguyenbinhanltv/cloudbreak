@@ -1,8 +1,11 @@
 import type { RaceSnapshot } from '../core/types';
+import type { DriftLesson } from './DriftLesson';
 
 /** What a snow run has to teach, the most important first when several things come at once. */
 export const SNOW_LESSONS = ['double', 'rock', 'trail', 'gift', 'ice', 'ghost'] as const;
 export type SnowThing = (typeof SNOW_LESSONS)[number];
+/** The others wait for something that may not come. */
+const EVERY_RUN: readonly SnowThing[] = ['rock', 'trail', 'gift', 'ice'];
 
 /** Stored on the device: the names of those that have been read. */
 const KEY = 'vetnang.snow.v1';
@@ -30,6 +33,11 @@ export class SnowLesson {
     } catch {
       // Private browsing: everything is explained anew with every visit.
     }
+  }
+
+  /** Everything that every run has was explained: there is room for other lines. */
+  get done(): boolean {
+    return EVERY_RUN.every((name) => this.known.has(name));
   }
 
   restart(): void {
@@ -74,4 +82,13 @@ export class SnowLesson {
       // As above.
     }
   }
+}
+
+/** Which line stands over the road, if any. One after the other: how to drift waits until the snow is explained. */
+export function toTeach(s: RaceSnapshot, dt: number, snow: SnowLesson, drift: DriftLesson): 'drift' | SnowThing | null {
+  if (s.hunt && !drift.speaking) {
+    const thing = snow.update(s, dt);
+    if (thing || !snow.done) return thing;
+  }
+  return drift.update(s, dt) ? 'drift' : null;
 }
