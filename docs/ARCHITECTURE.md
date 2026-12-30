@@ -106,6 +106,16 @@ Memory on the graphics card on Low in MB, before and now. Most of the textures i
 
 `tests/world/low.test.ts` holds what can be checked without a browser: the values of the preset, the triangles of the car models and of all six lands, and the packing. A whole frame only the tool can count: run it after every larger change to a place.
 
+## Distant plants
+
+Beyond the reach of its meshes a plant is one card with pictures of itself (`src/world/shaders/foliageImpostor.ts`): 8 directions x 3 heights, taken while the track loads.
+
+- **No jumps.** Up to three neighbouring pictures are mixed, and every pixel follows its line of sight through the depth of each, so they show the same branch at the same place. Between two views 1.5 degrees of height apart the brightness of a plant changes by 16 % on average over all 84 kinds (its mesh: 14 %; one picture at a time, as before 30 December: 82 %). Only bare twigs and very thin bamboo still change by more than 25 %.
+- **Depth without holes.** `spreadDepth` gives every empty point of a picture the depth of the nearest point of the plant, on the graphics card, in about ten passes. Without it trunks break.
+- **Cost** on an M4 at 1600x900, against one picture at a time: about 0.2 ms a frame on High, up to 0.75 ms in the densest pine forest of Ngoạn Mục; 0.2 to 0.35 ms on Low, which follows the depth in one step instead of two. Same triangles, same memory, same loading time.
+- Read these textures with `textureLod`: with `textureGrad` the mixing cost twice as much. 12 directions looked no better than 8 in an atlas of the same size.
+- `/dev/flora.html?set=<set>` shows meshes and pictures side by side, `&low` as Low has them.
+
 ## Compressed textures (KTX2)
 
 **After any change to a WebP below `public/textures` or `public/models`: `npm run textures`.** It encodes only what has changed (one to ten seconds a file, everything in about 15 minutes) and needs Blender for its libktx, and uv. `npm run textures -- --check` lists what is out of date and changes nothing. Without a network: `UV_OFFLINE=1 npm run textures`. A forgotten run never shows an old picture: a copy whose WebP has another size than at encoding is left out of `virtual:assets` (`vite.config.ts`), the WebP is loaded, and `tests/core/ktx2.test.ts` fails.

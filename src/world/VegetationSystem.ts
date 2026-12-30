@@ -167,7 +167,7 @@ export class VegetationSystem implements WorldSystem {
         this.crowds.push(most ? this.crowd(geometries[i][level], levels[i] ? materials.get(k.atlas)! : plain!, most, 1 + level, k.name) : null);
       }
     });
-    if (atlas) this.addPictures(atlas, smoothEdges);
+    if (atlas) this.addPictures(atlas, smoothEdges, quality.level === 'low' ? 1 : 2);
 
     this.sun = null;
     scene.traverse((object) => {
@@ -179,10 +179,10 @@ export class VegetationSystem implements WorldSystem {
   }
 
   /** The plants far away and the shadows of all of them. */
-  private addPictures(atlas: ImpostorAtlas, smoothEdges: boolean): void {
+  private addPictures(atlas: ImpostorAtlas, smoothEdges: boolean, steps: 1 | 2): void {
     const quad = createQuad();
     this.owned.push(quad);
-    const far = createImpostorMaterial(this.uniforms, atlas, smoothEdges);
+    const far = createImpostorMaterial(this.uniforms, atlas, smoothEdges, steps);
     this.owned.push(far);
     this.pictures = this.crowd(quad, far, 70000, 5, 'pictures');
     this.pictures.mesh.receiveShadow = false;
@@ -480,7 +480,8 @@ export class VegetationSystem implements WorldSystem {
     this.root.clear();
     for (const o of this.owned) o.dispose();
     this.owned.length = 0;
-    this.atlas?.target.dispose();
+    this.atlas?.colour.dispose();
+    this.atlas?.data.dispose();
     this.atlas = null;
     this.crowds.length = 0;
     this.pictures = this.shadows = null;

@@ -73,8 +73,8 @@
     if (pictures) return pictures;
     const sources = [];
     for (const name of pictured) sources.push({ geometry: (await shapes(name))[0], albedo: materials[kinds.find((k) => k.name === name).atlas].albedo });
-    const atlas = bakeImpostors(renderer, sources, 2048);
-    pictures = { atlas, material: createImpostorMaterial(uniforms, atlas, true), quad: createQuad() };
+    const atlas = bakeImpostors(renderer, sources, query.has('low') ? 1024 : 2048);
+    pictures = { atlas, material: createImpostorMaterial(uniforms, atlas, !query.has('low'), query.has('low') ? 1 : 2), quad: createQuad() };
     return pictures;
   }
 
@@ -133,7 +133,7 @@
   window.levels = (name, o = {}) => place([[name, 0], [name, 1], [name, 2], ...(pictured.includes(name) ? [[name, 3]] : [])], o);
   window.atlas = async (which = 0) => {
     const { atlas } = await takePictures();
-    const m = new THREE.ShaderMaterial({ uniforms: { t: { value: atlas.target.textures[which] } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4( position.xy * 2.0, 0.0, 1.0 ); }', fragmentShader: `uniform sampler2D t; varying vec2 u; void main() { vec4 c = texture2D( t, u ); gl_FragColor = vec4( mix( vec3( 0.35, 0.1, 0.35 ), c.rgb, ${which ? '1.0' : 'c.a'} ), 1.0 ); }`, depthTest: false });
+    const m = new THREE.ShaderMaterial({ uniforms: { t: { value: (which ? atlas.data : atlas.colour).texture } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4( position.xy * 2.0, 0.0, 1.0 ); }', fragmentShader: `uniform sampler2D t; varying vec2 u; void main() { vec4 c = texture2D( t, u ); gl_FragColor = vec4( mix( vec3( 0.35, 0.1, 0.35 ), c.rgb, ${which ? '1.0' : 'c.a'} ), 1.0 ); }`, depthTest: false });
     const s = new THREE.Scene();
     s.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m));
     renderer.render(s, camera);
