@@ -26,12 +26,19 @@ import { LEAF_AGE, LEAF_GLOW, LEAF_LIGHTING, LEAF_PARS, PLANT_TABLE, swap, type 
 /**
  * Distant plants as pictures.
  *
- * The pictures are taken at load time from the finest meshes: eight directions round every plant, from below, from the
- * side and from above. They hold colour, normals, occlusion and depth, so the hillside is lit by the same light as the
- * trees at the road. The same pictures, turned to the sun, also cast the shadows of the near trees.
+ * The pictures are taken at load time from the finest meshes: from all round every plant, from below, from the side and
+ * from above. They hold colour, normals, occlusion and depth, so the hillside is lit by the same light as the trees at
+ * the road. The same pictures, turned to the sun, also cast the shadows of the near trees.
+ *
+ * What is drawn lies between the pictures: up to three neighbours are mixed, with shares that change smoothly with the
+ * direction of view. So that they show the same branch at the same place, every pixel follows its line of sight to where
+ * it meets the plant in each picture; for that the depth goes on beyond the outline (`spreadDepth`).
+ * The idea of octahedral impostors is by Ryan Brucks (shaderbits.com), that of their depth by Max Roetzler (IMP); the
+ * form with three pictures and a filled depth was described for three.js by Vladislav Kruteniuk (kvyverse.com).
  */
 export const AZIMUTHS = 8;
 export const ELEVATIONS = [-12, 18, 50] as const;
+const STEP = ((Math.PI * 2) / AZIMUTHS).toFixed(9);
 const BORDER = 3;
 const TILTS = ELEVATIONS.length;
 
@@ -45,7 +52,10 @@ export interface ImpostorSource {
 const BROAD_LEAF_GLOW = 0.62;
 
 export interface ImpostorAtlas {
-  target: WebGLRenderTarget;
+  /** Colour (its square root) and cover, multiplied by the cover. */
+  colour: WebGLRenderTarget;
+  /** Normal (xy) and occlusion, multiplied by the cover, and the depth, which is not and has no holes. */
+  data: WebGLRenderTarget;
   /** Per picture strip: corner, width of one picture and height, in texture coordinates. */
   rects: Vector4[];
   /** Per picture strip: half width and half height in metres. */
@@ -70,7 +80,7 @@ out vec3 vSide;
 out vec4 vShade;
 out float vDepth;
 void main() {
-	float turn = float( gl_InstanceID ) * 0.7853981634;
+	float turn = float( gl_InstanceID ) * ${STEP};
 	vec3 right = vec3( cos( turn ), 0.0, - sin( turn ) );
 	vec3 dir = vec3( sin( turn ) * uTilt.y, uTilt.x, cos( turn ) * uTilt.y );
 	vec3 up = cross( dir, right );
@@ -109,22 +119,62 @@ void main() {
 
 const REDUCE_FRAGMENT = /* glsl */ `
 precision highp float;
-uniform sampler2D uColour;
-uniform sampler2D uData;
+uniform sampler2D uSource;
 uniform vec2 uOrigin;
-layout( location = 0 ) out vec4 oColour;
-layout( location = 1 ) out vec4 oData;
+out vec4 oMean;
 void main() {
 	ivec2 at = ivec2( gl_FragCoord.xy - uOrigin ) * SHARP;
-	vec4 a = vec4( 0.0 ), b = vec4( 0.0 );
-	for ( int i = 0; i < SHARP; i ++ ) {
-		for ( int k = 0; k < SHARP; k ++ ) {
-			a += texelFetch( uColour, at + ivec2( i, k ), 0 );
-			b += texelFetch( uData, at + ivec2( i, k ), 0 );
+	vec4 sum = vec4( 0.0 );
+	for ( int i = 0; i < SHARP; i ++ ) for ( int k = 0; k < SHARP; k ++ ) sum += texelFetch( uSource, at + ivec2( i, k ), 0 );
+	oMean = sum / float( SHARP * SHARP );
+}
+`;
+
+const SPREAD_VERTEX = /* glsl */ `
+in vec4 aCell;
+flat out ivec4 vCell;
+void main() {
+	vCell = ivec4( aCell );
+	gl_Position = vec4( position.xy, 0.0, 1.0 );
+}
+`;
+
+/**
+ * Finds the nearest point of the plant for every point of its picture, in jumps of 128, 64 … 1 pixels. A point is kept in
+ * 32 bits: 12 for x, 12 for y and 8 for the depth there. STAGE 0 marks the plant itself, 1 is a jump, 2 writes the result.
+ */
+const SPREAD_FRAGMENT = /* glsl */ `
+precision highp float;
+precision highp int;
+uniform sampler2D uColour;
+uniform sampler2D uData;
+uniform sampler2D uNearest;
+uniform int uJump;
+flat in ivec4 vCell;
+out vec4 oValue;
+void main() {
+	ivec2 at = ivec2( gl_FragCoord.xy );
+	#if STAGE == 0
+		float cover = texelFetch( uColour, at, 0 ).a;
+		oValue = cover < 0.35 ? vec4( 1.0 ) : vec4( ivec4( at & 255, ( at.x >> 8 ) | ( ( at.y >> 8 ) << 4 ), 0 ) ) / 255.0;
+		if ( cover >= 0.35 ) oValue.a = texelFetch( uData, at, 0 ).a / cover;
+	#elif STAGE == 1
+		oValue = vec4( 1.0 );
+		int least = 1 << 28;
+		for ( int y = - 1; y <= 1; y ++ ) for ( int x = - 1; x <= 1; x ++ ) {
+			ivec2 there = at + ivec2( x, y ) * uJump;
+			if ( any( lessThan( there, vCell.xy ) ) || any( greaterThanEqual( there, vCell.zw ) ) ) continue;
+			vec4 stored = texelFetch( uNearest, there, 0 );
+			ivec3 bits = ivec3( stored.rgb * 255.0 + 0.5 );
+			if ( bits.b == 255 ) continue;
+			ivec2 way = ( bits.rg | ( ( ivec2( bits.b, bits.b >> 4 ) & 15 ) << 8 ) ) - at;
+			int length2 = way.x * way.x + way.y * way.y;
+			if ( length2 < least ) { least = length2; oValue = stored; }
 		}
-	}
-	oColour = a / float( SHARP * SHARP );
-	oData = b / float( SHARP * SHARP );
+	#else
+		vec4 stored = texelFetch( uNearest, at, 0 );
+		oValue = vec4( texelFetch( uData, at, 0 ).rgb, stored.b > 0.999 ? 0.5 : stored.a );
+	#endif
 }
 `;
 
@@ -186,8 +236,8 @@ export function bakeImpostors(renderer: WebGLRenderer, sources: readonly Imposto
       v.sub(c);
       radius = Math.max(radius, v.length());
       for (let a = 0; a < AZIMUTHS; a++) {
-        const sin = Math.sin((a * Math.PI) / 4);
-        const cos = Math.cos((a * Math.PI) / 4);
+        const sin = Math.sin((a * Math.PI * 2) / AZIMUTHS);
+        const cos = Math.cos((a * Math.PI * 2) / AZIMUTHS);
         const x = Math.abs(v.x * cos - v.z * sin);
         const away = v.x * sin + v.z * cos;
         for (let e = 0; e < TILTS; e++) {
@@ -218,8 +268,11 @@ export function bakeImpostors(renderer: WebGLRenderer, sources: readonly Imposto
   shelve(strips, low, size);
 
   const sharp = 3;
-  const options = { count: 2, depthBuffer: false, stencilBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 2 };
-  const target = new WebGLRenderTarget(size, size, options);
+  const smooth = { depthBuffer: false, stencilBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 2 };
+  const exact = { depthBuffer: false, stencilBuffer: false, generateMipmaps: false, minFilter: NearestFilter, magFilter: NearestFilter };
+  const colour = new WebGLRenderTarget(size, size, smooth);
+  const data = new WebGLRenderTarget(size, size, smooth);
+  const raw = new WebGLRenderTarget(size, size, exact);
   const big = new WebGLRenderTarget(Math.max(...strips.map((s) => s.w)) * sharp, Math.max(...strips.map((s) => s.h)) * sharp, {
     count: 2, depthBuffer: true, stencilBuffer: false, generateMipmaps: false, minFilter: NearestFilter, magFilter: NearestFilter,
   });
@@ -230,7 +283,7 @@ export function bakeImpostors(renderer: WebGLRenderer, sources: readonly Imposto
   const reduce = new ShaderMaterial({
     glslVersion: GLSL3, vertexShader: 'void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: REDUCE_FRAGMENT,
     defines: { SHARP: sharp }, depthTest: false, depthWrite: false, blending: NoBlending,
-    uniforms: { uColour: { value: big.textures[0] }, uData: { value: big.textures[1] }, uOrigin: { value: new Vector2() } },
+    uniforms: { uSource: { value: null }, uOrigin: { value: new Vector2() } },
   });
   const quad = createQuad();
   const scene = new Scene();
@@ -242,8 +295,12 @@ export function bakeImpostors(renderer: WebGLRenderer, sources: readonly Imposto
   renderer.shadowMap.autoUpdate = false;
   renderer.autoClear = false;
   renderer.setClearColor(0x000000, 0);
-  renderer.setRenderTarget(target);
-  renderer.clear(true, false, false);
+  for (const target of [colour, raw]) {
+    renderer.setRenderTarget(target);
+    renderer.clear(true, false, false);
+  }
+  // three.js makes the smaller copies of a texture after every single draw into it: once, after the last one, is enough.
+  colour.texture.generateMipmaps = false;
   const rects: Vector4[] = [];
   const extents: Vector4[] = [];
   const instanced = sources.map(({ geometry }) => {
@@ -253,7 +310,7 @@ export function bakeImpostors(renderer: WebGLRenderer, sources: readonly Imposto
     g.instanceCount = AZIMUTHS;
     return g;
   });
-  for (const s of strips) {
+  strips.forEach((s, i) => {
     const c = centres[s.plant];
     const w = s.w / AZIMUTHS;
     const u = capture.uniforms;
@@ -269,28 +326,89 @@ export function bakeImpostors(renderer: WebGLRenderer, sources: readonly Imposto
     mesh.geometry = instanced[s.plant];
     mesh.material = capture;
     renderer.render(scene, camera);
-    target.viewport.set(s.x, s.y, s.w, s.h);
     reduce.uniforms.uOrigin.value.set(s.x, s.y);
-    renderer.setRenderTarget(target);
     mesh.geometry = quad;
     mesh.material = reduce;
-    renderer.render(scene, camera);
+    if (i === strips.length - 1) colour.texture.generateMipmaps = true;
+    [colour, raw].forEach((target, k) => {
+      target.viewport.set(s.x, s.y, s.w, s.h);
+      reduce.uniforms.uSource.value = big.textures[k];
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+    });
     rects[s.plant * TILTS + s.tilt] = new Vector4(s.x / size, s.y / size, w / size, s.h / size);
     extents[s.plant * TILTS + s.tilt] = new Vector4((s.halfW * w) / (w - 2 * BORDER), (s.halfH * s.h) / (s.h - 2 * BORDER), 0, 0);
-  }
-  target.viewport.set(0, 0, size, size);
+  });
+  colour.viewport.set(0, 0, size, size);
+  spreadDepth(renderer, { scene, camera, mesh }, { colour: colour.texture, raw: raw.texture, data, strips, size });
   renderer.setRenderTarget(before.target);
   renderer.autoClear = before.auto;
   renderer.setClearColor(before.colour, before.alpha);
   renderer.shadowMap.autoUpdate = before.shadows;
   big.dispose();
+  raw.dispose();
   capture.dispose();
   reduce.dispose();
   quad.dispose();
   // Together with what they sent to the graphics card: three.js gives back only what it has drawn, so a plant that never comes
   // near in a race would leave its mesh there for good. The others send theirs again with their first picture.
   for (const g of instanced) g.dispose();
-  return { target, rects, extents, centres, crowns, density: low };
+  return { colour, data, rects, extents, centres, crowns, density: low };
+}
+
+interface Stage { scene: Scene; camera: OrthographicCamera; mesh: Mesh<BufferGeometry, ShaderMaterial> }
+
+/**
+ * A line of sight that passes a trunk in one picture may meet it in the next, so the depth has to be known beside the
+ * outline, too: every empty point gets that of the nearest point of the plant in the same picture.
+ */
+function spreadDepth(renderer: WebGLRenderer, { scene, camera, mesh }: Stage, o: { colour: Texture; raw: Texture; data: WebGLRenderTarget; strips: readonly Strip[]; size: number }): void {
+  const { strips, size } = o;
+  const position = new Float32Array(strips.length * AZIMUTHS * 12);
+  const cell = new Float32Array(strips.length * AZIMUTHS * 16);
+  const index: number[] = [];
+  let n = 0;
+  let largest = 1;
+  for (const s of strips) {
+    const w = s.w / AZIMUTHS;
+    largest = Math.max(largest, w, s.h);
+    for (let a = 0; a < AZIMUTHS; a++, n++) {
+      const box = [s.x + a * w, s.y, s.x + (a + 1) * w, s.y + s.h];
+      for (let k = 0; k < 4; k++) {
+        const right = k === 1 || k === 2;
+        position.set([(box[right ? 2 : 0] / size) * 2 - 1, (box[k > 1 ? 3 : 1] / size) * 2 - 1, 0], n * 12 + k * 3);
+        cell.set(box, n * 16 + k * 4);
+      }
+      index.push(n * 4, n * 4 + 1, n * 4 + 2, n * 4, n * 4 + 2, n * 4 + 3);
+    }
+  }
+  const cells = new BufferGeometry();
+  cells.setAttribute('position', new BufferAttribute(position, 3));
+  cells.setAttribute('aCell', new BufferAttribute(cell, 4));
+  cells.setIndex(index);
+  const nearest = [0, 1].map(() => new WebGLRenderTarget(size, size, { depthBuffer: false, stencilBuffer: false, generateMipmaps: false, minFilter: NearestFilter, magFilter: NearestFilter }));
+  const stages = [0, 1, 2].map((stage) => new ShaderMaterial({
+    glslVersion: GLSL3, vertexShader: SPREAD_VERTEX, fragmentShader: SPREAD_FRAGMENT, defines: { STAGE: stage }, depthTest: false, depthWrite: false, blending: NoBlending,
+    uniforms: { uColour: { value: o.colour }, uData: { value: o.raw }, uNearest: { value: null }, uJump: { value: 0 } },
+  }));
+  mesh.geometry = cells;
+  const draw = (stage: number, into: WebGLRenderTarget, from: Texture | null, jump = 0): void => {
+    const m = (mesh.material = stages[stage]);
+    m.uniforms.uNearest.value = from;
+    m.uniforms.uJump.value = jump;
+    renderer.setRenderTarget(into);
+    renderer.render(scene, camera);
+  };
+  let [now, next] = nearest;
+  draw(0, now, null);
+  for (let jump = 2 ** Math.max(0, Math.ceil(Math.log2(largest)) - 1); jump >= 1; jump /= 2) {
+    draw(1, next, now.texture, jump);
+    [now, next] = [next, now];
+  }
+  renderer.setRenderTarget(o.data);
+  renderer.clear(true, false, false);
+  draw(2, o.data, now.texture);
+  for (const x of [cells, ...nearest, ...stages]) x.dispose();
 }
 
 /** Two triangles from -1 to 1. */
@@ -303,8 +421,8 @@ export function createQuad(): BufferGeometry {
 }
 
 const atlasUniforms = (atlas: ImpostorAtlas) => ({
-  uViewColour: { value: atlas.target.textures[0] },
-  uViewData: { value: atlas.target.textures[1] },
+  uViewColour: { value: atlas.colour.texture },
+  uViewData: { value: atlas.data.texture },
   uViewRects: { value: atlas.rects },
   uViewExtents: { value: atlas.extents },
   uViewCentres: { value: atlas.centres },
@@ -328,36 +446,68 @@ vec3 pictureCentre( Plant plant, vec3 centre ) {
 	return plant.at + p;
 }
 
-/** Row of pictures for a direction of view (sine of its height). */
-int pictureTilt( float up ) {
-	return up < 0.05 ? 0 : up < 0.56 ? 1 : 2;
-}
 `;
 
-/** Trees beyond the reach of their meshes. */
-export function createImpostorMaterial(uniforms: FoliageUniforms, atlas: ImpostorAtlas, smoothEdges: boolean): MeshStandardMaterial {
+/** Half of the way over which one picture turns into the next: in shares of the way between two directions, and in sines of the height. */
+const SOFT_TURN = 0.34;
+const SOFT_TILT = 0.14;
+
+const degrees = (list: readonly number[], f: (angle: number) => number): string => list.map((e) => f((e * Math.PI) / 180).toFixed(5)).join(', ');
+
+/**
+ * Varyings of both shaders. All is seen from the plant: metres at its own size, z towards the direction of the first picture.
+ * Up to three pictures, by their number: `vRect` is the place in the atlas (corner, size), `vCast` the point where the line
+ * of sight meets the plane of the picture (xy / z), `vSlip` how far a point one radius before that plane is moved, `vWay`
+ * the direction the picture was taken from (sine, cosine of the turn; sine, cosine of the height).
+ */
+const pictureVaryings = (glows: boolean): string => /* glsl */ `
+varying vec4 vPoint;
+varying vec3 vCast[ 3 ];
+varying vec2 vSlip[ 3 ];
+flat varying vec4 vRect[ 3 ];
+flat varying vec4 vWay[ 3 ];
+flat varying vec3 vShare;
+flat varying vec4 vEye;
+flat varying vec3 vTint;
+flat varying vec2 vTurn;
+flat varying vec4 vCrown;
+flat varying vec4 vLight;
+${glows ? 'flat varying float vGlow;' : ''}
+`;
+
+/** Trees beyond the reach of their meshes. With `steps` 2 the lines of sight are followed more exactly than with 1. */
+export function createImpostorMaterial(uniforms: FoliageUniforms, atlas: ImpostorAtlas, smoothEdges: boolean, steps: 1 | 2 = 2): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ roughness: 0.82, metalness: 0 });
   material.name = 'foliage-impostor';
   material.defines = { ...material.defines, LAND_BY_VERTEX: '' };
   material.alphaToCoverage = smoothEdges;
   const own = { ...uniforms, ...atlasUniforms(atlas) };
   const glows = atlas.crowns.some((c) => c.w > 0);
-  const glow = glows ? 'flat varying float vGlow;\n' : '';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, own);
     let v = shader.vertexShader;
     v = swap(v, '#include <common>', `#include <common>
 ${pictureVertex(atlas)}
-${glow}varying vec2 vUvA;
-varying vec2 vUvB;
-varying vec2 vSpot;
-varying float vHeight;
-varying vec3 vTint;
-flat varying vec4 vTurns;
-flat varying vec4 vBlend;
-flat varying vec4 vCrown;
-flat varying vec2 vLight;
-flat varying float vFade;`);
+${pictureVaryings(glows)}
+const float TILT_SIN[ ${TILTS} ] = float[ ${TILTS} ]( ${degrees(ELEVATIONS, Math.sin)} );
+const float TILT_COS[ ${TILTS} ] = float[ ${TILTS} ]( ${degrees(ELEVATIONS, Math.cos)} );
+
+/** Where picture \`n\` is, and what the line of sight from the eye through \`point\` meets in it. */
+void aim( int n, int strip, int row, float column, vec2 turned, vec3 eye, vec3 point, float radius ) {
+	vec4 rect = uViewRects[ strip + row ];
+	vec2 extent = uViewExtents[ strip + row ].xy;
+	vec3 right = vec3( turned.y, 0.0, - turned.x );
+	vec3 front = vec3( turned.x * TILT_COS[ row ], TILT_SIN[ row ], turned.y * TILT_COS[ row ] );
+	vec3 up = cross( front, right );
+	// Both parts of the quotient change evenly over the card, so it is exact in every pixel.
+	vec3 line = point - eye;
+	float before = dot( point, front ), along = dot( line, front );
+	vec3 meets = eye * before - point * dot( eye, front );
+	vCast[ n ] = vec3( vec2( dot( meets, right ), dot( meets, up ) ) / extent * 0.5 + 0.5 * along, along );
+	vSlip[ n ] = vec2( dot( line, right ), dot( line, up ) ) / ( extent * along ) * 0.5 * radius;
+	vRect[ n ] = vec4( rect.x + column * rect.z, rect.yzw );
+	vWay[ n ] = vec4( turned, TILT_SIN[ row ], TILT_COS[ row ] );
+}`);
     v = swap(v, '#include <beginnormal_vertex>', 'vec3 objectNormal = vec3( 0.0, 1.0, 0.0 );');
     v = swap(v, '#include <begin_vertex>', /* glsl */ `
 	Plant plant = readPlant();
@@ -366,105 +516,121 @@ flat varying float vFade;`);
 	vec3 to = cameraPosition - centre;
 	float away = length( to );
 	to /= away;
-	// Neighbouring trees do not change their picture at the same moment.
-	int tilt = pictureTilt( to.y + ( plant.phase - 0.5 ) * 0.12 );
-	int strip = plant.variant * ${TILTS} + tilt;
-	float turn = mod( ( atan( to.x, to.z ) - plant.yaw ) * 1.2732395447, 8.0 );
-	float first = floor( turn );
-	float second = mod( first + 1.0, 8.0 );
-	vec4 rect = uViewRects[ strip ];
-	vec2 cell = position.xy * 0.5 + 0.5;
-	vUvA = rect.xy + vec2( ( first + cell.x ) * rect.z, cell.y * rect.w );
-	vUvB = rect.xy + vec2( ( second + cell.x ) * rect.z, cell.y * rect.w );
-	vec2 extent = uViewExtents[ strip ].xy;
-	vSpot = position.xy * extent;
-	// Far crowns stand for their neighbours as well.
-	extent *= plant.scale * vec2( 1.0 + 0.3 * smoothstep( 320.0, 950.0, away ), plant.stretch );
+	// The view lies between two directions and two heights. Neighbouring trees do not change at the same moment.
+	float turn = mod( ( atan( to.x, to.z ) - plant.yaw ) / ${STEP}, ${AZIMUTHS}.0 );
+	float first = min( floor( turn ), ${AZIMUTHS - 1}.0 );
+	float second = first > ${AZIMUTHS - 1.5} ? 0.0 : first + 1.0;
+	float lift = to.y + ( plant.phase - 0.5 ) * 0.12;
+	int row = lift < 0.305 ? 0 : 1;
+	float edge = row == 0 ? 0.05 : 0.56;
+	float aside = smoothstep( ${0.5 - SOFT_TURN}, ${0.5 + SOFT_TURN}, turn - first ), above = smoothstep( edge - ${SOFT_TILT}, edge + ${SOFT_TILT}, lift );
+	// The picture with the larger share of the way comes third: the next direction, or the next height.
+	bool besides = aside > above;
+	vShare = vec3( 1.0 - max( aside, above ), min( aside, above ), abs( aside - above ) );
+	int strip = plant.variant * ${TILTS};
+	vec2 lower = uViewExtents[ strip + row ].xy, upper = uViewExtents[ strip + row + 1 ].xy;
+	vec2 extent = 1.03 * ( above <= 0.0 ? lower : above >= 1.0 ? upper : max( lower, upper ) );
+	float ahead = min( middle.w * plant.scale * 0.35, away * 0.2 );
 	vec3 side = normalize( vec3( to.z, 0.0, - to.x ) + vec3( 1e-5, 0.0, 0.0 ) );
 	vec3 upward = cross( to, side );
-	vec3 transformed = centre + side * ( position.x * extent.x ) + upward * ( position.y * extent.y ) + to * min( middle.w * plant.scale * 0.35, away * 0.2 );
+	// The same point of the card and the same eye as the pictures know them.
+	float around = first * ${STEP} + plant.yaw;
+	vTurn = vec2( sin( around ), cos( around ) );
+	vec3 point = side * ( position.x * extent.x ) + upward * ( position.y * extent.y ) + to * ( ahead / plant.scale );
+	point = vec3( point.x * vTurn.y - point.z * vTurn.x, point.y, point.x * vTurn.x + point.z * vTurn.y );
+	vec3 eye = vec3( to.x * vTurn.y - to.z * vTurn.x, to.y, to.x * vTurn.x + to.z * vTurn.y ) * ( away / plant.scale );
+	vec2 straight = vec2( 0.0, 1.0 ), next = vec2( ${Math.sin((Math.PI * 2) / AZIMUTHS).toFixed(6)}, ${Math.cos((Math.PI * 2) / AZIMUTHS).toFixed(6)} );
+	aim( 0, strip, row, first, straight, eye, point, middle.w );
+	aim( 1, strip, row + 1, second, next, eye, point, middle.w );
+	aim( 2, strip, besides ? row : row + 1, besides ? second : first, besides ? next : straight, eye, point, middle.w );
+	vEye = vec4( eye, ahead / plant.scale );
+	// Far crowns stand for their neighbours as well.
+	extent *= plant.scale * vec2( 1.0 + 0.3 * smoothstep( 320.0, 950.0, away ), plant.stretch );
+	vec3 transformed = centre + side * ( position.x * extent.x ) + upward * ( position.y * extent.y ) + to * ahead;
 	transformed.xz += uWind.xy * ( uWind.z * 0.0022 * extent.y * ( position.y + 1.0 ) * sin( uWind.w * 0.9 + plant.phase * 9.0 + dot( plant.at.xz, vec2( 0.043, 0.061 ) ) ) * 4.0 );
-	const float TILT_SIN[ 3 ] = float[ 3 ]( ${ELEVATIONS.map((e) => Math.sin((e * Math.PI) / 180).toFixed(5)).join(', ')} );
-	const float TILT_COS[ 3 ] = float[ 3 ]( ${ELEVATIONS.map((e) => Math.cos((e * Math.PI) / 180).toFixed(5)).join(', ')} );
-	float turnA = first * 0.7853981634 + plant.yaw, turnB = second * 0.7853981634 + plant.yaw;
-	vTurns = vec4( sin( turnA ), cos( turnA ), sin( turnB ), cos( turnB ) );
-	vBlend = vec4( smoothstep( 0.34, 0.66, turn - first ), TILT_SIN[ tilt ], TILT_COS[ tilt ], middle.w );
+	vPoint = vec4( point, transformed.y - plant.at.y - plant.ground );
 	vCrown = vec4( uViewCrowns[ plant.variant ].xyz, plant.scale );
-	vHeight = transformed.y - plant.at.y - plant.ground;
 	vTint = plant.tint;
-	vLight = vec2( plant.sun, plant.sky );
-	vFade = readFade();${glows ? '\n	vGlow = uViewCrowns[ plant.variant ].w;' : ''}`);
+	vLight = vec4( plant.sun, plant.sky, readFade(), middle.w );${glows ? '\n	vGlow = uViewCrowns[ plant.variant ].w;' : ''}`);
     shader.vertexShader = v;
     let f = shader.fragmentShader;
     f = swap(f, '#include <common>', `#include <common>
 uniform sampler2D uViewColour;
 uniform sampler2D uViewData;
 uniform vec3 uSunDir;
-${glow}varying vec2 vUvA;
-varying vec2 vUvB;
-varying vec2 vSpot;
-varying float vHeight;
-varying vec3 vTint;
-flat varying vec4 vTurns;
-flat varying vec4 vBlend;
-flat varying vec4 vCrown;
-flat varying vec2 vLight;
-flat varying float vFade;
+${pictureVaryings(glows)}
 ${LEAF_PARS}
-vec3 pictureNormal( vec2 stored, vec3 right, vec3 up, vec3 from ) {
-	vec2 n = clamp( stored * 2.0 - 1.0, -1.0, 1.0 );
-	return normalize( right * n.x + up * n.y + from * sqrt( max( 0.0, 1.0 - dot( n, n ) ) ) );
+/** Sums over the pictures, by their shares, and the best cover. */
+vec4 seenColour = vec4( 0.0 );
+vec3 seenNormal = vec3( 0.0 );
+vec2 seenRest = vec2( 0.0 );
+float seenShare = 0.0, seenMost = 0.0;
+
+/** Adds one picture. What the line of sight meets lies before the plane of the picture or behind it, so it is shown elsewhere in it. */
+void lookAt( vec3 meets, vec2 slip, vec4 rect, vec4 way, float share, float mip ) {
+	vec2 start = meets.xy / meets.z, at = start;
+	float depth = 0.0;
+	for ( int i = 0; i < ${steps}; i ++ ) {
+		depth = textureLod( uViewData, rect.xy + clamp( at, 0.01, 0.99 ) * rect.zw, floor( mip + 0.5 ) ).a * 2.0 - 1.0;
+		at = start + slip * depth;
+	}
+	vec2 spot = rect.xy + clamp( at, 0.01, 0.99 ) * rect.zw;
+	vec4 colour = textureLod( uViewColour, spot, mip );
+	colour *= step( abs( at.x - 0.5 ), 0.5 ) * step( abs( at.y - 0.5 ), 0.5 );
+	if ( colour.a < 0.004 ) {
+		seenShare += share;
+		return;
+	}
+	vec4 data = textureLod( uViewData, spot, mip );
+	// A picture that has something else there than expected knows less about this line of sight than the others.
+	vec2 miss = slip * ( data.a * 2.0 - 1.0 - depth ) * 64.0;
+	share /= 1.0 + dot( miss, miss );
+	seenShare += share;
+	seenColour += colour * share;
+	seenMost = max( seenMost, colour.a * min( 1.0, share * 3.0 ) );
+	seenRest += vec2( data.z, depth * colour.a ) * share;
+	vec2 n = clamp( data.xy / max( colour.a, 0.02 ) * 2.0 - 1.0, - 1.0, 1.0 );
+	float ahead = sqrt( max( 0.0, 1.0 - dot( n, n ) ) ), flatly = ahead * way.w - n.y * way.z;
+	seenNormal += vec3( way.y * n.x + way.x * flatly, way.w * n.y + way.z * ahead, way.y * flatly - way.x * n.x ) * ( share * colour.a );
 }`);
     f = swap(f, '#include <map_fragment>', /* glsl */ `
-	vec2 stepX = dFdx( vUvA ), stepY = dFdy( vUvA );
-	vec4 picture = textureGrad( uViewColour, vUvA, stepX, stepY );
-	vec4 pictureNext = vec4( 0.0 );
-	float next = 0.0;
-	if ( vBlend.x > 0.0 ) {
-		pictureNext = textureGrad( uViewColour, vUvB, stepX, stepY );
-		next = vBlend.x * pictureNext.a / max( mix( picture.a, pictureNext.a, vBlend.x ), 0.002 );
-		picture = mix( picture, pictureNext, vBlend.x );
-	}
-	vec2 texels = vec2( textureSize( uViewColour, 0 ) );
-	float pictureMip = max( 0.0, 0.5 * log2( max( dot( stepX * texels, stepX * texels ), dot( stepY * texels, stepY * texels ) ) ) );
-	float cover = picture.a * ( 1.0 + 0.16 * pictureMip );
+	// Pixels of the picture per pixel of the screen. Taken before the depth moves anything: at its edges it would be far too much.
+	vec2 middleSpot = vCast[ 0 ].xy / vCast[ 0 ].z;
+	vec2 grain = max( abs( dFdx( middleSpot ) ), abs( dFdy( middleSpot ) ) );
+	vec2 fine = grain * vRect[ 0 ].zw * vec2( textureSize( uViewColour, 0 ) );
+	float pictureMip = max( 0.0, log2( max( fine.x, fine.y ) ) );
+	for ( int n = 0; n < 3; n ++ ) if ( vShare[ n ] > 0.0 ) lookAt( vCast[ n ], vSlip[ n ], vRect[ n ], vWay[ n ], vShare[ n ], pictureMip );
+	vec4 picture = seenColour / max( seenShare, 1e-4 );
+	// Thin twigs never lie exactly on each other: one picture that is sure of them is enough.
+	float cover = max( picture.a, seenMost ) * ( 1.0 + 0.16 * pictureMip );
 	#ifdef ALPHA_TO_COVERAGE
 		cover = clamp( ( cover - 0.5 ) / max( fwidth( cover ), 0.05 ) + 0.5, 0.0, 1.0 );
-		if ( vFade < 1.0 ) cover *= clamp( vFade + ( foliageGrain( gl_FragCoord.xy ) - 0.5 ) * 0.25, 0.0, 1.0 );
+		if ( vLight.z < 1.0 ) cover *= clamp( vLight.z + ( foliageGrain( gl_FragCoord.xy ) - 0.5 ) * 0.25, 0.0, 1.0 );
 		if ( cover < 0.04 ) discard;
 		diffuseColor.a = cover;
 	#else
-		if ( cover < 0.5 || foliageGrain( gl_FragCoord.xy ) >= vFade + 0.001 ) discard;
+		if ( cover < 0.5 || foliageGrain( gl_FragCoord.xy ) >= vLight.z + 0.001 ) discard;
 	#endif
 	vec3 leaf = picture.rgb / max( picture.a, 0.02 );
+	seenRest /= max( seenColour.a, 1e-4 );
+	vec3 seenPoint = vPoint.xyz + normalize( vEye.xyz - vPoint.xyz ) * ( seenRest.y * vLight.w - vEye.w );
 	// The colour of the crown does not reach down to the bare trunk.
-	diffuseColor.rgb = leaf * leaf * mix( vec3( 1.0 ), vTint, 0.3 + 0.7 * smoothstep( vCrown.x - vCrown.z * 1.5, vCrown.x - vCrown.z * 1.1, vSpot.y ) );`);
+	diffuseColor.rgb = leaf * leaf * mix( vec3( 1.0 ), vTint, 0.3 + 0.7 * smoothstep( vCrown.x - vCrown.z * 1.5, vCrown.x - vCrown.z * 1.1, seenPoint.y ) );`);
     f = swap(f, '#include <roughnessmap_fragment>', '');
     f = swap(f, '#include <metalnessmap_fragment>', '');
     f = swap(f, '#include <normal_fragment_begin>', /* glsl */ `
-	vec4 pictureData = textureGrad( uViewData, vUvA, stepX, stepY );
-	pictureData /= max( ( picture.a - vBlend.x * pictureNext.a ) / max( 1.0 - vBlend.x, 0.02 ), 0.02 );
-	vec3 seenRight = vec3( vTurns.y, 0.0, - vTurns.x );
-	vec3 seenFrom = vec3( vTurns.x * vBlend.z, vBlend.y, vTurns.y * vBlend.z );
-	vec3 seenUp = cross( seenFrom, seenRight );
-	vec3 worldNormal = pictureNormal( pictureData.xy, seenRight, seenUp, seenFrom );
-	if ( next > 0.0 ) {
-		vec4 dataNext = textureGrad( uViewData, vUvB, stepX, stepY ) / max( pictureNext.a, 0.02 );
-		vec3 rightNext = vec3( vTurns.w, 0.0, - vTurns.z );
-		vec3 fromNext = vec3( vTurns.z * vBlend.z, vBlend.y, vTurns.w * vBlend.z );
-		worldNormal = mix( worldNormal, pictureNormal( dataNext.xy, rightNext, cross( fromNext, rightNext ), fromNext ), next );
-		pictureData.zw = mix( pictureData.zw, dataNext.zw, next );
-	}
-	worldNormal = normalize( worldNormal );
+	vec3 plantNormal = normalize( seenNormal + vec3( 0.0, 1e-5, 0.0 ) );
+	vec3 plantSun = vec3( uSunDir.x * vTurn.y - uSunDir.z * vTurn.x, uSunDir.y, uSunDir.x * vTurn.x + uSunDir.z * vTurn.y );
+	vec3 worldNormal = vec3( plantNormal.x * vTurn.y + plantNormal.z * vTurn.x, plantNormal.y, plantNormal.z * vTurn.y - plantNormal.x * vTurn.x );
 	vec3 normal = normalize( ( viewMatrix * vec4( worldNormal, 0.0 ) ).xyz );
 	vec3 nonPerturbedNormal = normal;
 	float roughnessFactor = roughness;
 	float metalnessFactor = 0.0;
-	float open = mix( vLight.y, 1.0, smoothstep( 1.5, 10.5, vHeight ) );
-	leafOcclusion = clamp( pictureData.z, 0.0, 1.0 ) * open;
+	float open = mix( vLight.y, 1.0, smoothstep( 1.5, 10.5, vPoint.w ) );
+	leafOcclusion = clamp( seenRest.x, 0.0, 1.0 ) * open;
 	// How much crown the sun has to cross before it gets here.
-	vec3 inside = ( seenRight * vSpot.x + seenUp * vSpot.y + seenFrom * ( ( pictureData.w * 2.0 - 1.0 ) * vBlend.w ) - vec3( 0.0, vCrown.x, 0.0 ) ) / vCrown.yzy;
-	vec3 ray = uSunDir / vCrown.yzy;
+	vec3 inside = ( seenPoint - vec3( 0.0, vCrown.x, 0.0 ) ) / vCrown.yzy;
+	vec3 ray = plantSun / vCrown.yzy;
 	float rayA = dot( ray, ray ), rayB = dot( inside, ray ), rayC = dot( inside, inside ) - 1.0;
 	float within = rayB * rayB - rayA * rayC;
 	float root = sqrt( max( within, 0.0 ) );
@@ -476,7 +642,7 @@ vec3 pictureNormal( vec2 stored, vec3 right, vec3 up, vec3 from ) {
     f = swap(f, '#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${LEAF_LIGHTING}`);
     shader.fragmentShader = f;
   };
-  material.customProgramCacheKey = () => `foliage-impostor${atlas.rects.length}${smoothEdges ? 1 : 0}${glows ? 'g' : ''}`;
+  material.customProgramCacheKey = () => `foliage-impostor${atlas.rects.length}${smoothEdges ? 1 : 0}${glows ? 'g' : ''}${steps}`;
   return material;
 }
 
@@ -492,8 +658,8 @@ export function createImpostorShadowMaterial(uniforms: FoliageUniforms, atlas: I
     v = swap(v, '#include <begin_vertex>', /* glsl */ `
 	Plant plant = readPlant();
 	vec4 middle = uViewCentres[ plant.variant ];
-	int strip = plant.variant * ${TILTS} + pictureTilt( uSunDir.y );
-	float turn = floor( mod( ( atan( uSunDir.x, uSunDir.z ) - plant.yaw ) * 1.2732395447 + 0.5, 8.0 ) );
+	int strip = plant.variant * ${TILTS} + ( uSunDir.y < 0.05 ? 0 : uSunDir.y < 0.56 ? 1 : 2 );
+	float turn = floor( mod( ( atan( uSunDir.x, uSunDir.z ) - plant.yaw ) / ${STEP} + 0.5, ${AZIMUTHS}.0 ) );
 	vec4 rect = uViewRects[ strip ];
 	vec2 cell = position.xy * 0.5 + 0.5;
 	vLeafUv = rect.xy + vec2( ( turn + cell.x ) * rect.z, cell.y * rect.w );
