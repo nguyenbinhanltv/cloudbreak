@@ -412,7 +412,7 @@ export class Game {
       hunt.tasks = tasksOfDay(daily).filter((task) => !this.save.logOf(daily).done.includes(taskKey(task)));
       hunt.special = findOfDay(daily);
     }
-    if (hunt) hunt.snapshot.goal = this.config.duel ?? null;
+    if (hunt) hunt.snapshot.goal = this.config.duel?.points ?? null;
     this.hudHidden = false;
     this.loop.timeScale = 1;
     this.input.enabled = true;
@@ -542,13 +542,13 @@ export class Game {
     if (config.mode === 'championship') this.championship.submit(results);
     const { hunt } = results;
     if (hunt) {
-      hunt.duel = config.duel;
+      hunt.duel = config.duel?.points;
       hunt.card = this.session!.postcard(hunt);
       hunt.fresh = this.save.collect(hunt.saola ? [...hunt.finds, SAOLA_PAGE] : hunt.finds);
       if (config.daily) {
         const before = this.save.logOf(config.daily);
         const log = this.save.playDay(config.daily, tasksOfDay(config.daily).filter((task) => taskDone(task, hunt)).map(taskKey));
-        hunt.today = { day: config.daily, before, log, best: this.save.submitDay(config.daily, hunt.points, ghost ? { vehicleId: config.vehicleId, ghost, marks: [...race.hunt!.marks] } : undefined), board: this.enlist(config.daily, hunt, run.time) };
+        hunt.today = { day: config.daily, before, log, best: this.save.submitDay(config.daily, hunt.points, ghost ? { vehicleId: config.vehicleId, ghost, marks: [...hunt.marks] } : undefined), board: this.enlist(config.daily, hunt, run.time) };
       }
     }
     host.note('race_finish', { mode: config.mode, track: config.trackId, seconds: Math.round(run.time), ...(hunt && { points: hunt.points, saola: hunt.saola ? 1 : 0, avalanche: hunt.avalanche }) });
@@ -686,6 +686,7 @@ function nextFrames(n: number): Promise<void> {
 function feel<K extends GameEventName>(name: K, payload: GameEventMap[K], me: VehicleId | undefined): void {
   if (name === 'snow:pile') host.buzz((payload as GameEventMap['snow:pile']).kind === 'rock' ? 'heavy' : 'light');
   else if (name === 'snow:avalanche' && (payload as GameEventMap['snow:avalanche']).phase !== 'close') host.buzz('heavy');
+  else if (name === 'snow:dig') host.buzz((payload as GameEventMap['snow:dig']).phase === 'free' ? 'medium' : 'light');
   else if (name === 'snow:omen' && (payload as GameEventMap['snow:omen']).phase === 'crack') host.buzz('medium');
   else if (name === 'snow:task') host.buzz('success');
   else if (name === 'snow:saola' && (payload as GameEventMap['snow:saola']).phase === 'met') host.buzz('success');

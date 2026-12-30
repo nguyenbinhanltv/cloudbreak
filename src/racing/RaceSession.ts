@@ -155,7 +155,7 @@ export class RaceSession {
     );
     const daily = config.mode === 'snow' && config.daily !== undefined;
     await this.prepareGhost(config.mode === 'timeTrial' || daily, daily ? rival : best);
-    if (this.race.hunt && daily) this.race.hunt.rival = rival?.marks ?? null;
+    if (this.race.hunt) this.race.hunt.rival = config.duel ? config.duel.marks : rival?.marks ?? null;
     if (this.race.hunt && !this.snow) {
       const { level } = this.renderer.quality;
       this.snow = new SnowScene(this.scene, this.path, this.effects.shared, { heaps: level === 'low' ? 1 : 2 }, (x, z) => this.environment.groundAt(x, z));
@@ -241,6 +241,7 @@ export class RaceSession {
     this.photographer?.onEvent(name, payload);
     if (name === 'snow:pile' && (payload as GameEventMap['snow:pile']).kind === 'rock') this.chase.hit(9);
     else if (name === 'snow:avalanche' && (payload as GameEventMap['snow:avalanche']).phase === 'buried') this.chase.hit(14);
+    else if (name === 'snow:dig') this.chase.hit((payload as GameEventMap['snow:dig']).phase === 'free' ? 5 : 2.5);
     else if (name === 'snow:omen' && (payload as GameEventMap['snow:omen']).phase === 'crack') this.chase.hit(5);
     const me = this.race?.player.id;
     if (!('vehicle' in payload) || payload.vehicle !== me) return;

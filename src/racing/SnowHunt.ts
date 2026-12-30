@@ -97,6 +97,11 @@ const LANES = [-0.74, -0.26, 0.26, 0.74];
 /** The mountain lets go once the car is round the hairpin, and rests where its walls get lower. */
 export const AVALANCHE = { wakes: 2500, ends: 3425, head: 80, near: 20 } as const;
 /**
+ * Under the avalanche. After `stuck` seconds it lets go by itself. Every swing of the wheel from one side to the other
+ * shakes off `swing` seconds of that. Whoever is out `quick` seconds early keeps half of the multiplier.
+ */
+export const DIG = { stuck: 1.7, swing: 0.24, side: 0.2, least: 0.55, quick: 0.5 } as const;
+/**
  * It does not come out of nothing. Stations of the car at which the birds of the rocks around the hairpin leave and at which
  * something breaks up there, and the parts of the wall outside of it where that is seen.
  */
@@ -245,7 +250,7 @@ export class SnowHunt {
   private omens = 0;
   /** What the presents were, in the order in which they were found. */
   readonly finds: FindId[] = [];
-  readonly snapshot: HuntSnapshot = { ahead: { gift: Infinity, rock: Infinity, ice: Infinity, trail: Infinity }, points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: 0, lead: null, goal: null, gap: null, danger: 0, buried: false };
+  readonly snapshot: HuntSnapshot = { ahead: { gift: Infinity, rock: Infinity, ice: Infinity, trail: Infinity }, points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: 0, lead: null, goal: null, gap: null, danger: 0, buried: false, dug: 0 };
   /** Whether the saola waits at the end, once that is certain. */
   saola: 'unknown' | 'waits' | 'gone' | 'met' = 'unknown';
 
@@ -272,7 +277,12 @@ export class SnowHunt {
   /** First heap that can still be met. */
   private nextPile = 0;
   private iceLeft = 0;
+  /** Seconds that the snow still holds the car, and those it has held it; the side the wheel was turned to last. */
   private stuck = 0;
+  private under = 0;
+  private side = 0;
+  /** The multiplier before the snow came. */
+  private lost = 1;
   /** Metres the last mistakes have brought it closer. */
   private lunge = 0;
   private glimpsed = false;
@@ -518,7 +528,9 @@ export class SnowHunt {
       } else if (left <= 0) {
         a.phase = 'buried';
         this.wasBuried = snapshot.buried = true;
-        this.stuck = 1.7;
+        snapshot.dug = this.under = this.side = 0;
+        this.stuck = DIG.stuck;
+        this.lost = snapshot.multiplier;
         this.breakChain();
         events.emit('snow:avalanche', { phase: 'buried', gap: 0, points: 0 });
       }
@@ -530,11 +542,36 @@ export class SnowHunt {
       // It rolls over the car and on to where it comes to rest.
       a.speed += (34 - a.speed) * (1 - Math.exp(-dt / 0.5));
       a.s = Math.min(AVALANCHE.ends, a.s + a.speed * dt);
-      this.stuck = Math.max(0, this.stuck - dt);
+      if (snapshot.buried) this.dig(dt);
       if (a.s >= AVALANCHE.ends) a.phase = 'over';
-      if (this.stuck === 0) snapshot.buried = false;
     }
     if (a.phase === 'over' && !this.escaped) snapshot.buried = false;
+  }
+
+  private dig(dt: number): void {
+    const { snapshot, car, events } = this;
+    const { steer } = car.physics;
+    this.under += dt;
+    this.stuck -= dt;
+    const side = Math.abs(steer) > DIG.side ? Math.sign(steer) : this.side;
+    if (side !== this.side) {
+      // The first turn of the wheel only says which side it starts from.
+      if (this.side !== 0) {
+        this.stuck -= DIG.swing;
+        events.emit('snow:dig', { phase: 'swing', side, kept: 0 });
+      }
+      this.side = side;
+    }
+    const left = Math.max(this.stuck, DIG.least - this.under);
+    snapshot.dug = clamp(1 - left / DIG.stuck, 0, 1);
+    if (left > 0) return;
+    snapshot.buried = false;
+    const kept = DIG.stuck - this.under >= DIG.quick ? Math.ceil(this.lost / 2) : 1;
+    if (kept > snapshot.multiplier) {
+      snapshot.multiplier = kept;
+      snapshot.chain = CHAIN * (kept - 1);
+    }
+    events.emit('snow:dig', { phase: 'free', side: this.side, kept });
   }
 
   private slideOver(dt: number, s: number, d: number, speed: number): void {
@@ -602,7 +639,7 @@ export class SnowHunt {
       opened: this.opened, heaps: this.piles.filter((p) => p.kind !== 'rock' && p.kind !== 'ice').length, stones: this.stones,
       treasures: this.treasures, trails: this.snapshot.trails, laid: this.trails.length, dodged: this.dodged, slides: this.slides.length,
       avalanche: this.escaped ? 'escaped' : this.wasBuried ? 'buried' : 'none', closest: Number.isFinite(this.closest) ? Math.max(0, this.closest) : null,
-      saola: this.saola === 'met', multiplier: this.bestMultiplier, finds: [...new Set(this.finds)],
+      saola: this.saola === 'met', multiplier: this.bestMultiplier, finds: [...new Set(this.finds)], marks: [...this.marks],
     };
   }
 }
