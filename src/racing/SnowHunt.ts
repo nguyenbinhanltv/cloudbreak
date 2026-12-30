@@ -43,6 +43,8 @@ export interface Trail {
 /** Snow that slides from the mountain over the road, from its right side to the left. */
 export interface Slide {
   readonly s: number;
+  /** A small one on the way up, long before the avalanche: it lets go when the car comes, whatever the avalanche does. */
+  readonly early: boolean;
   /** Share of the road it covers in the end. */
   readonly most: number;
   /** Seconds before the car gets there at which it lets go. */
@@ -63,10 +65,10 @@ export interface Avalanche {
 /** What things are worth. */
 export const POINTS = { gift: 100, boost: 50, gold: 400, trail: 150, dodge: 100, escape: 500, close: 250, saola: 1000 } as const;
 /** Medals of this mode. */
-export const HUNT_MEDALS = { gold: 14000, silver: 9000, bronze: 5000 } as const;
+export const HUNT_MEDALS = { gold: 16000, silver: 10000, bronze: 5000 } as const;
 /** Trails to follow before the saola shows itself. */
 export const TRAILS_NEEDED = 4;
-/** Good things in a row for the next multiplier, and the highest one. */
+/** Good things for the next step of the multiplier, and the highest one. */
 const CHAIN = 4;
 export const MOST = 5;
 /** Points for every second below this time. */
@@ -78,7 +80,7 @@ const TRAILS: readonly (readonly [from: number, to: number])[] = [[236, 326], [4
 /** Rows of heaps: from, to, metres between two rows, and what the snow of the stretch is like. */
 const ROWS: readonly { from: number; to: number; gap: number; mix: Partial<Record<PileKind, number>> }[] = [
   { from: 118, to: 226, gap: 48, mix: { gift: 5, boost: 2 } },
-  { from: 350, to: 462, gap: 46, mix: { gift: 5, boost: 2, rock: 2 } },
+  { from: 384, to: 464, gap: 40, mix: { gift: 5, boost: 2, rock: 2 } },
   { from: 590, to: 1010, gap: 50, mix: { gift: 5, boost: 3, rock: 2, ice: 2, gold: 0.5 } },
   { from: 1050, to: 1320, gap: 54, mix: { gift: 5, boost: 3, rock: 2, ice: 2, gold: 0.5 } },
   { from: 1470, to: 1590, gap: 44, mix: { gift: 5, boost: 3, rock: 3, ice: 1, gold: 1 } },
@@ -92,7 +94,21 @@ const LANES = [-0.74, -0.26, 0.26, 0.74];
 
 /** The mountain lets go once the car is round the hairpin, and rests where its walls get lower. */
 export const AVALANCHE = { wakes: 2500, ends: 3425, head: 80, near: 20 } as const;
+/**
+ * A mistake lets it come closer: metres for driving into a slide and for a hard wall, the most it can be, and how many of
+ * them every clean second takes back. One is a fright, two or three soon after each other are the end.
+ */
+export const LUNGE = { slide: 17, wall: 7, most: 45, calms: 1.25 } as const;
+/** Metres between car and avalanche that count as a narrow escape. Without a mistake it never comes so close. */
+export const NARROW = 9;
 const SLIDES = [2606, 2712, 2806, 2896, 3034, 3140, 3240, 3344];
+/**
+ * On the way up, below walls on the right, the mountain gives notice: at the first of these places in every run, some twelve
+ * seconds after the start, and at one or both of the others. Metres each may be off its place.
+ */
+const EARLY = [{ s: 352, off: 6 }, { s: 1030, off: 4 }, { s: 1453, off: 3.5 }] as const;
+/** How many slides there can be in one run. */
+export const MOST_SLIDES = SLIDES.length + EARLY.length;
 /** Metres of road one slide covers, half of it, and seconds until it lies still. */
 export const SLIDE_HALF = 7;
 export const SLIDE_TIME = 2.6;
@@ -106,6 +122,8 @@ export const drawOfDay = (day: string): number => [...`snow ${day}`].reduce((n, 
 
 /** Half the width of the car plus what of a heap still counts. */
 const REACH = 1.62;
+/** Metres one can make out what looks out of a heap. */
+const SIGHT = 140;
 /** How far beside a print the car may be. */
 const NEAR_PRINT = 1.7;
 
@@ -141,6 +159,7 @@ export function layOut(path: RoadPath, seed: number): { piles: Pile[]; trails: T
       for (const [kind, w] of kinds) if ((at -= w) <= 0) return kind;
       return 'gift';
     };
+    // Those in the first row all show what they are: that is what this is about.
     const rows = Math.max(1, Math.round((to - from) / gap) + 1);
     for (let r = 0; r < rows; r++) {
       const s = from + (rows > 1 ? (r * (to - from)) / (rows - 1) : 0);
@@ -154,7 +173,7 @@ export function layOut(path: RoadPath, seed: number): { piles: Pile[]; trails: T
       for (const { lane, kind } of row) {
         const at = s + (random() - 0.5) * 9;
         if (kind === 'gold') golds++;
-        piles.push({ s: at, d: lane * room(at, lane) + (random() - 0.5) * 0.5, kind, size: 0.88 + random() * 0.3, turn: random() * Math.PI * 2, plain: kind !== 'rock' && random() < 0.3, burst: -1 });
+        piles.push({ s: at, d: lane * room(at, lane) + (random() - 0.5) * 0.5, kind, size: 0.88 + random() * 0.3, turn: random() * Math.PI * 2, plain: kind !== 'rock' && random() < 0.3 && !(from === ROWS[0].from && r === 0), burst: -1 });
       }
     }
   }
@@ -177,9 +196,16 @@ export function layOut(path: RoadPath, seed: number): { piles: Pile[]; trails: T
   });
 
   const slides = SLIDES.map((s, i): Slide => ({
-    s, most: 0.6 + 0.14 * random(), lead: 2.15 - 0.05 * i + (random() - 0.5) * 0.5, age: -1, touched: false, passed: false,
+    s, early: false, most: 0.6 + 0.14 * random(), lead: 2.15 - 0.05 * i + (random() - 0.5) * 0.5, age: -1, touched: false, passed: false,
   }));
-  return { piles, trails, slides };
+  // Half the road stays free, and there is more time: nobody expects them.
+  const [first, ...later] = EARLY;
+  const both = random() < 0.35;
+  const picked = both ? later : [later[random() < 0.5 ? 0 : 1]];
+  const early = [first, ...picked].map(({ s, off }): Slide => ({
+    s: s + (random() * 2 - 1) * off, early: true, most: 0.4 + 0.13 * random(), lead: 3.1 + 0.5 * random(), age: -1, touched: false, passed: false,
+  }));
+  return { piles, trails, slides: [...early, ...slides] };
 }
 
 export class SnowHunt {
@@ -189,7 +215,7 @@ export class SnowHunt {
   readonly avalanche: Avalanche = { phase: 'asleep', s: 0, speed: 0 };
   /** What the presents were, in the order in which they were found. */
   readonly finds: FindId[] = [];
-  readonly snapshot: HuntSnapshot = { points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: TRAILS.length, gap: null, danger: 0, buried: false };
+  readonly snapshot: HuntSnapshot = { ahead: { gift: Infinity, rock: Infinity, ice: Infinity, trail: Infinity }, points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: TRAILS.length, gap: null, danger: 0, buried: false };
   /** Whether the saola waits at the end, once that is certain. */
   saola: 'unknown' | 'waits' | 'gone' | 'met' = 'unknown';
 
@@ -206,6 +232,8 @@ export class SnowHunt {
   private nextPile = 0;
   private iceLeft = 0;
   private stuck = 0;
+  /** Metres the last mistakes have brought it closer. */
+  private lunge = 0;
   private glimpsed = false;
 
   constructor(
@@ -243,6 +271,18 @@ export class SnowHunt {
     this.wake(dt, s, speed);
     this.slideOver(dt, s, d, speed);
     this.lookForSaola(s);
+    this.lookAhead(s);
+  }
+
+  /** How far it is to the next of each kind that shows what it is. */
+  private lookAhead(s: number): void {
+    const { ahead } = this.snapshot;
+    ahead.gift = ahead.rock = ahead.ice = ahead.trail = Infinity;
+    for (let i = this.nextPile; i < this.piles.length && this.piles[i].s < s + SIGHT; i++) {
+      const { kind, plain, s: at } = this.piles[i];
+      if (at > s && !plain && (kind === 'gift' || kind === 'rock' || kind === 'ice')) ahead[kind] = Math.min(ahead[kind], at - s);
+    }
+    for (const { from } of this.trails) if (from > s && from < s + SIGHT) ahead.trail = Math.min(ahead.trail, from - s);
   }
 
   // ------------------------------------------------------------------------------------------------ points
@@ -251,10 +291,22 @@ export class SnowHunt {
     const { snapshot } = this;
     const got = points * snapshot.multiplier;
     snapshot.points += got;
-    snapshot.chain++;
-    snapshot.multiplier = Math.min(MOST, 1 + Math.floor(snapshot.chain / CHAIN));
+    // At the top a chain has nothing left to gain, so that the next mistake costs a step at once.
+    snapshot.chain = Math.min(CHAIN * (MOST - 1), snapshot.chain + 1);
+    snapshot.multiplier = 1 + Math.floor(snapshot.chain / CHAIN);
     this.bestMultiplier = Math.max(this.bestMultiplier, snapshot.multiplier);
     return got;
+  }
+
+  /**
+   * A mistake costs one step of the multiplier and what was collected for the next one. It does not cost all of them:
+   * with a stone or a slide every few seconds nobody would ever see the high ones.
+   */
+  private stepBack(lunge = 0): void {
+    const { snapshot } = this;
+    this.lunge = Math.min(LUNGE.most, this.lunge + lunge);
+    snapshot.multiplier = Math.max(1, snapshot.multiplier - 1);
+    snapshot.chain = CHAIN * (snapshot.multiplier - 1);
   }
 
   private breakChain(): void {
@@ -262,9 +314,9 @@ export class SnowHunt {
     this.snapshot.multiplier = 1;
   }
 
-  /** A wall ends a row of good things as well. */
+  /** A hard wall is a mistake as well. */
   bumped(impact: number): void {
-    if (impact > 4) this.breakChain();
+    if (impact > 4) this.stepBack(this.avalanche.phase === 'chasing' ? LUNGE.wall : 0);
   }
 
   // ------------------------------------------------------------------------------------------------ heaps
@@ -301,11 +353,11 @@ export class SnowHunt {
         break;
       case 'ice':
         this.iceLeft = 1.5;
-        this.breakChain();
+        this.stepBack();
         break;
       case 'rock':
         this.stones++;
-        this.breakChain();
+        this.stepBack();
         car.physics.knock(0.52);
         break;
     }
@@ -346,6 +398,13 @@ export class SnowHunt {
     }
   }
 
+  /** 0..1 how much the ground shakes because a slide on the way up has just let go. */
+  get tremor(): number {
+    let most = 0;
+    for (const { early, age } of this.slides) if (early && age >= 0) most = Math.max(most, 1 - age / 1.8);
+    return most;
+  }
+
   /** 0..1 how well the trail under the car has been followed so far; null between trails. */
   get following(): number | null {
     const { s } = this.car.physics;
@@ -369,10 +428,11 @@ export class SnowHunt {
     if (a.phase === 'over') return;
     if (a.phase === 'chasing') {
       // It means to come as close as `threat` says, and does so behind everybody. Closer than that it runs no faster than
-      // a fair driver: only mistakes let it catch the car.
+      // a fair driver: only mistakes let it catch the car, by what they cost and by what it gains from them.
       const gap = s - car.physics.halfLength - a.s;
-      const spare = gap - threat(s);
-      const want = Math.max(this.pace(s), spare > 0 ? speed + Math.min(4.5, spare * 0.9) : 0);
+      this.lunge = Math.max(0, this.lunge - LUNGE.calms * dt);
+      const spare = gap - threat(s) + this.lunge;
+      const want = Math.max(this.pace(s), spare > 0 ? speed + Math.min(4.5 + 0.4 * this.lunge, spare * 0.9) : 0);
       a.speed += (want - a.speed) * (1 - Math.exp(-dt / 0.6));
       a.s += a.speed * dt;
       const left = s - car.physics.halfLength - a.s;
@@ -382,7 +442,7 @@ export class SnowHunt {
       if (s >= AVALANCHE.ends) {
         a.phase = 'over';
         this.escaped = true;
-        const close = this.closest < 22;
+        const close = this.closest < NARROW;
         const points = this.earn(POINTS.escape + (close ? POINTS.close : 0));
         events.emit('snow:avalanche', { phase: close ? 'close' : 'escaped', gap: this.closest, points });
       } else if (left <= 0) {
@@ -413,11 +473,11 @@ export class SnowHunt {
     let shove = 0;
     for (const [i, slide] of this.slides.entries()) {
       if (slide.age < 0) {
-        const due = avalanche.phase === 'chasing' && (slide.s - s) / Math.max(8, speed) < slide.lead;
+        const due = (slide.early || avalanche.phase === 'chasing') && s < slide.s && (slide.s - s) / Math.max(8, speed) < slide.lead;
         const swept = avalanche.phase !== 'asleep' && avalanche.s > slide.s - 4;
         if (!due && !swept) continue;
         slide.age = 0;
-        events.emit('snow:slide', { phase: 'loose', index: i, s: slide.s, points: 0 });
+        events.emit('snow:slide', { phase: 'loose', index: i, early: slide.early, s: slide.s, points: 0 });
       }
       slide.age += dt;
       if (slide.passed) continue;
@@ -426,16 +486,16 @@ export class SnowHunt {
         const depth = clamp((d + 0.9 - slideEdge(this.path, slide)) / 1.6, 0, 1) * clamp(-beside / 2, 0, 1);
         if (depth > 0.15 && !slide.touched) {
           slide.touched = true;
-          this.breakChain();
-          events.emit('snow:slide', { phase: 'hit', index: i, s: slide.s, points: 0 });
+          this.stepBack(slide.early ? 0 : LUNGE.slide);
+          events.emit('snow:slide', { phase: 'hit', index: i, early: slide.early, s: slide.s, points: 0 });
         }
         deep = Math.max(deep, depth * 0.62);
         shove = Math.max(shove, depth * (slide.age < SLIDE_TIME ? 5 : 1));
       } else if (s > slide.s) {
         slide.passed = true;
-        if (slide.touched || avalanche.phase !== 'chasing') continue;
+        if (slide.touched || (!slide.early && avalanche.phase !== 'chasing')) continue;
         this.dodged++;
-        events.emit('snow:slide', { phase: 'dodged', index: i, s: slide.s, points: this.earn(POINTS.dodge) });
+        events.emit('snow:slide', { phase: 'dodged', index: i, early: slide.early, s: slide.s, points: this.earn(POINTS.dodge) });
       }
     }
     car.physics.mire = deep;

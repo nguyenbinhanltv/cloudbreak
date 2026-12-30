@@ -1,6 +1,6 @@
 import { Group, PerspectiveCamera, Vector3, type Scene } from 'three';
 import type { GameEventMap, GameEventName, VehicleTelemetry } from '../../core/types';
-import { SAOLA, type SnowHunt } from '../../racing/SnowHunt';
+import { MOST_SLIDES, SAOLA, type SnowHunt } from '../../racing/SnowHunt';
 import type { RoadPath } from '../../world/RoadPath';
 import { Front } from './Front';
 import { Heaps } from './Heaps';
@@ -10,7 +10,6 @@ import { Slides } from './Slides';
 import type { SnowStage } from './stage';
 
 /** Slides are numbered; this many can lie on the road. */
-const TONGUES = 8;
 
 /** Everything of the snow mode that can be seen: heaps, hoofprints, slides, the avalanche and the saola. Follows the rules in SnowHunt. */
 export class SnowScene {
@@ -36,7 +35,7 @@ export class SnowScene {
   ) {
     this.group.name = 'snow-secrets';
     this.heaps = new Heaps(path, stage, detail.heaps);
-    this.slides = new Slides(path, stage, TONGUES);
+    this.slides = new Slides(path, stage, MOST_SLIDES);
     this.prints = new Prints(path, stage.uniforms);
     this.front = new Front(path, stage);
     this.group.add(this.heaps.group, this.slides.group, this.prints.group, this.front.mesh, this.saola.root);

@@ -128,7 +128,7 @@ export interface GameEventMap {
   'snow:trail': { vehicle: VehicleId; trail: number; found: boolean; points: number; multiplier: number; trails: number; needed: number };
   /** `gap`: metres behind the car, or how close it came. */
   'snow:avalanche': { phase: 'start' | 'escaped' | 'close' | 'buried'; gap: number; points: number };
-  'snow:slide': { phase: 'loose' | 'hit' | 'dodged'; index: number; s: number; points: number };
+  'snow:slide': { phase: 'loose' | 'hit' | 'dodged'; index: number; /** One of the small ones before the avalanche. */ early: boolean; s: number; points: number };
   'snow:saola': { phase: 'glimpse' | 'met'; points: number };
 }
 
@@ -188,7 +188,7 @@ export interface RacerSnapshot {
 export interface HuntSnapshot {
   points: number;
   multiplier: number;
-  /** Good things in a row. */
+  /** Good things collected; a mistake takes those of one step away. */
   chain: number;
   /** Trails followed to their end, trails it takes to meet the saola, and trails still ahead. */
   trails: number;
@@ -200,6 +200,8 @@ export interface HuntSnapshot {
   danger: number;
   /** The car is under the snow. */
   buried: boolean;
+  /** Metres to the next heap of a kind that shows what it is, and to the next trail; Infinity while none is in sight. */
+  ahead: Record<'gift' | 'rock' | 'ice' | 'trail', number>;
 }
 
 /** One run of the snow mode, counted up. */
@@ -306,6 +308,8 @@ export interface Settings {
   };
   /** null: as the operating system says. Everything that moves asks `motion.reduced` in src/ui/motion.ts. */
   reducedMotion: boolean | null;
+  /** Lines that explain something while driving, until it is known. */
+  lessons: boolean;
   controls: {
     autoAccelerate: boolean;
     /** 0..1 steering help near the road edge; never takes over. */

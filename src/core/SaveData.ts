@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS: Settings = {
   volume: { master: 0.85, engine: 0.75, effects: 0.85, ambience: 0.7 },
   camera: { distance: 1, height: 1, fov: 1, shake: 0.6 },
   reducedMotion: null,
+  lessons: true,
   controls: { autoAccelerate: false, steerAssist: 0.35, touchOpacity: 0.55, touch: null },
 };
 
