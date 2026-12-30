@@ -237,8 +237,16 @@ export interface HuntResults {
   finds: readonly string[];
   /** Those among them that the album did not have yet. */
   fresh?: readonly string[];
+  /** The best moment of the run, for a postcard. */
+  card?: Postcard | null;
   /** Snow of the day: the best run on it before this one, null for the first. */
   today?: { day: string; best: number | null; board?: Promise<BoardPage | null>; /** What had been done before this run, and what is now. */ before: DayLog; log: DayLog };
+}
+
+/** A picture taken while driving. */
+export interface Postcard {
+  moment: 'saola' | 'escaped' | 'treasure' | 'buried';
+  picture: HTMLCanvasElement;
 }
 
 /** Everything the HUD draws, refreshed every frame. */

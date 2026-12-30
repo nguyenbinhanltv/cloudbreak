@@ -15,6 +15,8 @@ export interface ImageEffects {
 }
 
 const size = new Vector2();
+/** Pixels of a picture to keep. */
+const STILL = { width: 1280, height: 720 } as const;
 
 /** Owns the WebGL context, the final image and its resolution. */
 export class Renderer {
@@ -144,6 +146,32 @@ export class Renderer {
     if (!this.quality.post) return false;
     this.post.mirror(scene, camera, this.box.set(box.x, this.height - box.y - box.height, box.width, box.height), strength, fresh);
     return true;
+  }
+
+  /**
+   * The view of `camera` as a picture to keep, without a wait. Call before the frame is drawn: where there is no
+   * post-processing the canvas itself has to show it for a moment, and the frame then goes over it.
+   */
+  async photograph(scene: Scene, camera: PerspectiveCamera): Promise<HTMLCanvasElement> {
+    const picture = document.createElement('canvas');
+    [picture.width, picture.height] = [STILL.width, STILL.height];
+    const pen = picture.getContext('2d')!;
+    camera.aspect = this.quality.post ? STILL.width / STILL.height : this.aspect;
+    camera.updateProjectionMatrix();
+    const pixels = this.post.photograph(scene, camera, STILL.width, STILL.height);
+    if (pixels) pen.putImageData(new ImageData(new Uint8ClampedArray((await pixels).buffer as ArrayBuffer), STILL.width, STILL.height), 0, 0);
+    else {
+      this.gl.setRenderTarget(null);
+      this.gl.render(scene, camera);
+      const { width, height } = this.canvas;
+      const [w, h] = [Math.min(width, (height * STILL.width) / STILL.height), Math.min(height, (width * STILL.height) / STILL.width)];
+      pen.drawImage(this.canvas, (width - w) / 2, (height - h) / 2, w, h, 0, 0, STILL.width, STILL.height);
+    }
+    return picture;
+  }
+
+  putCameraAway(): void {
+    this.post.putCameraAway();
   }
 
   /** Closes the frame and, when `adapt` is set, lets the resolution of the next one follow the load. */

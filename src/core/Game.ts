@@ -532,6 +532,7 @@ export class Game {
     if (config.mode === 'championship') this.championship.submit(results);
     const { hunt } = results;
     if (hunt) {
+      hunt.card = this.session!.postcard(hunt);
       hunt.fresh = this.save.collect(hunt.saola ? [...hunt.finds, SAOLA_PAGE] : hunt.finds);
       if (config.daily) {
         const before = this.save.logOf(config.daily);

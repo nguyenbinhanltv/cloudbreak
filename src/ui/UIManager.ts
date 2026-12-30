@@ -28,6 +28,7 @@ import { PauseScreen } from './PauseMenu';
 import { PhotoScreen } from './PhotoBar';
 import { RaceHUD } from './RaceHUD';
 import { ResultsScreen } from './ResultsScreen';
+import { PostcardScreen } from './PostcardScreen';
 import type { Screen, ScreenName, Shell } from './screen';
 import { SeasonScreen } from './SeasonScreen';
 import { SettingsScreen } from './SettingsPanel';
@@ -184,6 +185,9 @@ export class UIManager {
       snowToday: true,
       board: host.board,
       remind: host.remind,
+      share: host.share,
+      saves: !host.framed,
+      card: null,
       open: (name) => this.open(name),
       back: () => this.back(),
       autoAccelerates: () => this.autoAccelerates(),
@@ -277,6 +281,7 @@ export class UIManager {
       season: new SeasonScreen(shell),
       podium: new CeremonyScreen(shell),
       album: new AlbumScreen(shell),
+      postcard: new PostcardScreen(shell),
     };
   }
 

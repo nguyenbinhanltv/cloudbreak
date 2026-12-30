@@ -138,6 +138,10 @@ uniform vec4 uShine;
 ${FILM_TONE}
 
 void main() {
+	#ifdef STILL
+		// A picture to keep: neither glass nor frame, the first row on top. A target of its own gets no colour space from three.
+		gl_FragColor = sRGBTransferOETF( vec4( filmGrade( max( texture( uScene, vec2( vUv.x, 1.0 - vUv.y ) ).rgb, 0.0 ) * uExposure, uGain, uShade, uShine ), 1.0 ) );
+	#else
 	vec2 p = abs( vUv - 0.5 ) * uSize;
 	float corner = min( uSize.y * 0.32, 16.0 );
 	float edge = length( max( p - uSize * 0.5 + corner, 0.0 ) ) - corner;
@@ -147,6 +151,7 @@ void main() {
 	film *= mix( 0.62, 0.96, smoothstep( 0.0, 12.0, - edge ) );
 	gl_FragColor = vec4( film, uStrength * ( 1.0 - smoothstep( - 0.8, 0.4, edge ) ) );
 	#include <colorspace_fragment>
+	#endif
 }
 `;
 

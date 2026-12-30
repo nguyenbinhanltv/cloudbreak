@@ -169,6 +169,17 @@ const host: Host = {
       return false;
     }
   },
+  async share(picture, title, text) {
+    const { social } = RundotGameAPI;
+    try {
+      if (!(await within(PATIENCE, social.canShareFileAsync())).supported) return false;
+      // Open until the player closes it, so there is no hurry here.
+      await social.shareFileAsync({ data: picture, filename: picture.name, mimeType: 'image/jpeg', title, text });
+      return true;
+    } catch {
+      return false;
+    }
+  },
   framed: true,
   watch({ away, back }) {
     const { lifecycles } = RundotGameAPI;

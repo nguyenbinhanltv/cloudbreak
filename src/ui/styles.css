@@ -772,6 +772,18 @@
 .vn .found-list:has(> :nth-child(11)) { grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: calc(6 * var(--u)); }
 .found-item { position: relative; display: grid; justify-items: center; align-content: start; gap: calc(8 * var(--u)); font-size: var(--t-tiny); line-height: 1.25; text-align: center; }
 .found-item .find { width: calc(88 * var(--u)); height: calc(88 * var(--u)); }
+/* A small print of the postcard, laid down beside the figures. */
+.result-card { position: absolute; right: calc(var(--edge-r) + 800 * var(--u)); bottom: calc(372 * var(--u)); width: calc(320 * var(--u)); }
+.result-card:empty { display: none; }
+.vn .result-card button { display: block; width: 100%; padding: calc(10 * var(--u)) calc(10 * var(--u)) calc(6 * var(--u)); background: #fbf6ea; color: #2a2623; box-shadow: 0 calc(6 * var(--u)) calc(26 * var(--u)) rgb(0 0 0 / 0.5); font: 640 var(--t-small) / 1.5 var(--display); text-align: center; transform: rotate(-3deg); transition: transform 0.18s; }
+.vn .result-card button:focus { box-shadow: 0 0 0 max(3px, calc(5 * var(--u))) var(--red); transform: rotate(-1deg) scale(1.05); }
+.result-card canvas { display: block; width: 100%; height: auto; }
+.page-postcard { background: rgb(10 12 14 / 0.62); }
+/* The right part of the page, as large as it goes; heading and buttons keep the left. */
+.postcard { position: absolute; top: var(--edge-y); right: var(--edge-r); height: calc(100% - 2 * var(--edge-y)); max-width: 62%; object-fit: contain; object-position: right top; filter: drop-shadow(0 calc(10 * var(--u)) calc(30 * var(--u)) rgb(0 0 0 / 0.5)); -webkit-touch-callout: default; user-select: auto; }
+.postcard:not([src]) { visibility: hidden; }
+.page-postcard > .actions { position: absolute; bottom: calc(112 * var(--u)); left: var(--edge-x); }
+.postcard-note { position: absolute; top: calc(var(--edge-y) + 130 * var(--u)); left: var(--edge-x); width: 26%; color: var(--soft); }
 .found-item[data-missing] .find { filter: brightness(0) invert(1); opacity: 0.28; }
 .found-item[data-missing] { color: var(--faint); }
 /* The list of the day needs the room: the pictures speak for themselves. */
@@ -1039,6 +1051,11 @@
   .found:has(> .board:not([hidden])) .found-tasks { margin-bottom: calc(4 * var(--k)); padding-bottom: calc(4 * var(--k)); }
   .found > .board:not([hidden]) { margin-top: calc(4 * var(--k)); padding-top: calc(3 * var(--k)); }
   .result-best { margin-top: 0; }
+  .result-card { right: calc(var(--edge-r) + 41% + 14 * var(--k)); bottom: calc(max(calc(18 * var(--k)), var(--inset-b)) + 44px + 74 * var(--k)); width: 15%; }
+  .page-results:has(.result-card button) .award { max-width: calc(236 * var(--k)); }
+  .vn .result-card button { padding: calc(4 * var(--k)) calc(4 * var(--k)) calc(1 * var(--k)); }
+  .page-postcard > .actions { flex-direction: column; align-items: stretch; bottom: max(calc(20 * var(--k)), var(--inset-b)); width: 24%; }
+  .postcard-note { top: calc(var(--edge-y) + 60 * var(--k)); width: 24%; font-size: var(--t-small); }
   .album { top: calc(var(--edge-y) + 56 * var(--k)); gap: calc(6 * var(--k)); }
   .vn .album-page { height: calc(62 * var(--k)); min-height: 0; }
   .album-page .find { width: calc(45 * var(--k)); height: calc(45 * var(--k)); }

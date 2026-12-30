@@ -9,6 +9,8 @@ const run = vi.hoisted(() => ({
   sent: [] as [string, string][],
   asked: [] as string[][],
   scores: [] as object[],
+  shares: true,
+  shared: [] as { filename: string; mimeType: string; title: string; text: string }[],
   mine: { rank: null as number | null, score: null as number | null, totalPlayers: 6 },
   hooks: {} as Record<string, (value?: unknown) => void>,
 }));
@@ -34,6 +36,10 @@ vi.mock('@series-inc/rundot-game-sdk/api', () => {
         getMyRank: () => answer(() => run.mine),
       },
       lifecycles: { onPause: hook('pause'), onResume: hook('resume'), onQuit: hook('quit'), onBackButton: hook('back'), onSafeAreaChanged: hook('edges') },
+      social: {
+        canShareFileAsync: () => answer(() => ({ supported: run.shares })),
+        shareFileAsync: (file: (typeof run.shared)[number]) => answer(() => { run.shared.push(file); return { cancelled: false }; }),
+      },
       analytics: { recordCustomEvent: () => answer(() => undefined) },
       triggerHapticAsync: () => answer(() => undefined),
       requestPopOrQuit: () => answer(() => { run.sent.push(['quit', '']); return true; }),
@@ -50,7 +56,7 @@ const start = async (): Promise<Host> => {
 };
 
 beforeEach(() => {
-  Object.assign(run, { account: {}, offline: false, sent: [], asked: [], scores: [], hooks: {}, mine: { rank: null, score: null, totalPlayers: 6 } });
+  Object.assign(run, { account: {}, offline: false, sent: [], asked: [], scores: [], shares: true, shared: [], hooks: {}, mine: { rank: null, score: null, totalPlayers: 6 } });
   vi.stubGlobal('document', { hidden: false, addEventListener: () => undefined, documentElement: { dataset: {}, style: { setProperty: (name: string, value: string) => style.set(name, value) } } });
   vi.stubGlobal('window', { dispatchEvent: () => true });
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -170,5 +176,45 @@ describe('the version of the open web', () => {
     const place = ((config as { plugins: unknown }).plugins as { name: string; resolveId?: (source: string) => string | null }[]).find((plugin) => plugin.name === 'host')!;
     expect(place.resolveId!('virtual:host')).toMatch(/src\/host\/web\.ts$/);
     expect((hostOf('run') as unknown as typeof place).resolveId!('virtual:host')).toMatch(/src\/host\/run\.ts$/);
+  });
+});
+
+describe('sending a picture', () => {
+  const card = new File(['picture'], 'card.jpg', { type: 'image/jpeg' });
+
+  it('goes through the sheet of the app', async () => {
+    const { share } = await start();
+    await expect(share!(card, 'CLOUDBREAK', '4,821 points')).resolves.toBe(true);
+    expect(run.shared).toEqual([{ data: card, filename: 'card.jpg', mimeType: 'image/jpeg', title: 'CLOUDBREAK', text: '4,821 points' }]);
+  });
+
+  it('says so where there is no such sheet, and when it does not open', async () => {
+    const { share } = await start();
+    run.shares = false;
+    await expect(share!(card, '', '')).resolves.toBe(false);
+    run.offline = true;
+    await expect(share!(card, '', '')).resolves.toBe(false);
+    expect(run.shared).toEqual([]);
+  });
+});
+
+describe('sending a picture from the open web', () => {
+  const card = new File(['picture'], 'card.jpg', { type: 'image/jpeg' });
+  const web = async (browser: object): Promise<Host> => {
+    vi.resetModules();
+    vi.stubGlobal('navigator', browser);
+    return (await import('../../src/host/web')).default;
+  };
+
+  it('is not offered where the browser cannot do it', async () => {
+    expect((await web({})).share).toBeNull();
+    expect((await web({ canShare: () => false })).share).toBeNull();
+  });
+
+  it('counts a sheet that was closed again as opened, and one that was refused not', async () => {
+    const refuse = (name: string) => ({ canShare: () => true, share: () => Promise.reject(Object.assign(new Error(name), { name })) });
+    await expect((await web({ canShare: () => true, share: () => Promise.resolve() })).share!(card, '', '')).resolves.toBe(true);
+    await expect((await web(refuse('AbortError'))).share!(card, '', '')).resolves.toBe(true);
+    await expect((await web(refuse('NotAllowedError'))).share!(card, '', '')).resolves.toBe(false);
   });
 });
