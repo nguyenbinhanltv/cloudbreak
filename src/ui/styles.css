@@ -786,7 +786,7 @@
 .found:has(> .board:not([hidden])) .found-item b { top: 0; right: 12%; width: max(8px, calc(14 * var(--u))); height: max(8px, calc(14 * var(--u))); padding: 0; overflow: hidden; border-radius: 50%; text-indent: 2em; }
 /* The best of everybody on the snow of the day. */
 .board { font-size: var(--t-small); }
-.column > .board { margin-top: calc(26 * var(--u)); max-width: calc(560 * var(--u)); }
+.page > .board { position: absolute; top: var(--edge-y); right: var(--edge-r); width: calc(500 * var(--u)); padding: calc(20 * var(--u)) calc(24 * var(--u)) calc(16 * var(--u)); background: rgb(10 12 14 / 0.5); }
 .found > .board { margin-top: calc(24 * var(--u)); padding-top: calc(18 * var(--u)); border-top: 1px solid var(--line); }
 .board-title { display: flex; justify-content: space-between; gap: 1em; color: var(--soft); }
 .board-title span { color: var(--white); font-weight: 560; }
@@ -1018,7 +1018,11 @@
   .figures { bottom: calc(max(calc(18 * var(--k)), var(--inset-b)) + 44px + 12 * var(--k)); gap: calc(14 * var(--k)); padding-top: calc(5 * var(--k)); }
   .figure dd { font-size: calc(19 * var(--k)); }
   .page-results[data-hunt='1'] .found { top: var(--edge-y); width: 41%; padding: calc(8 * var(--k)) calc(12 * var(--k)) calc(10 * var(--k)); }
-  .column > .board { margin-top: calc(6 * var(--k)); }
+  /* As wide as the rows beside it leave: three names without their places. */
+  .page > .board { width: 19%; padding: calc(6 * var(--k)) calc(8 * var(--k)) calc(4 * var(--k)); }
+  .page > .board .board-title { flex-wrap: wrap; }
+  .page > .board .board-list li { grid-template-columns: minmax(0, 1fr) auto; gap: calc(6 * var(--k)); padding: 0 calc(4 * var(--k)); }
+  .page > .board :is(.board-rank, .board-list li:nth-child(n+4):not([data-me])) { display: none; }
   .found-tasks { margin-bottom: calc(6 * var(--k)); padding-bottom: calc(6 * var(--k)); }
   .found-tasks .tasks { gap: calc(2 * var(--k)); margin-top: calc(3 * var(--k)); }
   .found > .board { margin-top: calc(6 * var(--k)); padding-top: calc(5 * var(--k)); }
@@ -1030,6 +1034,7 @@
   .found-item .find { width: calc(34 * var(--k)); height: calc(34 * var(--k)); }
   .found:has(> .board:not([hidden])) .found-list { gap: calc(4 * var(--k)); margin-top: calc(4 * var(--k)); }
   .found:has(> .board:not([hidden])) .found-item .find { width: calc(27 * var(--k)); height: calc(27 * var(--k)); }
+  .found:has(> .board:not([hidden])) .found-tasks + .found-title { display: none; }
   .page-results[data-hunt='1'] .found:has(> .board:not([hidden])) { padding-block: calc(5 * var(--k)) calc(4 * var(--k)); }
   .found:has(> .board:not([hidden])) .found-tasks { margin-bottom: calc(4 * var(--k)); padding-bottom: calc(4 * var(--k)); }
   .found > .board:not([hidden]) { margin-top: calc(4 * var(--k)); padding-top: calc(3 * var(--k)); }
