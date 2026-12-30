@@ -7,6 +7,7 @@ import { TRACKS } from '../src/config/GameConfig';
 import { VEHICLES } from '../src/config/VehicleConfig';
 import { soakOf, weatherOf } from '../src/config/WeatherPresets';
 import { taskDone, taskKey, tasksOfDay } from '../src/racing/dayTasks';
+import { ALBUM, findOfDay, SAOLA_PAGE, type FindId } from '../src/racing/finds';
 import { RacingLine } from '../src/racing/RacingLine';
 import { FAIR } from '../src/racing/RaceManager';
 import { dayOf, drawOfDay, SnowHunt, slideEdge, SLIDE_HALF } from '../src/racing/SnowHunt';
@@ -42,13 +43,14 @@ const soak = soakOf('first-snow', weather);
 const line = new RacingLine(path, VEHICLES[0], soak);
 
 /** `hand`: another driver of the same skill on the same snow. */
-function play(who: Who, seed: number, kind?: SnowKind, hand = seed) {
+function play(who: Who, seed: number, kind?: SnowKind, hand = seed, special: FindId | null = null) {
   const { human, eyes, ahead: sight, greed, calm, room, lifts } = PLAYERS[who];
   const events = new Recorder();
   const car = new Vehicle({ id: 0, isPlayer: true, spec: VEHICLES[0], path, events, wetnessAt: (s) => Math.min(1, path.lookup(path.wetness, s) * soak) });
   car.reset(-5.5, -2.9);
   car.setEnergy(30);
   const hunt = new SnowHunt(path, events, car, seed, (s) => line.speedAt(s) * FAIR, createRandom(hand), kind);
+  hunt.special = special;
   const random = createRandom(hand + 99);
   const seen = hunt.piles.map(() => random() < eyes);
   // The eyes: the line of the road bends towards what is worth it and away from what is not.
@@ -124,6 +126,31 @@ if (process.argv[2] === 'days') {
     const runs = (['beginner', 'average', 'good'] as const).map((who) => Array.from({ length: drivers }, (_, k) => play(who, drawOfDay(day), kindOfDay(day), 5000 + k * 131)));
     const cells = tasksOfDay(day).map((task) => `${taskKey(task)} ${runs.map((list) => Math.round((100 * list.filter((r) => taskDone(task, r)).length) / drivers)).join('/')}`);
     console.log(day, kindOfDay(day).padEnd(9), cells.join('  |  '));
+  }
+  process.exit();
+}
+if (process.argv[2] === 'album') {
+  // npx tsx tools/snow-hunt.ts album <first day> <days> <runs a day> <players>: how the album fills when somebody comes back every day.
+  const [from, days, runs, players] = [Date.parse(process.argv[3]), ...process.argv.slice(4, 7).map(Number)];
+  for (const who of ['beginner', 'average', 'good'] as const) {
+    const albums = Array.from({ length: players }, () => new Set<string>());
+    const cells: string[] = [];
+    for (let i = 0; i < days; i++) {
+      const day = dayOf(new Date(from + i * 864e5));
+      let news = 0;
+      albums.forEach((have, p) => {
+        const before = have.size;
+        for (let k = 0; k < runs; k++) {
+          const run = play(who, drawOfDay(day), kindOfDay(day), 7000 + p * 131 + i * 17 + k * 7, findOfDay(day));
+          for (const id of run.finds) have.add(id);
+          if (run.saola) have.add(SAOLA_PAGE);
+        }
+        if (have.size > before) news++;
+      });
+      const pages = albums.map((have) => have.size).sort((a, b) => a - b);
+      cells.push(`${pages[Math.floor(players / 2)]} (${Math.round((100 * news) / players)}%)`);
+    }
+    console.log(`${who.padEnd(9)} pages of ${ALBUM.length} after each day (who found something new that day): ${cells.join('  ')}`);
   }
   process.exit();
 }

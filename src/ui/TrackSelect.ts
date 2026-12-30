@@ -160,8 +160,8 @@ export class SetupScreen implements Screen {
     this.el = h('section', { class: 'page', 'aria-label': t.setup.title },
       h('div', 'column',
         heading(t.setup.title, () => this.back(), this.title),
-        h('div', 'rows', this.mode.el, this.difficulty.el, this.opponents.el, this.weather.el, this.snow.el, this.tasks), this.board.el),
-      h('div', 'actions', this.go, this.album),
+        h('div', 'rows', this.mode.el, this.difficulty.el, this.opponents.el, this.weather.el, this.snow.el, this.tasks)),
+      h('div', 'actions', this.go, this.album), this.board.el,
     );
   }
 

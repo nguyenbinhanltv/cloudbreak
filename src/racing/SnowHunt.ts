@@ -249,6 +249,8 @@ export class SnowHunt {
 
   /** Of the day, those not done yet. */
   tasks: readonly DayTask[] = [];
+  /** What only the snow of this day holds. */
+  special: FindId | null = null;
 
   private opened = 0;
   private treasures = 0;
@@ -394,6 +396,7 @@ export class SnowHunt {
       case 'gold': {
         const list = FINDS.filter((f) => f.rare === (pile.kind === 'gold'));
         find = list[Math.min(list.length - 1, Math.floor(this.luck() * list.length))].id;
+        if (pile.kind === 'gold' && this.treasures === 0 && this.special) find = this.special;
         this.finds.push(find);
         points = this.earn(POINTS[pile.kind]);
         break;

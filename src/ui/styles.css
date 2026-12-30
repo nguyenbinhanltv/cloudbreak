@@ -523,11 +523,13 @@
 .vn[data-page='album'] .shade { background: rgb(10 12 14 / 0.9); }
 .album-head { position: absolute; top: var(--edge-y); left: var(--edge-x); right: var(--edge-r); }
 .album-head .heading { margin: 0; }
-.album { position: absolute; top: calc(var(--edge-y) + 150 * var(--u)); left: var(--edge-x); right: var(--edge-r); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: calc(16 * var(--u)); }
-.vn .album-page { position: relative; display: grid; place-items: center; height: calc(236 * var(--u)); background: rgb(248 242 232 / 0.05); box-shadow: inset 0 0 0 1px var(--line); }
-.album-page .find { width: calc(128 * var(--u)); height: calc(128 * var(--u)); }
+.album { position: absolute; top: calc(var(--edge-y) + 150 * var(--u)); left: var(--edge-x); right: var(--edge-r); display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: calc(14 * var(--u)); }
+.vn .album-page { position: relative; display: grid; place-items: center; height: calc(158 * var(--u)); padding: 0; background: rgb(248 242 232 / 0.05); box-shadow: inset 0 0 0 1px var(--line); }
+.album-page .find { width: calc(100 * var(--u)); height: calc(100 * var(--u)); }
+.album-page b { position: absolute; top: 0; right: 0; padding: 0.15em 0.5em; background: var(--red-deep); color: #fff; font-size: max(11px, calc(15 * var(--u))); font-weight: 640; line-height: 1.3; }
 /* What still lies in the snow: only its shadow. */
 :is(.album-page, .album-detail):not([data-known='1'], [data-known='']) .find, .album-detail[data-known=''] .find { filter: brightness(0) invert(1); opacity: 0.13; }
+.vn .album-page[data-today]:not([data-known]) .find { opacity: 0.4; }
 .vn .album-page[data-known] { background: linear-gradient(160deg, rgb(206 226 246 / 0.16), rgb(248 242 232 / 0.05)); }
 .vn .album-page:focus { box-shadow: inset 0 0 0 max(2px, calc(3 * var(--u))) var(--white); }
 .album-page .ray { right: 0; bottom: 0; left: 0; }
@@ -770,10 +772,21 @@
 .vn .found-list:has(> :nth-child(11)) { grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: calc(6 * var(--u)); }
 .found-item { position: relative; display: grid; justify-items: center; align-content: start; gap: calc(8 * var(--u)); font-size: var(--t-tiny); line-height: 1.25; text-align: center; }
 .found-item .find { width: calc(88 * var(--u)); height: calc(88 * var(--u)); }
+.found-item[data-missing] .find { filter: brightness(0) invert(1); opacity: 0.28; }
+.found-item[data-missing] { color: var(--faint); }
+/* The list of the day needs the room: the pictures speak for themselves. */
+.found:has(> .board:not([hidden])) .found-list { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: calc(12 * var(--u)) calc(8 * var(--u)); }
+.found:has(> .board:not([hidden])) .found-item > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.found:has(> .board:not([hidden])) .found-item .find { width: calc(66 * var(--u)); height: calc(66 * var(--u)); }
+.page-results[data-hunt='1'] .found:has(> .board:not([hidden])) { padding-bottom: calc(12 * var(--u)); }
+.found:has(> .board:not([hidden])) .found-tasks { margin-bottom: calc(14 * var(--u)); padding-bottom: calc(14 * var(--u)); }
+.found > .board:not([hidden]) { margin-top: calc(14 * var(--u)); padding-top: calc(12 * var(--u)); }
 .found-item b { position: absolute; top: calc(-6 * var(--u)); right: 0; padding: 0.1em 0.5em; background: var(--red-deep); color: #fff; font-size: max(11px, calc(15 * var(--u))); font-weight: 640; }
+/* Without the names a word would hide the picture: a dot says that it is new. */
+.found:has(> .board:not([hidden])) .found-item b { top: 0; right: 12%; width: max(8px, calc(14 * var(--u))); height: max(8px, calc(14 * var(--u))); padding: 0; overflow: hidden; border-radius: 50%; text-indent: 2em; }
 /* The best of everybody on the snow of the day. */
 .board { font-size: var(--t-small); }
-.column > .board { margin-top: calc(26 * var(--u)); max-width: calc(560 * var(--u)); }
+.page > .board { position: absolute; top: var(--edge-y); right: var(--edge-r); width: calc(500 * var(--u)); padding: calc(20 * var(--u)) calc(24 * var(--u)) calc(16 * var(--u)); background: rgb(10 12 14 / 0.5); }
 .found > .board { margin-top: calc(24 * var(--u)); padding-top: calc(18 * var(--u)); border-top: 1px solid var(--line); }
 .board-title { display: flex; justify-content: space-between; gap: 1em; color: var(--soft); }
 .board-title span { color: var(--white); font-weight: 560; }
@@ -1005,7 +1018,11 @@
   .figures { bottom: calc(max(calc(18 * var(--k)), var(--inset-b)) + 44px + 12 * var(--k)); gap: calc(14 * var(--k)); padding-top: calc(5 * var(--k)); }
   .figure dd { font-size: calc(19 * var(--k)); }
   .page-results[data-hunt='1'] .found { top: var(--edge-y); width: 41%; padding: calc(8 * var(--k)) calc(12 * var(--k)) calc(10 * var(--k)); }
-  .column > .board { margin-top: calc(6 * var(--k)); }
+  /* As wide as the rows beside it leave: three names without their places. */
+  .page > .board { width: 19%; padding: calc(6 * var(--k)) calc(8 * var(--k)) calc(4 * var(--k)); }
+  .page > .board .board-title { flex-wrap: wrap; }
+  .page > .board .board-list li { grid-template-columns: minmax(0, 1fr) auto; gap: calc(6 * var(--k)); padding: 0 calc(4 * var(--k)); }
+  .page > .board :is(.board-rank, .board-list li:nth-child(n+4):not([data-me])) { display: none; }
   .found-tasks { margin-bottom: calc(6 * var(--k)); padding-bottom: calc(6 * var(--k)); }
   .found-tasks .tasks { gap: calc(2 * var(--k)); margin-top: calc(3 * var(--k)); }
   .found > .board { margin-top: calc(6 * var(--k)); padding-top: calc(5 * var(--k)); }
@@ -1015,11 +1032,18 @@
   .page-results[data-hunt='1'] .board-list li:not(:first-child, [data-me]) { display: none; }
   .found-item { gap: 2px; font-size: max(9.500px, calc(9.500 * var(--k))); }
   .found-item .find { width: calc(34 * var(--k)); height: calc(34 * var(--k)); }
+  .found:has(> .board:not([hidden])) .found-list { gap: calc(4 * var(--k)); margin-top: calc(4 * var(--k)); }
+  .found:has(> .board:not([hidden])) .found-item .find { width: calc(27 * var(--k)); height: calc(27 * var(--k)); }
+  .found:has(> .board:not([hidden])) .found-tasks + .found-title { display: none; }
+  .page-results[data-hunt='1'] .found:has(> .board:not([hidden])) { padding-block: calc(5 * var(--k)) calc(4 * var(--k)); }
+  .found:has(> .board:not([hidden])) .found-tasks { margin-bottom: calc(4 * var(--k)); padding-bottom: calc(4 * var(--k)); }
+  .found > .board:not([hidden]) { margin-top: calc(4 * var(--k)); padding-top: calc(3 * var(--k)); }
   .result-best { margin-top: 0; }
   .album { top: calc(var(--edge-y) + 56 * var(--k)); gap: calc(6 * var(--k)); }
-  .vn .album-page { height: calc(82 * var(--k)); }
-  .album-page .find { width: calc(50 * var(--k)); height: calc(50 * var(--k)); }
-  .album-detail { top: calc(var(--edge-y) + 234 * var(--k)); gap: calc(16 * var(--k)); }
+  .vn .album-page { height: calc(62 * var(--k)); min-height: 0; }
+  .album-page .find { width: calc(45 * var(--k)); height: calc(45 * var(--k)); }
+  .album-page b { font-size: calc(9.5 * var(--k)); }
+  .album-detail { top: calc(var(--edge-y) + 268 * var(--k)); gap: calc(16 * var(--k)); }
   .album-detail .find { width: calc(56 * var(--k)); height: calc(56 * var(--k)); }
   .album-detail h3 { font-size: calc(23 * var(--k)); }
   .album-detail p { margin-top: 0; font-size: var(--t-body); }
