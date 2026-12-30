@@ -93,7 +93,12 @@ export async function bakeInPieces(
   const mesh = new Mesh(screenTriangle(), material);
   mesh.frustumCulled = false;
   const camera = new Camera();
-  await renderer.compileAsync(mesh, camera);
+  // A program is built for the kind of target it draws into. One for the screen would be thrown away unused.
+  const screen = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  const built = renderer.compileAsync(mesh, camera);
+  renderer.setRenderTarget(screen);
+  await built;
 
   const layered = target instanceof WebGL3DRenderTarget;
   const total = layered ? target.depth : target.height;
