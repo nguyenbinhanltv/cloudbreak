@@ -201,9 +201,11 @@
 /* How a drift is started, over the road where the eyes are. On the glass the button itself lights up as well. */
 .lesson { position: absolute; top: calc(300 * var(--u)); left: 50%; width: max-content; max-width: min(calc(1100 * var(--u)), 60vw); padding: calc(13 * var(--u)) calc(26 * var(--u)); background: rgb(12 14 16 / 0.72); font-size: var(--t-lead); font-weight: 560; line-height: 1.35; text-align: center; text-wrap: balance; transform: translateX(-50%); opacity: 0; visibility: hidden; transition: opacity 0.3s linear, visibility 0s 0.3s; }
 .vn .lesson { margin: 0; }
+/* Read at speed, by somebody who does not know the game yet. */
+.lesson[data-kind='snow'] { font-size: max(var(--t-lead), calc(34 * var(--u))); font-weight: 620; box-shadow: inset 0 max(-2px, calc(-3 * var(--u))) 0 var(--amber); }
 .lesson kbd { margin-inline: 0.15em; border-color: var(--amber); }
 .vn[data-hud='1'][data-page=''] .lesson[data-on='1'] { opacity: 1; visibility: visible; transition: opacity 0.2s linear; }
-.vn:has(.lesson[data-on='1']) .pad-drift { box-shadow: inset 0 0 0 3px var(--amber); color: var(--white); }
+.vn:has(.lesson[data-kind='drift'][data-on='1']) .pad-drift { box-shadow: inset 0 0 0 3px var(--amber); color: var(--white); }
 
 /* The way out for a car that stands against a wall or points the wrong way. */
 .vn .rescue { position: absolute; top: calc(330 * var(--u)); left: 50%; display: flex; align-items: center; gap: calc(12 * var(--u)); min-height: 44px; padding: 0 calc(24 * var(--u)); background: rgb(12 14 16 / 0.78); font-size: var(--t-body); font-weight: 560; white-space: nowrap; transform: translateX(-50%); opacity: 0; visibility: hidden; transition: opacity 0.25s linear, visibility 0s 0.25s; }

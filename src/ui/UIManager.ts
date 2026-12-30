@@ -14,6 +14,7 @@ import { AlbumScreen } from './AlbumScreen';
 import { CeremonyScreen } from './CeremonyScreen';
 import { h, svg } from './dom';
 import { DriftLesson } from './DriftLesson';
+import { SnowLesson, type SnowThing } from './SnowLesson';
 import { keyName, shortKeys } from './keys';
 import { GarageScreen, VehiclesScreen } from './Garage';
 import { ICONS } from './icons';
@@ -113,6 +114,10 @@ export class UIManager {
   /** How a drift is started, above the car when a bend comes near. */
   private readonly lesson = h('p', { class: 'lesson', role: 'status' });
   private readonly drift = new DriftLesson(storage());
+  private readonly snow = new SnowLesson(storage());
+  /** What the line says at the moment, null while it has to be written anew. */
+  private taught: 'drift' | SnowThing | null = null;
+  private teaches = true;
   /** One sentence that something did not work, over whatever page is open. */
   private readonly toast = h('p', { class: 'toast', role: 'status' });
   /** Offers to put the car back on the road while it stands still or points the wrong way. */
@@ -282,8 +287,7 @@ export class UIManager {
     this.hintLine.replaceChildren(...hints());
     this.writeTurn();
     this.rescue.replaceChildren(h('kbd', 'only-keys', keyName('R')), h('kbd', 'only-pad', 'Back'), h('span', 'only-touch', svg(ICONS.reset)), t.keys.respawn);
-    const [before, after] = t.race.howToDrift.split('{key}');
-    this.lesson.replaceChildren(before, h('kbd', 'only-keys', 'Space'), h('kbd', 'only-pad', 'A'), h('kbd', 'only-touch', t.touch.drift), after);
+    this.taught = null;
     return pages;
   }
 
@@ -443,6 +447,7 @@ export class UIManager {
     const car = this.catalog.vehicles.find((v) => v.id === this.selection.vehicleId) as Partial<VehicleSpec> | undefined;
     this.hud.start(car?.tuning?.boost.need, mirror, new Set(Object.keys(this.shell.finds)));
     this.drift.restart();
+    this.snow.restart();
     this.races++;
     this.onTurn();
   }
@@ -471,8 +476,7 @@ export class UIManager {
     this.offerRescue((stuck && this.rolled > 0) || snapshot.wrongWay);
     const driving = !this.stack.length && (racing || snapshot.phase === 'countdown');
     this.showCoach(driving && !this.touchOn() && ((this.races <= 2 && this.rolled < 2) || (stuck && this.rolled === 0)));
-    // Nobody reads about drifting with an avalanche behind them.
-    if (!this.stack.length) this.showLesson(this.drift.update(snapshot, dt) && (snapshot.hunt?.gap ?? null) === null);
+    if (!this.stack.length) this.showLesson(this.settings.lessons ? this.toTeach(snapshot, dt) : null);
     if (this.touchInput.active && (this.padLook -= dt) <= 0) {
       this.padLook = 0.3;
       if (this.navigator.padInUse()) this.setDevice('pad');
@@ -581,7 +585,7 @@ export class UIManager {
     this.offerRescue(false);
     if (on) return;
     this.showCoach(false);
-    this.showLesson(false);
+    this.showLesson(null);
   }
 
   private touchOn(): boolean {
@@ -616,6 +620,11 @@ export class UIManager {
   private readonly adopt = (): void => {
     const { settings } = this;
     motion.reduced = settings.reducedMotion ?? this.calm.matches;
+    if (settings.lessons && !this.teaches) {
+      this.drift.again();
+      this.snow.again();
+    }
+    this.teaches = settings.lessons;
     this.layer.dataset.calm = motion.reduced ? '1' : '';
     const touch = this.touchOn();
     this.layer.dataset.touch = touch ? '1' : '';
@@ -624,8 +633,24 @@ export class UIManager {
     if (this.hudOn) this.hud.map.resize();
   };
 
-  private showLesson(on: boolean): void {
-    const now = on ? '1' : '';
+  private toTeach(snapshot: RaceSnapshot, dt: number): 'drift' | SnowThing | null {
+    const thing = snapshot.hunt ? this.snow.update(snapshot, dt) : null;
+    // Nobody reads about drifting with an avalanche behind them.
+    if (thing || (snapshot.hunt?.gap ?? null) !== null) return thing;
+    return this.drift.update(snapshot, dt) ? 'drift' : null;
+  }
+
+  private showLesson(what: 'drift' | SnowThing | null): void {
+    // The old words stay while the line fades.
+    if (what && what !== this.taught) {
+      this.taught = what;
+      this.lesson.dataset.kind = what === 'drift' ? 'drift' : 'snow';
+      if (what === 'drift') {
+        const [before, after] = t.race.howToDrift.split('{key}');
+        this.lesson.replaceChildren(before, h('kbd', 'only-keys', 'Space'), h('kbd', 'only-pad', 'A'), h('kbd', 'only-touch', t.touch.drift), after);
+      } else this.lesson.replaceChildren(t.snow.lessons[what]);
+    }
+    const now = what ? '1' : '';
     if (this.lesson.dataset.on !== now) this.lesson.dataset.on = now;
   }
 

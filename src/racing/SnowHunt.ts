@@ -122,6 +122,8 @@ export const drawOfDay = (day: string): number => [...`snow ${day}`].reduce((n, 
 
 /** Half the width of the car plus what of a heap still counts. */
 const REACH = 1.62;
+/** Metres one can make out what looks out of a heap. */
+const SIGHT = 140;
 /** How far beside a print the car may be. */
 const NEAR_PRINT = 1.7;
 
@@ -157,6 +159,7 @@ export function layOut(path: RoadPath, seed: number): { piles: Pile[]; trails: T
       for (const [kind, w] of kinds) if ((at -= w) <= 0) return kind;
       return 'gift';
     };
+    // Those in the first row all show what they are: that is what this is about.
     const rows = Math.max(1, Math.round((to - from) / gap) + 1);
     for (let r = 0; r < rows; r++) {
       const s = from + (rows > 1 ? (r * (to - from)) / (rows - 1) : 0);
@@ -170,7 +173,7 @@ export function layOut(path: RoadPath, seed: number): { piles: Pile[]; trails: T
       for (const { lane, kind } of row) {
         const at = s + (random() - 0.5) * 9;
         if (kind === 'gold') golds++;
-        piles.push({ s: at, d: lane * room(at, lane) + (random() - 0.5) * 0.5, kind, size: 0.88 + random() * 0.3, turn: random() * Math.PI * 2, plain: kind !== 'rock' && random() < 0.3, burst: -1 });
+        piles.push({ s: at, d: lane * room(at, lane) + (random() - 0.5) * 0.5, kind, size: 0.88 + random() * 0.3, turn: random() * Math.PI * 2, plain: kind !== 'rock' && random() < 0.3 && !(from === ROWS[0].from && r === 0), burst: -1 });
       }
     }
   }
@@ -212,7 +215,7 @@ export class SnowHunt {
   readonly avalanche: Avalanche = { phase: 'asleep', s: 0, speed: 0 };
   /** What the presents were, in the order in which they were found. */
   readonly finds: FindId[] = [];
-  readonly snapshot: HuntSnapshot = { points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: TRAILS.length, gap: null, danger: 0, buried: false };
+  readonly snapshot: HuntSnapshot = { ahead: { gift: Infinity, rock: Infinity, ice: Infinity, trail: Infinity }, points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: TRAILS.length, gap: null, danger: 0, buried: false };
   /** Whether the saola waits at the end, once that is certain. */
   saola: 'unknown' | 'waits' | 'gone' | 'met' = 'unknown';
 
@@ -268,6 +271,18 @@ export class SnowHunt {
     this.wake(dt, s, speed);
     this.slideOver(dt, s, d, speed);
     this.lookForSaola(s);
+    this.lookAhead(s);
+  }
+
+  /** How far it is to the next of each kind that shows what it is. */
+  private lookAhead(s: number): void {
+    const { ahead } = this.snapshot;
+    ahead.gift = ahead.rock = ahead.ice = ahead.trail = Infinity;
+    for (let i = this.nextPile; i < this.piles.length && this.piles[i].s < s + SIGHT; i++) {
+      const { kind, plain, s: at } = this.piles[i];
+      if (at > s && !plain && (kind === 'gift' || kind === 'rock' || kind === 'ice')) ahead[kind] = Math.min(ahead[kind], at - s);
+    }
+    for (const { from } of this.trails) if (from > s && from < s + SIGHT) ahead.trail = Math.min(ahead.trail, from - s);
   }
 
   // ------------------------------------------------------------------------------------------------ points
