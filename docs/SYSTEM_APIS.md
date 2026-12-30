@@ -150,6 +150,8 @@ export class PostProcessing {
   setSize(width: number, height: number): void; // pixels of the picture; the canvas may have more
   setGrade(preset: WeatherPreset): void;
   render(scene: Scene, camera: PerspectiveCamera, dt: number, fx: { speed: number; boost: number; focus: Vector2; reducedMotion: boolean }): void;
+  takeOver(before?: PostProcessing): void;      // from now on the pictures come from here, with the look of `before`
+  ready(work: () => void): void;                // compile or draw something as this one would, while another one makes the pictures
   dispose(): void;
 }
 ```
