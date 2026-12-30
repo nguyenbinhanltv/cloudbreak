@@ -1,4 +1,4 @@
-import { AmbientLight, Color, DirectionalLight, Group, HemisphereLight, Vector3, type Light, type PerspectiveCamera, type Scene } from 'three';
+import { AmbientLight, Color, DirectionalLight, Group, HemisphereLight, Vector3, type InstancedBufferGeometry, type Light, type Mesh, type PerspectiveCamera, type Scene } from 'three';
 import type { GraphicsPreset } from '../config/GraphicsConfig';
 import type { GameEventMap, GameEventName, VehicleId, VehicleTelemetry } from '../core/types';
 import type { RoadPath } from '../world/RoadPath';
@@ -96,15 +96,27 @@ export class EffectsSystem {
       canopy: 0,
       reducedMotion: false,
     };
-    this.showAll();
   }
 
   /**
-   * Every layer takes part in the next pictures, still empty. The ones drawn while the game loads then compile all
-   * shaders and upload all textures, so the first drift or boost does not make the race stutter.
+   * Every layer takes part in the next pictures with one piece of no size. Drawn while the game loads, it makes the card
+   * build what the layer needs, or the first drift or boost would make the race stutter. An empty layer is not enough:
+   * its shader is compiled then, but the card leaves the rest of the work until there is something to draw. Returns how to
+   * end it.
    */
-  private showAll(): void {
-    for (const layer of this.group.children) layer.visible = true;
+  showAll(): () => void {
+    const undo = this.group.children.map((layer) => {
+      const { geometry } = layer as Mesh<InstancedBufferGeometry>;
+      const { visible } = layer;
+      const empty = geometry.instanceCount === 0;
+      layer.visible = true;
+      if (empty) geometry.instanceCount = 1;
+      return () => {
+        layer.visible = visible;
+        if (empty) geometry.instanceCount = 0;
+      };
+    });
+    return () => { for (const back of undo) back(); };
   }
 
   /** For whoever adds something of his own to the race: particles, sparks, and the light they are seen in. */
@@ -264,7 +276,6 @@ export class EffectsSystem {
     this.stage.glints.reset();
     this.speed.reset();
     this.started = false;
-    this.showAll();
   }
 
   dispose(): void {
