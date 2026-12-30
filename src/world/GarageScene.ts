@@ -105,6 +105,11 @@ export class GarageScene {
   private telemetry = restingTelemetry(VEHICLES[0], -0.34);
   /** The car that comes next, and the seconds since the light began to go; after ROLL nothing moves any more. */
   private next: { model: VehicleModel; spec: VehicleSpec } | null = null;
+  /**
+   * The car that has left. All cars are painted by the same programs, and three.js throws a program away with its last user: if this
+   * one went before the next has been drawn, the graphics card would have to build them all again.
+   */
+  private last: VehicleModel | null = null;
   private change = Infinity;
   private readonly lights: { light: Light; power: number }[] = [];
   /** Shadow under the car: half width, half length and setback of the body, half track and wheelbase, metres; and how far from its place it is. */
@@ -221,12 +226,18 @@ export class GarageScene {
     const { model, spec } = this.next;
     this.next = null;
     this.model?.root.removeFromParent();
-    this.model?.dispose();
+    this.release();
+    this.last = this.model;
     this.model = model;
     this.modelKey = model.whole ? spec.modelPath : '';
     this.telemetry = restingTelemetry(spec, -0.34);
     this.outline(spec.dims);
     this.carRoot.add(model.root);
+  }
+
+  private release(): void {
+    this.last?.dispose();
+    this.last = null;
   }
 
   private outline(d: VehicleDims): void {
@@ -261,7 +272,10 @@ export class GarageScene {
       t.position.z = left;
       t.bodyPitch = -0.011 * Math.sin(Math.PI * Math.min(1, u * 1.35)) * (1 - u) ** 0.5;
       this.under.uRoll.value = left;
-      if (this.change >= DUSK + Math.max(ROLL, DAWN)) this.change = Infinity;
+      if (this.change >= DUSK + Math.max(ROLL, DAWN)) {
+        this.change = Infinity;
+        this.release();
+      }
     }
     const l = this.change === Infinity ? 1 : this.light;
     const k = DARK + (1 - DARK) * l * l * (3 - 2 * l);
@@ -555,6 +569,7 @@ outgoingLight *= 1.0 - shade;
   dispose(): void {
     this.wanted++;
     this.forget();
+    this.release();
     this.model?.dispose();
     this.mirror.dispose();
     for (const { material } of this.walls) for (const t of [material.map, material.normalMap, material.roughnessMap]) t?.dispose();
