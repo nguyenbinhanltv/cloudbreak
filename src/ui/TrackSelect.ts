@@ -12,6 +12,7 @@ import { trackOf } from './MainMenu';
 import { trackOutline } from './outline';
 import type { Screen, Shell } from './screen';
 import { Still } from './Still';
+import { streakText, taskList } from './TaskList';
 import { difficulties, MODES, RACE_MODES, type Medal } from './text';
 
 /** Medal times as three small suns. */
@@ -120,6 +121,7 @@ export class SetupScreen implements Screen {
   private readonly weather: ChoiceRow<string>;
   /** Snow mode only: the snow of the day, or another one each time. */
   private readonly snow: ChoiceRow<boolean>;
+  private readonly tasks: HTMLElement;
   private readonly album: HTMLButtonElement;
   private readonly board = new BoardPanel();
   private readonly go: HTMLButtonElement;
@@ -152,12 +154,13 @@ export class SetupScreen implements Screen {
         this.sync();
       },
     });
+    this.tasks = h('div', 'row row-tasks');
     this.album = button('', () => shell.open('album'));
     this.go = button(t.setup.start, () => shell.startRace(), { kind: 'primary', sound: 'start' });
     this.el = h('section', { class: 'page', 'aria-label': t.setup.title },
       h('div', 'column',
         heading(t.setup.title, () => this.back(), this.title),
-        h('div', 'rows', this.mode.el, this.difficulty.el, this.opponents.el, this.weather.el, this.snow.el), this.board.el),
+        h('div', 'rows', this.mode.el, this.difficulty.el, this.opponents.el, this.weather.el, this.snow.el, this.tasks), this.board.el),
       h('div', 'actions', this.go, this.album),
     );
   }
@@ -200,6 +203,7 @@ export class SetupScreen implements Screen {
     const snow = mode === 'snow';
     this.weather.hidden = snow;
     this.snow.hidden = this.album.hidden = !snow;
+    this.tasks.hidden = !snow || !this.shell.snowToday;
     // This mode has a road of its own, whichever is chosen for the others.
     const track = trackOf(this.shell, snow ? SNOW_PLACE.trackId : undefined);
     this.title.textContent = `${titleCase(track.name)}, ${formatDistance(track.length)}`;
@@ -210,6 +214,9 @@ export class SetupScreen implements Screen {
     this.album.textContent = `${t.snow.album} ${albumCount(this.shell)}`;
     if (!this.shell.snowToday) return this.snow.setNote(t.snow.freshNote);
     const today = dayOf(new Date());
+    const log = this.shell.logOfDay(today);
+    fill(this.tasks, h('div', 'row-label', h('span', null, t.snow.tasksRow), streakText(log) && h('b', null, streakText(log))), h('div', 'row-list', taskList(log)),
+      h('p', 'row-note', t.snow.tasksNote));
     const best = this.shell.bestOfDay(today);
     const { name, about } = t.snow.kinds[kindOfDay(today)];
     this.snow.setNote(`${name}. ${about} ${best !== null ? t.snow.todayBest(formatInt(best)) : t.snow.todayNote}`);

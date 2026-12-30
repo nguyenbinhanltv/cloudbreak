@@ -6,6 +6,7 @@ const host: Host = {
   store: null,
   locate: null,
   board: null,
+  remind: null,
   framed: false,
   watch: () => undefined,
   buzz: () => undefined,

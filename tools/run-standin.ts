@@ -44,6 +44,7 @@ export default {
   appStorage: { getAllData: () => ask('getAllData'), setItem: (key: string, value: string) => ask('setItem', key, value) },
   cdn: { resolveAssetUrls: (paths: string[]) => ask('resolveAssetUrls', paths) },
   leaderboard: { submitScore: (run: object) => ask('submitScore', run), getPagedScores: (o: object) => ask('getPagedScores', o), getMyRank: (o: object) => ask('getMyRank', o) },
+  notifications: { getPermissionStatusAsync: () => ask('getPermissionStatus'), requestPermissionAsync: () => ask('requestPermission'), submitMessageAsync: (message: object) => ask('submitMessage', message) },
   lifecycles: { onPause: hook('pause'), onResume: hook('resume'), onQuit: hook('quit'), onBackButton: hook('back'), onSafeAreaChanged: hook('edges') },
   system: { getSafeArea: () => edges },
   analytics: { recordCustomEvent: (name: string, facts?: object) => ask('note', name, facts) },

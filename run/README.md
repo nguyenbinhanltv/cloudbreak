@@ -32,5 +32,6 @@ The game is then at http://127.0.0.1:5391. With `--test <folder>` it plays a rac
 - The menu, a race on each road, the snow mode, sound after the first touch, the same on a phone.
 - Close the game and open it again: records, settings and album are still there.
 - A finished run on the snow of the day stands on the list. One run a minute counts; a lower score than the own best is refused, which the game does not mention.
+- The results of the snow of the day have a button for a message. On a phone it asks for the permission, and the message comes at ten the next morning with new snow. In a browser RUN puts it into its own bell.
 - The list starts empty at midnight UTC, together with the new snow.
 - If the list does not appear: the documentation shows the settings of the list both bare, as here, and inside `{"leaderboard": …}`.

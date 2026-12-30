@@ -1,7 +1,7 @@
 import type { HuntResults, RaceResults, TrackCard } from '../core/types';
 import { t } from '../i18n';
 import { SAOLA_PAGE } from '../racing/finds';
-import { dayOf, HUNT_MEDALS } from '../racing/SnowHunt';
+import { dayOf, HUNT_MEDALS, secondsToNewSnow } from '../racing/SnowHunt';
 import { kindOfDay } from '../racing/snowKinds';
 import { pointsOf } from '../racing/Championship';
 import { button } from './controls';
@@ -13,6 +13,7 @@ import { BoardPanel } from './BoardPanel';
 import { dot, driverName } from './PointsTable';
 import type { Screen, Shell } from './screen';
 import { MODES } from './text';
+import { streakText, taskList } from './TaskList';
 import { medalTimes } from './TrackSelect';
 
 function stat(label: string, value: string, unit = ''): HTMLElement {
@@ -66,7 +67,7 @@ export class ResultsScreen implements Screen {
     if (r.hunt) {
       fill(this.actions,
         again('primary', t.results.again),
-        button(`${t.snow.album} ${albumCount(this.shell)}`, () => this.shell.open('album')), menu);
+        button(`${t.snow.album} ${albumCount(this.shell)}`, () => this.shell.open('album')), r.hunt.today && this.reminder(), menu);
       return;
     }
     const next = r.config.mode === 'quick' ? this.following(r.config.trackId) : null;
@@ -78,6 +79,20 @@ export class ResultsScreen implements Screen {
         this.shell.startRace();
       }, { sound: 'start' }),
       button(t.results.otherTrack, () => this.leave('tracks')), menu);
+  }
+
+  /** Where the place can send a message: a word when there is new snow. It comes once, and only when it was asked for. */
+  private reminder(): HTMLElement | null {
+    const { remind } = this.shell;
+    if (!remind) return null;
+    const text = t.snow.remind;
+    const ask = button(text.ask, () => {
+      ask.disabled = true;
+      void remind(t.modes.snow.name, text.message, secondsToNewSnow(new Date())).then((comes) => {
+        ask.textContent = comes ? text.comes : text.blocked;
+      });
+    });
+    return ask;
   }
 
   show(r: RaceResults): void {
@@ -179,6 +194,7 @@ export class ResultsScreen implements Screen {
     const fresh = new Set(hunt.fresh);
     const list = [...(hunt.saola ? [SAOLA_PAGE] : []), ...hunt.finds].sort((a, b) => Number(fresh.has(b)) - Number(fresh.has(a)));
     fill(this.found,
+      today && h('div', 'found-tasks', h('p', 'found-title', t.snow.tasksRow, streakText(today.log) && h('b', null, streakText(today.log))), taskList(today.log, today.before)),
       h('p', 'found-title', list.length ? text.found : text.nothing),
       h('div', 'found-list', ...list.map((id) => h('span', { class: 'found-item', 'data-fresh': fresh.has(id) },
         findPicture(id), h('span', null, t.finds[id].name), fresh.has(id) && h('b', null, t.snow.fresher)))),

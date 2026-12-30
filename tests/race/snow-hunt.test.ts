@@ -231,6 +231,15 @@ describe('the rules', () => {
     expect(many.avalanche).toBe('buried');
   });
 
+  it('tell of a task of the day once, when it is done', () => {
+    const { hunt, drive, events } = run();
+    hunt.tasks = [{ id: 'heaps', need: 2 }, { id: 'heaps', need: 60 }, { id: 'points', need: 1e6 }];
+    drive(1200, () => 0);
+    const told = events.log.filter((e) => (e.name as string) === 'snow:task');
+    expect(told).toHaveLength(1);
+    expect(hunt.tasks).toHaveLength(2);
+  });
+
   it('compare the points with those of another run at the same places', () => {
     const first = run();
     first.drive(700, () => 0);

@@ -3,6 +3,7 @@ import { t } from '../i18n';
 import { fill, h, svg, type Child } from './dom';
 import { Digits } from './digits';
 import { EMBER, findPicture, HOOF, RIVAL } from './findIcons';
+import { taskText } from './TaskList';
 import { formatInt } from './format';
 import { mirrorBox } from './mirrorBox';
 import { play } from './motion';
@@ -214,6 +215,9 @@ export class SnowHUD {
         else if (e.phase === 'hit') this.say(1, 'bad', null, snow.hit, this.cost);
         break;
       }
+      case 'snow:task':
+        this.say(2, 'gold', h('i', { class: 'task-mark', 'data-done': true }), taskText((payload as GameEventMap['snow:task']).task), snow.taskDone);
+        break;
       case 'snow:saola': {
         const e = payload as GameEventMap['snow:saola'];
         if (e.phase === 'glimpse') this.say(2, 'plain', null, snow.glimpse, '');

@@ -1,5 +1,5 @@
-import type { GameCatalog, GameMode, RaceConfig, Settings, TrackRecord } from '../core/types';
-import type { Board } from '../host/Host';
+import type { DayLog, GameCatalog, GameMode, RaceConfig, Settings, TrackRecord } from '../core/types';
+import type { Board, Host } from '../host/Host';
 import type { Language } from '../i18n';
 import type { Championship } from '../racing/Championship';
 import type { UIActions } from './UIManager';
@@ -43,10 +43,14 @@ export interface Shell {
   readonly finds: Readonly<Record<string, number>>;
   /** The best run on the snow of a day. */
   bestOfDay(day: string): number | null;
+  /** What was done on it. */
+  logOfDay(day: string): DayLog;
   /** Snow mode: the snow that everybody has today, or a new one each time. */
   snowToday: boolean;
   /** The best of everybody today, where somebody keeps such a list. */
   board: Board | null;
+  /** Leaves a message for later, where the place can. */
+  readonly remind: Host['remind'];
   open(name: ScreenName): void;
   back(): void;
   startRace(): void;
