@@ -3,11 +3,15 @@ import type { GameEventMap, GameEventName, RewardKind, Settings, VehicleId, Vehi
 import type { EngineKind } from './dsp/engineProfiles';
 import type { SoundName } from './dsp/oneshots';
 import { silentPlace, type PlaceControls } from './dsp/places';
+import { Drums } from './Drums';
 import { behindHill, EngineAudio, FADE, RivalVoices } from './EngineAudio';
 import { Mixer } from './Mixer';
 import { db, isAwake, isLive, Listener, loadWorklet, SynthNode } from './nodes';
 import { RoadAudio } from './RoadAudio';
 import { SoundBank } from './SoundBank';
+
+/** Level of the drum while the avalanche is far, dB. It gets 5 dB louder on the way to the bumper. */
+const DRUMS = -13;
 
 export interface AudioFrame {
   camera: PerspectiveCamera;
@@ -115,6 +119,7 @@ export class AudioManager {
   private covered = false;
   /** The roar of the avalanche, as long as it is under way. */
   private roar: { source: AudioBufferSourceNode; gain: GainNode; tone: BiquadFilterNode } | null = null;
+  private readonly drums = new Drums();
 
   constructor(private readonly options: AudioOptions = {}) {}
 
@@ -289,6 +294,7 @@ export class AudioManager {
     const { ctx, mixer, bank } = this;
     if (near === null || !ctx || !mixer || !bank) {
       this.hushAvalanche();
+      this.drums.due(0, null);
       return;
     }
     if (!this.roar) {
@@ -306,6 +312,7 @@ export class AudioManager {
     const now = ctx.currentTime;
     this.roar.gain.gain.setTargetAtTime(db(-19 + 15 * near), now, 0.12);
     this.roar.tone.frequency.setTargetAtTime(220 + 2400 * near * near, now, 0.12);
+    for (const { sound, level, rate, in: delay } of this.drums.due(now, near)) bank.play(sound, mixer.cues, { gain: db(DRUMS + 5 * near + level), delay, rate });
   }
 
   private closeRace(): void {
@@ -649,7 +656,10 @@ export class AudioManager {
           this.hit('buried', 0, null);
           mixer!.engine.dip(14, 1.3, 0.4);
           mixer!.road.dip(14, 1.3, 0.4);
-        } else this.cue('escaped', -4, 4, 0.8);
+        } else {
+          this.cue('escaped', -4, 4, 0.8);
+          this.hit('drum', -4, null, 0.86);
+        }
         break;
       case 'snow:slide':
         if (e.phase === 'loose') this.hit('slide', e.early ? -3 : -8, null, (e.early ? 0.75 : 0.9) + 0.2 * Math.random());

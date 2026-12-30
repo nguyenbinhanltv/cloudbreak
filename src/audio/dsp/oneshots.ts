@@ -272,6 +272,24 @@ export const SOUNDS = {
     for (let k = 0; k < 12; k++) air(out, fs, n, 0.08 + 0.5 * n.unit() ** 1.5, 0.02, 0.5 * n.range(0.3, 1), () => n.range(700, 2600), 1, (x) => (1 - x) ** 2);
     return [out];
   },
+  /** A village drum, struck in the middle: the skin bends down in pitch, and the stick is what small speakers have of it. */
+  drum: (fs, n) => {
+    const out = sketch(fs, 0.7);
+    ring(out, fs, 0, 98, 0.13, 0.75, { to: 76, glide: 0.05, attack: 0.002 });
+    for (const [ratio, level, life] of [[1.59, 0.7, 0.1], [2.14, 0.65, 0.085], [2.65, 0.6, 0.075], [3.6, 0.55, 0.06], [5.1, 0.45, 0.045], [7.4, 0.3, 0.03]] as const) ring(out, fs, 0, 98 * ratio, life, level, { to: 88 * ratio, glide: 0.03, attack: 0.001 });
+    air(out, fs, n, 0, 0.03, 1.3, () => 1250, 0.8, (x) => (1 - x) ** 3);
+    warm(out, 1.5);
+    return [out];
+  },
+  /** The same drum on its wooden rim. */
+  drumRim: (fs, n) => {
+    const out = sketch(fs, 0.16);
+    ring(out, fs, 0, 870, 0.022, 0.8, { attack: 0.0008 });
+    ring(out, fs, 0, 1390, 0.016, 0.6, { attack: 0.0008 });
+    ring(out, fs, 0, 2460, 0.008, 0.3, { attack: 0.0006 });
+    air(out, fs, n, 0, 0.01, 0.5, () => 3100, 0.8, (x) => (1 - x) ** 3);
+    return [out];
+  },
   /** The hat of the snowman lands on the roof: a cork, then the sheet metal under it. */
   plop: (fs, n) => {
     const out = sketch(fs, 0.5);
