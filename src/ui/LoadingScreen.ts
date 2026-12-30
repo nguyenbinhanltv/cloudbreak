@@ -47,7 +47,7 @@ export class LoadingScreen implements Screen {
     this.bar.setAttribute('aria-label', t.loading.progress);
     const leave = h('button', { type: 'button', class: 'heading-back', 'aria-label': t.common.back, 'data-sound': 'back', click: () => this.actions.quitToMenu() }, svg(ICONS.back));
     this.still.clear();
-    this.still.show(track.id);
+    this.still.show(track.id, config?.weatherId);
     this.el.replaceChildren(this.still.el, h('div', 'loading-top', leave, wordmark()), this.head, this.road, this.bar);
     this.head.replaceChildren(
       named('h2', null, titleCase(track.name)),
