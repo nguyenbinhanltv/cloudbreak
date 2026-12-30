@@ -154,6 +154,19 @@ else {
       for (const [text, n] of said) console.log(`     ${n}x ${text}`);
       throw 'done';
     }
+    await shot('menu');
+    const first = await frame.evaluate(async () => {
+      const v = window.vetnang;
+      document.querySelector('.page-main .menu-item').click();
+      for (let i = 0; i < 600 && v.stage() !== 'intro'; i++) await new Promise((done) => setTimeout(done, 50));
+      const { config } = v.game.session.race;
+      const what = { mode: config.mode, track: config.trackId, today: config.daily === new Date().toISOString().slice(0, 10) };
+      v.game.toMenu();
+      for (let i = 0; i < 100 && v.stage() !== 'menu'; i++) await new Promise((done) => setTimeout(done, 50));
+      return what;
+    });
+    check('the first press of a new player starts the snow of the day', first.mode === 'snow' && first.track === 'oquyho' && first.today, first);
+    await view.waitForTimeout(600);
     await frame.evaluate(() => {
       const item = (scope, words) => [...document.querySelectorAll(scope)].find((b) => words.test(b.textContent) && b.offsetParent).click();
       item('.event', /Snow Secrets/);

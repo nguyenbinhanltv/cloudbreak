@@ -1,10 +1,13 @@
 import { h } from './dom';
 
-/** One picture of each road, 16:9, taken from its own opening shot in the running game. The file is named after the track. */
+/**
+ * One picture of each road, 16:9, taken from its own opening shot in the running game. The file is named after the track,
+ * and with the weather behind it (`oquyho-snow-night`) where that turns the road into another place.
+ */
 const FILES = import.meta.glob<string>('./stills/*.webp', { eager: true, query: '?url', import: 'default' });
 
-/** Address of the picture of a track, or null for a track without one. */
-export const stillOf = (trackId: string): string | null => FILES[`./stills/${trackId}.webp`] ?? null;
+/** Address of the picture of a track, in this weather if it has one of its own. Null for a track without any. */
+export const stillOf = (trackId: string, weatherId = ''): string | null => FILES[`./stills/${trackId}-${weatherId}.webp`] ?? FILES[`./stills/${trackId}.webp`] ?? null;
 
 /** The picture behind a page. A new one fades in over the old one. */
 export class Still {

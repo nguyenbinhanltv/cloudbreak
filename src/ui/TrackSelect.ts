@@ -70,6 +70,8 @@ export class TracksScreen implements Screen {
   private confirm(index: number): void {
     const { selection, weathers, catalog } = this.shell;
     const track = catalog.tracks[index];
+    // The snow lies on one pass only: whoever takes another one wants to race there.
+    if (selection.mode === 'snow' && track.id !== SNOW_PLACE.trackId) selection.mode = 'quick';
     selection.trackId = track.id;
     selection.weatherId = weathers[track.id] ?? track.weather;
     this.shell.open('setup');

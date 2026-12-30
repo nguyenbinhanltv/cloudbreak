@@ -10,7 +10,7 @@ const ui = document.querySelector<HTMLElement>('#ui')!;
 const splash = document.querySelector<HTMLElement>('#splash')!;
 
 await host.open();
-const save = new SaveData(host.store ?? undefined);
+const save = new SaveData(host.store ?? undefined, host.first);
 save.settings.language = setLanguage(save.settings.language);
 document.documentElement.lang = language;
 document.title = t.brand.title;

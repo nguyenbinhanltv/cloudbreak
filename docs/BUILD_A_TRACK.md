@@ -33,7 +33,7 @@ Commands are run from the project root. Bakes, Blender and headless browsers alw
 
 A `TrackDefinition` (`src/tracks/types.ts`) holds the road and all that the menu needs: bends, grade, width, zones, barriers, views, checkpoints, ramps, bridges, intro shots, tips, weather, medals. Everything else about a place lives in its world file. Add the definition to `TRACKS` in `src/config/GameConfig.ts`. The list runs from easy to hard, like the season: the button after a race leads to the next entry.
 
-The menu also needs one picture of the place, `src/ui/stills/<id>.webp`: 1600 x 900, less than 200 kB (`cwebp -q 62`), best the finished opening shot without the interface. The track list and the loading screen show it, and the race then opens with the same view. `tests/ui/stills.test.ts` misses it until it is there.
+The menu also needs one picture of the place, `src/ui/stills/<id>.webp`: 1600 x 900, less than 200 kB (`cwebp -q 62`), best the finished opening shot without the interface. A weather that turns the road into another place may have its own, `<id>-<weather>.webp`. The track list and the loading screen show it, and the race then opens with the same view. `tests/ui/stills.test.ts` misses it until it is there.
 
 ```bash
 npx tsx tools/check-track.ts MaPiLeng plan.svg            # broken rules, bends with speeds, races of the computer drivers

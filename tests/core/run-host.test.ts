@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SaveData } from '../../src/core/SaveData';
 import type { Host } from '../../src/host/Host';
 import config, { hostOf } from '../../vite.config';
 
@@ -172,6 +173,22 @@ describe('files, the list of the day and the frame', () => {
     run.hooks.back();
     await vi.advanceTimersByTimeAsync(0);
     expect(run.sent).toEqual([['quit', '']]);
+  });
+});
+
+describe('somebody who opens the game for the first time', () => {
+  it('is one press away from the snow on RUN, where people come for it, and from a race everywhere else', async () => {
+    expect(new SaveData(null, (await start()).first).selection.mode).toBe('snow');
+    vi.resetModules();
+    vi.stubGlobal('navigator', {});
+    expect(new SaveData(null, (await import('../../src/host/web')).default.first).selection.mode).toBe('quick');
+  });
+
+  it('gets back what was chosen last from then on', async () => {
+    const { first } = await start();
+    const stored = (selection: object): SaveData => new SaveData({ getItem: () => JSON.stringify({ selection }), setItem: () => undefined }, first);
+    expect(stored({ mode: 'quick' }).selection.mode).toBe('quick');
+    expect(stored({ mode: 'drift', trackId: 'haivan' }).selection).toMatchObject({ mode: 'drift', trackId: 'haivan' });
   });
 });
 
