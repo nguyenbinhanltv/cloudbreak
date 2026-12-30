@@ -113,7 +113,7 @@ def wanted():
 
     def add(name, kind, recipe, size, *sources):
         width, height = Image.open(PUBLIC / sources[0]).size
-        most = 1024 if recipe == 'layers shape' else min(KINDS[kind].get('finest', 9999), width, height)
+        most = min(KINDS[kind].get('finest', 9999), width, height)
         for limit in SIZES if size is None else (size,):
             if limit <= most or limit == SIZES[0]:
                 out[f'ktx2/{limit}/{name}.ktx2'] = (kind, recipe, limit, sources)
@@ -132,7 +132,7 @@ def wanted():
                 both = [f'{folder}/{x}.webp' for x in ('albedo', 'normal', 'mask')]
                 if all(b in pictures for b in both):
                     add(f'{folder}/layers_colour', 'colour', 'layers colour', 512, both[0], both[2])
-                    add(f'{folder}/layers_shape', 'data', 'layers shape', None, both[1], both[2])
+                    add(f'{folder}/layers_shape', 'data', 'layers shape', 512, both[1], both[2])
             continue
         surface = file.rsplit('_', 1)[0] if folder == 'textures/surfaces' else ''
         if surface in GROUND and file.endswith('_albedo'):
@@ -417,7 +417,7 @@ def main():
         t0 = time.time()
         look = KINDS[kind]
         picture = compose(recipe, sources)
-        # The relief of walls and roofs is a matter of seams and dents: a phone does with half of it.
+        # The relief of walls and roofs is a matter of seams and dents: half of it looks the same, from the road and on a large screen.
         layers = [] if recipe == 'half' else [
             levels(p, size // 2 if recipe == 'layers shape' else size, look['srgb'], look.get('mean', False)) for p in (picture if picture.ndim == 4 else [picture])]
         file = place(name)
