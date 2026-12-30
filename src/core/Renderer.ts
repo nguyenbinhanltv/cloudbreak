@@ -2,6 +2,7 @@ import { ACESFilmicToneMapping, PCFShadowMap, WebGLRenderer, type PerspectiveCam
 import { GRAPHICS, type GraphicsPreset } from '../config/GraphicsConfig';
 import { PostProcessing } from '../effects/PostProcessing';
 import { AdaptiveResolution } from './AdaptiveResolution';
+import { Changeover } from './Changeover';
 import type { QualityLevel, Settings } from './types';
 
 export interface ImageEffects {
@@ -32,6 +33,8 @@ export class Renderer {
   readonly picture = new Vector2(1, 1);
   /** A new resolution empties the picture, so it waits for the next frame, which fills it again at once. */
   private stale = false;
+  /** Another level on its way, while the race goes on. */
+  private next: { quality: GraphicsPreset; work: Changeover } | null = null;
   /** Of the window, in CSS pixels. */
   width = 1;
   height = 1;
@@ -89,12 +92,34 @@ export class Renderer {
     return () => this.resized.delete(listener);
   }
 
-  setQuality(level: Settings['quality']): void {
-    const next = GRAPHICS[level === 'auto' ? detectQuality() : level];
-    if (next === this.quality) return;
-    this.quality = next;
+  /**
+   * Changes the level: at once, or without a standstill some seconds later when `view` says what is on the screen meanwhile.
+   * `quality` is always the level the pictures are drawn on.
+   */
+  setQuality(level: Settings['quality'], view?: { scene: Scene; camera: PerspectiveCamera }): void {
+    const quality = GRAPHICS[level === 'auto' ? detectQuality() : level];
+    if (quality === (this.next?.quality ?? this.quality)) return;
+    this.next?.work.post.dispose();
+    this.next = null;
+    if (quality === this.quality) return;
+    const post = new PostProcessing(this.gl, quality);
+    if (!view) return this.change(quality, post);
+    this.post.takeOver();
+    this.next = { quality, work: new Changeover(this.gl, post, view.scene, view.camera) };
+  }
+
+  /** A level that is on its way is there now: whatever is loaded next shall be made for it. */
+  arrive(): void {
+    const { next } = this;
+    if (next) this.change(next.quality, next.work.post);
+  }
+
+  private change(quality: GraphicsPreset, post: PostProcessing): void {
+    this.next = null;
+    post.takeOver(this.post);
     this.post.dispose();
-    this.post = new PostProcessing(this.gl, next);
+    this.post = post;
+    this.quality = quality;
     const { minPixelRatio, maxPixelRatio } = this.range();
     this.resolution.setRange(minPixelRatio, maxPixelRatio);
     this.applySize();
@@ -127,6 +152,7 @@ export class Renderer {
 
   /** Call once per frame before the first draw. */
   beginFrame(): void {
+    if (this.next?.work.step()) this.arrive();
     if (this.stale) this.applySize();
     this.gl.info.reset();
     this.timer.begin();
@@ -179,7 +205,8 @@ export class Renderer {
     this.timer.end();
     const measured = this.timer.poll();
     if (measured !== null) this.gpuMs = measured;
-    if (adapt && this.resolution.sample(frameSeconds * 1000, measured)) this.stale = true;
+    // The work for another level says nothing about this one.
+    if (adapt && !this.next && this.resolution.sample(frameSeconds * 1000, measured)) this.stale = true;
   }
 
   /** The canvas as a PNG. Call right after a frame was drawn, in the same task. */
