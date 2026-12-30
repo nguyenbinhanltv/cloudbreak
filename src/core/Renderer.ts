@@ -134,6 +134,11 @@ export class Renderer {
     this.post.render(scene, camera, dt, fx);
   }
 
+  /** Builds what `scene` needs before it is drawn for the first time. The page stays alive meanwhile. */
+  prepare(scene: Scene, camera: PerspectiveCamera): Promise<void> {
+    return this.post.prepare(scene, camera);
+  }
+
   /** Draws a mirror over the finished picture. `box`: its place in CSS pixels from the upper left corner. False when this level has none. */
   mirror(scene: Scene, camera: PerspectiveCamera, box: { x: number; y: number; width: number; height: number }, strength: number, fresh: boolean): boolean {
     if (!this.quality.post) return false;

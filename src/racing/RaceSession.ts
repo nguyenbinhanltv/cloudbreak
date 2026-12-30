@@ -194,7 +194,11 @@ export class RaceSession {
       this.camera.lookAt(spot.x, spot.y + 1.2, spot.z);
       this.camera.updateMatrixWorld();
       this.environment.update(0, this.camera, { position: spot, s, speed: 0, free: false, pixels: this.renderer.picture.y });
-      if (i === 0) this.snow?.showAll(this.path.snowy ? spot.setY(spot.y + 0.4) : spot);
+      if (i === 0) {
+        this.snow?.showAll(this.path.snowy ? spot.setY(spot.y + 0.4) : spot);
+        await this.renderer.prepare(this.scene, this.camera);
+        if (left()) throw new Error('left');
+      }
       this.renderer.beginFrame();
       this.renderer.render(this.scene, this.camera, 1 / 60, this.fx);
       // The mirror would be drawn for the first time just as the avalanche breaks loose.
@@ -205,7 +209,7 @@ export class RaceSession {
     }
     // A fall behind the trees, the blur of a fast wheel: no station has shown them.
     const { gl } = this.renderer;
-    const back = showUnseen(this.scene, (m) => (gl.properties.get(m) as { programs?: unknown }).programs !== undefined);
+    const back = showUnseen(this.scene, (m) => (gl.properties.get(m) as { __version?: number }).__version !== undefined);
     this.renderer.beginFrame();
     this.renderer.render(this.scene, this.camera, 1 / 60, this.fx);
     this.renderer.endFrame(1, false);
