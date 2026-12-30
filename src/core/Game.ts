@@ -5,7 +5,7 @@ import { BOARD_ROWS, DIFFICULTIES, FLOW, PLAYABLE_MODES, SNOW_PLACE, TRACKS, bui
 import { PAINTS, VEHICLES } from '../config/VehicleConfig';
 import { t } from '../i18n';
 import { Championship } from '../racing/Championship';
-import { SAOLA_PAGE } from '../racing/finds';
+import { findOfDay, SAOLA_PAGE } from '../racing/finds';
 import type { RaceSession } from '../racing/RaceSession';
 import { taskDone, taskKey, tasksOfDay } from '../racing/dayTasks';
 import { dayOf, drawOfDay } from '../racing/SnowHunt';
@@ -400,7 +400,10 @@ export class Game {
     this.finishClock = this.wonder = 0;
     const { hunt } = session.race;
     const { daily } = this.config;
-    if (hunt && daily) hunt.tasks = tasksOfDay(daily).filter((task) => !this.save.logOf(daily).done.includes(taskKey(task)));
+    if (hunt && daily) {
+      hunt.tasks = tasksOfDay(daily).filter((task) => !this.save.logOf(daily).done.includes(taskKey(task)));
+      hunt.special = findOfDay(daily);
+    }
     this.hudHidden = false;
     this.loop.timeScale = 1;
     this.input.enabled = true;

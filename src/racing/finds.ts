@@ -14,8 +14,22 @@ export const FINDS = [
   { id: 'la-ban', rare: true },
 ] as const satisfies readonly { id: string; rare: boolean }[];
 
-export type FindId = (typeof FINDS)[number]['id'];
+/** One of these lies in today's snow, in the first treasure of a run. In the order of the days, over and over. Sources: docs/OQUYHO_REFERENCE.md. */
+export const DAY_FINDS = [
+  'pao', 'banh-giay', 'chiec-o', 'com-lam', 'do-quyen', 'tu-lu', 'ca-hoi', 'khan-pieu', 'thao-qua', 'dan-moi', 'che-shan', 'gui', 'mac-khen', 'cau-doi',
+] as const;
+export type DayFindId = (typeof DAY_FINDS)[number];
+
+/** Days until the snow holds it, 0 for today; null for what can lie there every day. `day` as in `dayOf`. */
+export function daysUntil(id: string, day: string): number | null {
+  const place = (DAY_FINDS as readonly string[]).indexOf(id);
+  const { length } = DAY_FINDS;
+  return place < 0 ? null : (((place - Math.round(Date.parse(day) / 864e5)) % length) + length) % length;
+}
+export const findOfDay = (day: string): DayFindId => DAY_FINDS.find((id) => daysUntil(id, day) === 0)!;
+
+export type FindId = (typeof FINDS)[number]['id'] | DayFindId;
 /** The page of the saola in the album. */
 export const SAOLA_PAGE = 'sao-la';
 export type AlbumId = FindId | typeof SAOLA_PAGE;
-export const ALBUM: readonly AlbumId[] = [...FINDS.map((f) => f.id), SAOLA_PAGE];
+export const ALBUM: readonly AlbumId[] = [...FINDS.map((f) => f.id), SAOLA_PAGE, ...DAY_FINDS];

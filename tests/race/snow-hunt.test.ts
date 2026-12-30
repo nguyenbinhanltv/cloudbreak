@@ -4,7 +4,7 @@ import { TRACKS } from '../../src/config/GameConfig';
 import { VEHICLES } from '../../src/config/VehicleConfig';
 import { en } from '../../src/i18n/en';
 import { vi } from '../../src/i18n/vi';
-import { ALBUM, FINDS } from '../../src/racing/finds';
+import { ALBUM, DAY_FINDS, daysUntil, findOfDay, FINDS } from '../../src/racing/finds';
 import { AVALANCHE, dayOf, drawOfDay, HUNT_MEDALS, layOut, MOST, NARROW, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
 import { Vehicle } from '../../src/vehicle/Vehicle';
 import { RoadPath } from '../../src/world/RoadPath';
@@ -301,13 +301,35 @@ describe('the rules', () => {
 
 describe('the album', () => {
   it('has a page and words in both languages for everything', () => {
-    expect(new Set(ALBUM).size).toBe(FINDS.length + 1);
+    expect(new Set(ALBUM).size).toBe(FINDS.length + 1 + DAY_FINDS.length);
     for (const id of ALBUM) {
       for (const pack of [en, vi]) {
         expect(pack.finds[id].name, id).toBeTruthy();
         expect(pack.finds[id].about, id).toBeTruthy();
       }
     }
+  });
+
+  it('gives every day one thing of its own, the same for everybody, and each of them in two weeks', () => {
+    const days = Array.from({ length: 28 }, (_, i) => dayOf(new Date(Date.UTC(2026, 11, 31 + i))));
+    expect(days.slice(0, 14).map(findOfDay)).toEqual(DAY_FINDS);
+    expect(days.slice(14).map(findOfDay)).toEqual(DAY_FINDS);
+    expect(daysUntil('pao', '2026-12-31')).toBe(0);
+    expect(daysUntil('pao', '2027-01-01')).toBe(13);
+    expect(daysUntil('cau-doi', '2026-12-31')).toBe(13);
+    expect(daysUntil('li-xi', '2027-01-01')).toBeNull();
+  });
+
+  it('holds the thing of the day in the first treasure, and in no other heap', () => {
+    const { hunt, events, drive } = run(7);
+    hunt.special = 'pao';
+    const presents = hunt.piles.filter((p) => p.kind === 'gift' || p.kind === 'gold');
+    drive(def.length - 20, (s) => presents.reduce((a, b) => (Math.abs(b.s - s) < Math.abs(a.s - s) ? b : a)).d);
+    const found = events.log.filter((e) => e.name === 'snow:pile').map((e) => e.data as { kind: string; find: string | null }).filter((e) => e.find);
+    const treasures = found.filter((e) => e.kind === 'gold');
+    expect(treasures.length).toBeGreaterThan(1);
+    expect(found.filter((e) => e.find === 'pao')).toEqual([treasures[0]]);
+    for (const { find } of treasures.slice(1)) expect(FINDS.find((f) => f.id === find)?.rare).toBe(true);
   });
 });
 

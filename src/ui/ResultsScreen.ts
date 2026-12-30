@@ -1,6 +1,6 @@
 import type { HuntResults, RaceResults, TrackCard } from '../core/types';
 import { t } from '../i18n';
-import { SAOLA_PAGE } from '../racing/finds';
+import { findOfDay, SAOLA_PAGE } from '../racing/finds';
 import { dayOf, HUNT_MEDALS, secondsToNewSnow } from '../racing/SnowHunt';
 import { kindOfDay } from '../racing/snowKinds';
 import { pointsOf } from '../racing/Championship';
@@ -193,11 +193,15 @@ export class ResultsScreen implements Screen {
     fill(this.right);
     const fresh = new Set(hunt.fresh);
     const list = [...(hunt.saola ? [SAOLA_PAGE] : []), ...hunt.finds].sort((a, b) => Number(fresh.has(b)) - Number(fresh.has(a)));
+    // What only this day holds still lies up there.
+    const special = today && findOfDay(today.day);
+    const left = special && !this.shell.finds[special];
     fill(this.found,
       today && h('div', 'found-tasks', h('p', 'found-title', t.snow.tasksRow, streakText(today.log) && h('b', null, streakText(today.log))), taskList(today.log, today.before)),
       h('p', 'found-title', list.length ? text.found : text.nothing),
       h('div', 'found-list', ...list.map((id) => h('span', { class: 'found-item', 'data-fresh': fresh.has(id) },
-        findPicture(id), h('span', null, t.finds[id].name), fresh.has(id) && h('b', null, t.snow.fresher)))),
+        findPicture(id), h('span', null, t.finds[id].name), fresh.has(id) && h('b', null, t.snow.fresher))),
+        left && h('span', { class: 'found-item', 'data-missing': true }, findPicture(special), h('span', null, t.snow.onlyToday))),
       this.board.el);
     if (this.shell.board && today?.board) void this.board.show(today.board);
     else this.board.hide();
