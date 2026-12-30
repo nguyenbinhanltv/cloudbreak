@@ -15,8 +15,8 @@ There are two sizes, 512 and 1024 pixels on the shorter side (of the relief of b
 only in 512 is meant to: 1024 would not be seen. Several WebP can end up in one copy, packed the way the shaders want them
 (see GROUND and `compose` below).
 
-High loads WebP. It lays the ground out in 1024 pixels, so the 2048 of surfaces that only the ground wears would be downloaded for
-nothing: those have a WebP of half the size among the copies, public/ktx2/1024/….webp.
+High loads WebP. It lays the ground and the tree tops far away out in 1024 pixels, so the 2048 of what only they wear would be
+downloaded for nothing: those have a WebP of half the size among the copies, public/ktx2/1024/….webp.
 
 `tools/ktx2.json` remembers from which WebP each copy was made. The game leaves a copy alone when its WebP has changed since
 (vite.config.ts), so a forgotten run costs memory and never shows an old picture.
@@ -138,8 +138,9 @@ def wanted():
             base = f'{folder}/{surface}'
             add(f'{base}_ground', 'grey' if surface in GREY_GROUND else 'colour', 'ground', None, path, f'{base}_orm.webp')
             add(f'{base}_relief', 'data', 'relief', None, f'{base}_normal.webp', f'{base}_orm.webp')
-        if surface in ONLY_GROUND:
+        if surface in ONLY_GROUND or surface.startswith('canopy'):
             out[f'ktx2/1024/{path}'] = ('half colour' if file.endswith('_albedo') else 'half data', 'half', 1024, (path,))
+        if surface in ONLY_GROUND:
             continue
         kind = kind_of(name)
         if kind:

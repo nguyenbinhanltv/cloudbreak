@@ -30,7 +30,7 @@ deploy/, k8s/  image và cluster
 
 Chép toàn bộ nội dung `dist/` lên máy chủ web bất kỳ, vào thư mục nào cũng được. Tất cả là tệp tĩnh với đường dẫn tương đối, không cần cấu hình gì thêm. Nhấp đúp vào `index.html` thì game không chạy: trình duyệt chỉ tải mã của game từ một máy chủ web. Hãy dùng https: chỉ ở đó (và trên localhost) trình duyệt mới cho phát tiếng động cơ, tiếng lốp và tiếng gió.
 
-Thư mục này nặng khoảng 340 MB. Người chơi tải khoảng 3,5 MB để vào menu, sau đó tải những gì đường đua đã chọn cần: 34 đến 56 MB ở mức Cao, 20 đến 29 MB ở mức Thấp. Địa chỉ của mỗi tệp có kèm phiên bản, nên sau khi cập nhật không ai chạy phải tệp cũ còn trong bộ nhớ trình duyệt.
+Thư mục này nặng khoảng 350 MB. Người chơi tải khoảng 3,5 MB để vào menu, sau đó tải những gì đường đua đã chọn cần: 32 đến 54 MB ở mức Cao, 20 đến 29 MB ở mức Thấp. Địa chỉ của mỗi tệp có kèm phiên bản, nên sau khi cập nhật không ai chạy phải tệp cũ còn trong bộ nhớ trình duyệt.
 
 Địa chỉ chính thức của game chạy trên một cluster. Mỗi lần đẩy lên `main`, game được kiểm tra, đóng thành image, chạy thử rồi phát hành, sau đó Argo CD đưa lên cluster. [DEPLOYMENT.md](DEPLOYMENT.md) (tiếng Anh) mô tả đường đi và cách quay về bản trước.
 

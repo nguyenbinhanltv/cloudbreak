@@ -26,7 +26,7 @@ interface Detail {
 export const DETAIL: Record<GraphicsPreset['level'], Detail> = {
   low: { error: 11, ground: 512, canopy: 1024, piece: { triangles: 1200, width: 300 }, defines: { LAND_SIMPLE: '' } },
   medium: { error: 4.5, ground: 1024, canopy: 1024, piece: { triangles: 6000, width: 400 }, defines: {} },
-  high: { error: 3.4, ground: 1024, canopy: 2048, piece: { triangles: 6000, width: 400 }, defines: {} },
+  high: { error: 3.4, ground: 1024, canopy: 1024, piece: { triangles: 6000, width: 400 }, defines: {} },
   ultra: { error: 2, ground: 2048, canopy: 2048, piece: { triangles: 6000, width: 400 }, defines: {} },
 };
 
