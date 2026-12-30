@@ -21,6 +21,13 @@ export interface Host {
    * did not open. Null where there is nothing of the kind.
    */
   readonly share: ((picture: File, title: string, text: string) => Promise<boolean>) | null;
+  /** What the link carried through which the player has come, the first time it is asked for; null without one. */
+  invitation(): Promise<string | null>;
+  /**
+   * Makes a link that brings `code` to whoever opens it, and hands it to the player. Only from something the player has
+   * pressed. 'sent': the place has shown what it has for sending. 'copied': it is on the clipboard now.
+   */
+  invite(code: string, title: string, text: string): Promise<'sent' | 'copied' | 'failed'>;
   /** The frame turns the phone and fills the screen, the game need not ask for it. */
   readonly framed: boolean;
   /** `away(true)`: something lies over the game, or it is out of sight. `back`: one step back, false when there is none. */

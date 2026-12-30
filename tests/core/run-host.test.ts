@@ -10,6 +10,8 @@ const run = vi.hoisted(() => ({
   asked: [] as string[][],
   scores: [] as object[],
   shares: true,
+  intents: [] as { kind: string; params?: Record<string, string> }[],
+  links: [] as object[],
   shared: [] as { filename: string; mimeType: string; title: string; text: string }[],
   mine: { rank: null as number | null, score: null as number | null, totalPlayers: 6 },
   hooks: {} as Record<string, (value?: unknown) => void>,
@@ -36,7 +38,9 @@ vi.mock('@series-inc/rundot-game-sdk/api', () => {
         getMyRank: () => answer(() => run.mine),
       },
       lifecycles: { onPause: hook('pause'), onResume: hook('resume'), onQuit: hook('quit'), onBackButton: hook('back'), onSafeAreaChanged: hook('edges') },
+      app: { resolveLaunchIntent: () => answer(() => run.intents.shift() ?? { kind: 'organic' }) },
       social: {
+        shareLinkAsync: (link: object) => answer(() => { run.links.push(link); return { shareUrl: 'https://w.run/s/1', shareLinkId: '1' }; }),
         canShareFileAsync: () => answer(() => ({ supported: run.shares })),
         shareFileAsync: (file: (typeof run.shared)[number]) => answer(() => { run.shared.push(file); return { cancelled: false }; }),
       },
@@ -56,7 +60,7 @@ const start = async (): Promise<Host> => {
 };
 
 beforeEach(() => {
-  Object.assign(run, { account: {}, offline: false, sent: [], asked: [], scores: [], shares: true, shared: [], hooks: {}, mine: { rank: null, score: null, totalPlayers: 6 } });
+  Object.assign(run, { account: {}, offline: false, sent: [], asked: [], scores: [], shares: true, shared: [], intents: [], links: [], hooks: {}, mine: { rank: null, score: null, totalPlayers: 6 } });
   vi.stubGlobal('document', { hidden: false, addEventListener: () => undefined, documentElement: { dataset: {}, style: { setProperty: (name: string, value: string) => style.set(name, value) } } });
   vi.stubGlobal('window', { dispatchEvent: () => true });
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -198,14 +202,14 @@ describe('sending a picture', () => {
   });
 });
 
+const web = async (browser: object): Promise<Host> => {
+  vi.resetModules();
+  vi.stubGlobal('navigator', browser);
+  return (await import('../../src/host/web')).default;
+};
+
 describe('sending a picture from the open web', () => {
   const card = new File(['picture'], 'card.jpg', { type: 'image/jpeg' });
-  const web = async (browser: object): Promise<Host> => {
-    vi.resetModules();
-    vi.stubGlobal('navigator', browser);
-    return (await import('../../src/host/web')).default;
-  };
-
   it('is not offered where the browser cannot do it', async () => {
     expect((await web({})).share).toBeNull();
     expect((await web({ canShare: () => false })).share).toBeNull();
@@ -216,5 +220,51 @@ describe('sending a picture from the open web', () => {
     await expect((await web({ canShare: () => true, share: () => Promise.resolve() })).share!(card, '', '')).resolves.toBe(true);
     await expect((await web(refuse('AbortError'))).share!(card, '', '')).resolves.toBe(true);
     await expect((await web(refuse('NotAllowedError'))).share!(card, '', '')).resolves.toBe(false);
+  });
+});
+
+describe('the link of a friend', () => {
+  it('goes through the frame and comes back out of it', async () => {
+    const { invite, invitation } = await start();
+    await expect(invite('1-d5-9ix-abcd', 'Snow Secrets', '12,345 points')).resolves.toBe('sent');
+    expect(run.links).toEqual([{ shareParams: { duel: '1-d5-9ix-abcd' }, metadata: { title: 'Snow Secrets', description: '12,345 points' }, slug: 'snow' }]);
+    await expect(invitation()).resolves.toBeNull();
+    run.intents = [{ kind: 'share', params: { duel: '1-d5-9ix-abcd' } }, { kind: 'share', params: { other: 'x' } }, { kind: 'share' }];
+    await expect(invitation()).resolves.toBe('1-d5-9ix-abcd');
+    await expect(invitation()).resolves.toBeNull();
+    await expect(invitation()).resolves.toBeNull();
+  });
+
+  it('asks once more when the phone did not know yet, and goes on without', async () => {
+    const { invite, invitation } = await start();
+    run.intents = [{ kind: 'timed_out' }, { kind: 'share', params: { duel: 'late' } }];
+    await expect(invitation()).resolves.toBe('late');
+    run.offline = true;
+    await expect(invitation()).resolves.toBeNull();
+    await expect(invite('x', '', '')).resolves.toBe('failed');
+  });
+
+  it('is taken out of the address of the web version, and nothing else is', async () => {
+    const seen: string[] = [];
+    vi.stubGlobal('location', { href: 'https://game.test/?debug&duel=1-d5-9ix-abcd', origin: 'https://game.test', pathname: '/' });
+    vi.stubGlobal('history', { state: null, replaceState: (_: unknown, __: string, to: URL) => seen.push(to.href) });
+    await expect((await web({})).invitation()).resolves.toBe('1-d5-9ix-abcd');
+    expect(seen).toEqual(['https://game.test/?debug=']);
+    vi.stubGlobal('location', { href: 'https://game.test/', origin: 'https://game.test', pathname: '/' });
+    await expect((await web({})).invitation()).resolves.toBeNull();
+    expect(seen).toHaveLength(1);
+  });
+
+  it('is copied on a computer and sent on a phone', async () => {
+    const copied: string[] = [];
+    const sent: object[] = [];
+    vi.stubGlobal('location', { href: 'https://game.test/?debug', origin: 'https://game.test', pathname: '/' });
+    const browser = { canShare: () => true, share: (what: object) => (sent.push(what), Promise.resolve()), clipboard: { writeText: (text: string) => (copied.push(text), Promise.resolve()) } };
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    await expect((await web(browser)).invite('code', 'Snow Secrets', 'Your turn:')).resolves.toBe('copied');
+    expect(copied).toEqual(['Your turn: https://game.test/?duel=code']);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    await expect((await web(browser)).invite('code', 'Snow Secrets', 'Your turn:')).resolves.toBe('sent');
+    expect(sent).toEqual([{ title: 'Snow Secrets', text: 'Your turn:', url: 'https://game.test/?duel=code' }]);
   });
 });

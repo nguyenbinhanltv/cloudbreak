@@ -9,6 +9,37 @@ const sends = (): boolean => {
   }
 };
 
+/** Name of what a link carries. */
+const DUEL = 'duel';
+
+/** Takes it out of the address: after a new start the player is just playing, and an address that is copied is the plain one. */
+function arrival(): string | null {
+  const address = new URL(location.href);
+  const code = address.searchParams.get(DUEL);
+  if (code === null) return null;
+  address.searchParams.delete(DUEL);
+  history.replaceState(history.state, '', address);
+  return code;
+}
+
+/** The browsers inside of chat programs often have only the old way. */
+async function copy(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (error) {
+    const field = document.createElement('textarea');
+    field.value = text;
+    field.style.cssText = 'position:fixed;top:0;opacity:0';
+    const before = document.activeElement as HTMLElement | null;
+    document.body.append(field);
+    field.select();
+    const done = document.execCommand('copy');
+    field.remove();
+    before?.focus({ preventScroll: true });
+    if (!done) throw error;
+  }
+}
+
 /** A page of its own on the open web: the browser has everything the game needs. */
 const host: Host = {
   open: () => Promise.resolve(),
@@ -19,6 +50,21 @@ const host: Host = {
   share: sends()
     ? (picture, title, text) => navigator.share({ files: [picture], title, text }).then(() => true, (error: unknown) => (error as Error).name === 'AbortError')
     : null,
+  invitation: () => Promise.resolve(arrival()),
+  async invite(code, title, text) {
+    const url = `${location.origin}${location.pathname}?${DUEL}=${code}`;
+    try {
+      // The sheet of a phone is what people send things with; on a computer a link is pasted.
+      if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ url })) {
+        await navigator.share({ title, text, url });
+        return 'sent';
+      }
+      await copy(`${text} ${url}`);
+      return 'copied';
+    } catch (error) {
+      return (error as Error).name === 'AbortError' ? 'sent' : 'failed';
+    }
+  },
   framed: false,
   watch: () => undefined,
   buzz: () => undefined,

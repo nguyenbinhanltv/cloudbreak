@@ -180,6 +180,26 @@ const host: Host = {
       return false;
     }
   },
+  async invitation() {
+    const ask = (maxWaitMs: number) => within(maxWaitMs + PATIENCE, RundotGameAPI.app.resolveLaunchIntent({ maxWaitMs }));
+    try {
+      let intent = await ask(800);
+      // On a phone that has just installed the app it can take longer to find out where it came from.
+      if (intent.kind === 'timed_out') intent = await ask(5000);
+      return (intent.kind === 'share' && intent.params?.duel) || null;
+    } catch {
+      return null;
+    }
+  },
+  async invite(code, title, text) {
+    try {
+      // A phone shows its sheet, a browser gets the link on the clipboard and is told so by the frame.
+      await RundotGameAPI.social.shareLinkAsync({ shareParams: { duel: code }, metadata: { title, description: text }, slug: 'snow' });
+      return 'sent';
+    } catch {
+      return 'failed';
+    }
+  },
   framed: true,
   watch({ away, back }) {
     const { lifecycles } = RundotGameAPI;

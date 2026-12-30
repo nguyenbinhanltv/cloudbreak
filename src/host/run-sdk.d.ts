@@ -46,7 +46,11 @@ declare module '@series-inc/rundot-game-sdk/api' {
       /** At most seven days ahead. One with the same `notificationId` takes the place of the one before. */
       submitMessageAsync(message: { channels: ('local' | 'inbox' | 'rcs')[]; title: string; body: string; delaySeconds: number; notificationId?: string }): Promise<{ results: { channel: string; status: 'scheduled' | 'skipped'; reason?: string }[] }>;
     };
+    app: {
+      resolveLaunchIntent(options: { maxWaitMs: number }): Promise<{ kind: string; params?: Record<string, string> }>;
+    };
     social: {
+      shareLinkAsync(link: { shareParams: Record<string, string>; metadata?: { title?: string; description?: string }; slug?: string }): Promise<{ shareUrl: string; shareLinkId: string }>;
       canShareFileAsync(): Promise<{ supported: boolean }>;
       /** At most 10 MB, and one every three seconds. */
       shareFileAsync(file: { data: Blob; filename: string; mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; title?: string; text?: string }): Promise<{ cancelled: boolean }>;

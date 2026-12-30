@@ -134,6 +134,9 @@
 .snow-lead { display: flex; align-items: center; font: 640 max(13px, calc(26 * var(--u))) / 1 var(--figures); }
 .snow-lead[data-trend='gain'] { color: var(--jade); }
 .snow-lead[data-trend='loss'] { color: var(--red-text); }
+.snow-goal { display: flex; align-items: baseline; gap: calc(9 * var(--u)); font: 640 max(13px, calc(26 * var(--u))) / 1 var(--figures); }
+.snow-goal small { color: var(--soft); font: 560 max(11px, calc(19 * var(--u))) / 1 var(--display); }
+.snow-goal[data-past='1'] { color: var(--jade); }
 .snow-hooves { display: flex; gap: calc(7 * var(--u)); }
 .snow-hoof { display: block; color: rgb(12 14 16 / 0.6); transition: color 0.3s linear, opacity 0.6s linear; }
 .snow-hoof[data-on='1'] { color: #ffc774; filter: drop-shadow(0 0 calc(7 * var(--u)) rgb(255 170 70 / 0.8)); }

@@ -123,7 +123,6 @@ export const SAOLA = { glimpse: 1588, glimpseSide: -9, meets: 4030, side: -0.45,
 
 /** Days change at midnight UTC, at the same moment for everybody. */
 export const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
-/** The number that brings the snow of a day. */
 /** Until the first ten o'clock in the morning, where the player is, with another snow on the road than now. */
 export function secondsToNewSnow(now: Date): number {
   const midnight = Date.parse(dayOf(now)) + 864e5;
@@ -132,6 +131,7 @@ export function secondsToNewSnow(now: Date): number {
   while (morning.getTime() < midnight) morning.setDate(morning.getDate() + 1);
   return Math.ceil((morning.getTime() - now.getTime()) / 1000);
 }
+/** The number that brings the snow of a day. */
 export const drawOfDay = (day: string): number => [...`snow ${day}`].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0;
 
 /** Half the width of the car plus what of a heap still counts. */
@@ -238,7 +238,7 @@ export class SnowHunt {
   readonly avalanche: Avalanche = { phase: 'asleep', s: 0, speed: 0 };
   /** What the presents were, in the order in which they were found. */
   readonly finds: FindId[] = [];
-  readonly snapshot: HuntSnapshot = { ahead: { gift: Infinity, rock: Infinity, ice: Infinity, trail: Infinity }, points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: 0, lead: null, gap: null, danger: 0, buried: false };
+  readonly snapshot: HuntSnapshot = { ahead: { gift: Infinity, rock: Infinity, ice: Infinity, trail: Infinity }, points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: 0, lead: null, goal: null, gap: null, danger: 0, buried: false };
   /** Whether the saola waits at the end, once that is certain. */
   saola: 'unknown' | 'waits' | 'gone' | 'met' = 'unknown';
 
