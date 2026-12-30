@@ -1,7 +1,7 @@
 import type { RaceSnapshot } from '../core/types';
 
 /** What a snow run has to teach, the most important first when several things come at once. */
-export const SNOW_LESSONS = ['double', 'rock', 'trail', 'gift', 'ice'] as const;
+export const SNOW_LESSONS = ['double', 'rock', 'trail', 'gift', 'ice', 'ghost'] as const;
 export type SnowThing = (typeof SNOW_LESSONS)[number];
 
 /** Stored on the device: the names of those that have been read. */
@@ -62,7 +62,7 @@ export class SnowLesson {
     if (!calm || this.clock < 0) return null;
     const speed = s.speedKmh / 3.6;
     const comes = (metres: number): boolean => metres > speed * LATE && metres < Math.max(NEAR, speed * EARLY);
-    this.line = SNOW_LESSONS.find((name) => !this.known.has(name) && (name === 'double' ? hunt.multiplier > 1 : comes(hunt.ahead[name]))) ?? null;
+    this.line = SNOW_LESSONS.find((name) => !this.known.has(name) && (name === 'double' ? hunt.multiplier > 1 : name === 'ghost' ? hunt.lead !== null : comes(hunt.ahead[name]))) ?? null;
     if (this.line) this.clock = 0;
     return this.line;
   }

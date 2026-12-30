@@ -62,6 +62,16 @@ describe('the lessons in the snow', () => {
     expect(drive(lesson, 1, 1500).length).toBeGreaterThan(2);
   });
 
+  it('introduce the car of the best run when there is one, after what is more urgent', () => {
+    const lesson = new SnowLesson(null);
+    const at = (lead: number | null, rock: number): RaceSnapshot =>
+      ({ phase: 'racing', speedKmh: 100, wrongWay: false, hunt: { gap: null, buried: false, multiplier: 1, lead, ahead: { gift: 400, rock, ice: 400, trail: 400 } } }) as RaceSnapshot;
+    expect(lesson.update(at(null, 400), DT)).toBeNull();
+    expect(lesson.update(at(-50, 60), DT)).toBe('rock');
+    lesson.restart();
+    expect(lesson.update(at(-50, 400), DT)).toBe('ghost');
+  });
+
   it('say nothing with an avalanche behind the car, on other roads, or without a place to remember', () => {
     const lesson = new SnowLesson(null);
     const at = (hunt: unknown): RaceSnapshot => ({ phase: 'racing', speedKmh: 100, wrongWay: false, hunt }) as RaceSnapshot;

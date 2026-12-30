@@ -118,6 +118,7 @@ export const en = {
       ice: 'Blue splinters: slippery ice',
       trail: 'Follow the glowing hoofprints',
       double: 'Four good things: points doubled',
+      ghost: 'Green car: your best today',
     },
     stirs: 'The mountain stirs!',
     stirsAbout: 'Keep left',

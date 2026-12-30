@@ -231,6 +231,22 @@ describe('the rules', () => {
     expect(many.avalanche).toBe('buried');
   });
 
+  it('compare the points with those of another run at the same places', () => {
+    const first = run();
+    first.drive(700, () => 0);
+    expect(first.hunt.snapshot.lead).toBeNull();
+    expect(first.hunt.marks).toHaveLength(13);
+    const same = run();
+    same.hunt.rival = first.hunt.marks;
+    same.drive(700, () => 0);
+    expect(same.hunt.marks).toEqual(first.hunt.marks);
+    expect(same.hunt.snapshot.lead).toBe(0);
+    const other = run();
+    other.hunt.rival = first.hunt.marks.map((points) => points + 150);
+    other.drive(700, () => 0);
+    expect(other.hunt.snapshot.lead).toBe(-150);
+  });
+
   it('give notice early: a small slide in the first seconds of every run, which costs nobody the avalanche', () => {
     const seen = new Set<number>();
     for (let seed = 0; seed < 12; seed++) {

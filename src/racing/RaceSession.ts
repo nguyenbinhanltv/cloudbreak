@@ -13,7 +13,7 @@ import { GameLoop } from '../core/GameLoop';
 import type { TrackWorld } from '../tracks/world';
 import type { Renderer } from '../core/Renderer';
 import { showUnseen } from '../core/unseen';
-import type { GameEventMap, GameEventName, RaceConfig, RawInput, Settings, TrackRecord, VehicleId, VehicleTelemetry } from '../core/types';
+import type { DayRun, GameEventMap, GameEventName, RaceConfig, RawInput, Settings, TrackRecord, VehicleId, VehicleTelemetry } from '../core/types';
 import { EffectsSystem, type EffectsFrame } from '../effects/EffectsSystem';
 import { SnowScene } from '../effects/snow/SnowScene';
 import { mirrorBox } from '../ui/mirrorBox';
@@ -48,7 +48,7 @@ export class RaceSession {
   private readonly bodies = new Map<VehicleId, Body>();
   private readonly exhausts = new Map<VehicleId, Pair>();
   private readonly taillights = new Map<VehicleId, Pair>();
-  /** Time trial only: the best run drives along, and this run is written down. */
+  /** Time trial and the snow of a day: the best run drives along, and this run is written down. */
   private ghost: GhostCar | null = null;
   private recorder: GhostRecorder | null = null;
   /** Snow mode only: heaps, avalanche and saola. */
@@ -98,17 +98,18 @@ export class RaceSession {
    * Builds the world, then the grid for `config`, then draws the whole route once so that nothing stalls while racing.
    * Rejects at the next good moment once `left` says that the player has gone; the session can then be disposed.
    */
-  async load(config: RaceConfig, best: TrackRecord | null, onProgress: (fraction: number, label: string) => void, left: () => boolean): Promise<void> {
+  async load(config: RaceConfig, best: TrackRecord | null, rival: DayRun | null, onProgress: (fraction: number, label: string) => void, left: () => boolean): Promise<void> {
     await this.environment.load(this.weatherId, (f, label) => onProgress(f * 0.84, label), left);
     if (left()) throw new Error('left');
     this.soundscape.addWater(this.environment.streams.sounds);
     onProgress(0.84, t.loading.grid);
-    await this.newRace(config, best);
+    await this.newRace(config, best, rival);
     await this.warmUp((f) => onProgress(0.9 + f * 0.1, t.loading.warmUp), left);
   }
 
   /** Puts a fresh field of cars on the grid. Models are reused where the car is the same. */
-  async newRace(config: RaceConfig, best: TrackRecord | null): Promise<void> {
+  /** `rival`: the best run on the snow of the day. */
+  async newRace(config: RaceConfig, best: TrackRecord | null, rival: DayRun | null = null): Promise<void> {
     this.race?.dispose();
     this.closePhoto();
     this.effects.reset();
@@ -147,7 +148,9 @@ export class RaceSession {
         this.taillights.set(vehicle.id, [new Vector3(), new Vector3()]);
       }),
     );
-    await this.prepareGhost(config, best);
+    const daily = config.mode === 'snow' && config.daily !== undefined;
+    await this.prepareGhost(config.mode === 'timeTrial' || daily, daily ? rival : best);
+    if (this.race.hunt && daily) this.race.hunt.rival = rival?.marks ?? null;
     if (this.race.hunt && !this.snow) {
       const { level } = this.renderer.quality;
       this.snow = new SnowScene(this.scene, this.path, this.effects.shared, { heaps: level === 'low' ? 1 : 2 }, (x, z) => this.environment.groundAt(x, z));
@@ -242,13 +245,12 @@ export class RaceSession {
     recorder.sample(race.time, position, quaternion);
   }
 
-  /** The run just driven, for the record. Null outside the time trial. */
+  /** The run just driven, for the record. Null where nobody drives against it. */
   recordedRun(): string | null {
     return this.recorder?.encode() ?? null;
   }
 
-  private async prepareGhost(config: RaceConfig, best: TrackRecord | null): Promise<void> {
-    const solo = config.mode === 'timeTrial';
+  private async prepareGhost(solo: boolean, best: { ghost?: string; vehicleId: string } | null): Promise<void> {
     this.recorder = solo ? new GhostRecorder() : null;
     const run = solo ? GhostRun.decode(best?.ghost) : null;
     // The record may have been driven in another car than the one before it.
@@ -257,7 +259,7 @@ export class RaceSession {
       this.ghost = await GhostCar.load(this.assets, this.renderer.quality, best!.vehicleId);
       this.scene.add(this.ghost.root);
     }
-    if (this.ghost) this.ghost.run = run;
+    this.ghost?.start(run, this.race.hunt !== null);
   }
 
   openPhoto(): void {

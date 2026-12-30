@@ -2,7 +2,7 @@ import type { GameEventMap, GameEventName, HuntSnapshot } from '../core/types';
 import { t } from '../i18n';
 import { fill, h, svg, type Child } from './dom';
 import { Digits } from './digits';
-import { EMBER, findPicture, HOOF } from './findIcons';
+import { EMBER, findPicture, HOOF, RIVAL } from './findIcons';
 import { formatInt } from './format';
 import { mirrorBox } from './mirrorBox';
 import { play } from './motion';
@@ -31,6 +31,8 @@ export class SnowHUD {
   private readonly links: HTMLElement[];
   private readonly hooves: HTMLElement[];
   private readonly mirror: HTMLElement;
+  private readonly lead = document.createTextNode('');
+  private readonly leadEl = h('b', 'snow-lead', svg(RIVAL), this.lead);
   private readonly metres = new Digits('000');
   private readonly bar: StyleSlot;
   private readonly label = document.createTextNode('');
@@ -43,6 +45,7 @@ export class SnowHUD {
   private shownTimes = 0;
   private shownChain = -1;
   private shownTrails = -1;
+  private shownLead: number | null = null;
   private shownFrost = -1;
   private chased = false;
   private buried = false;
@@ -53,7 +56,7 @@ export class SnowHUD {
     this.timesEl = h('b', 'snow-times', this.times);
     this.links = Array.from({ length: LINKS }, () => h('i', null));
     this.hooves = Array.from({ length: 4 }, () => h('i', 'snow-hoof', svg(HOOF)));
-    this.corner = h('div', 'snow-corner', h('span', 'snow-chain', ...this.links), h('span', 'snow-hooves', ...this.hooves));
+    this.corner = h('div', 'snow-corner', h('span', 'snow-chain', ...this.links), h('span', 'snow-hooves', ...this.hooves), this.leadEl);
     const level = h('i', 'snow-gap-fill');
     this.bar = new StyleSlot(level.style);
     this.mirror = h('div', 'snow-mirror',
@@ -86,6 +89,8 @@ export class SnowHUD {
     this.note.dataset.on = '';
     this.shownTimes = 0;
     this.shownChain = this.shownTrails = this.shownFrost = -1;
+    this.shownLead = null;
+    this.leadEl.hidden = true;
     this.chased = this.buried = false;
     this.mirror.dataset.on = this.white.dataset.on = '';
   }
@@ -118,6 +123,14 @@ export class SnowHUD {
     if (s.trails !== this.shownTrails) {
       this.shownTrails = s.trails;
       for (let i = 0; i < this.hooves.length; i++) this.hooves[i].dataset.on = i < s.trails ? '1' : '';
+    }
+    if (s.lead !== this.shownLead) {
+      this.shownLead = s.lead;
+      this.leadEl.hidden = s.lead === null;
+      if (s.lead !== null) {
+        this.lead.data = `${s.lead < 0 ? '−' : '+'}${formatInt(Math.abs(s.lead))}`;
+        this.leadEl.dataset.trend = s.lead < 0 ? 'loss' : 'gain';
+      }
     }
     // No way left to follow enough of them: the empty ones go out.
     const lost = s.trails + s.left < s.needed;

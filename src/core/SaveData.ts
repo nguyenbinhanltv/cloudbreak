@@ -1,7 +1,7 @@
 import { DEFAULT_LANGUAGE } from '../i18n';
 import { GRAPHICS } from '../config/GraphicsConfig';
 import { betterSeason, readChampionship, type ChampionshipSave } from '../racing/Championship';
-import type { GameMode, RaceConfig, Settings, TrackRecord } from './types';
+import type { DayRun, GameMode, RaceConfig, Settings, TrackRecord } from './types';
 
 const KEY = 'vetnang.save.v1';
 
@@ -44,6 +44,7 @@ interface SaveFile {
 export interface DayBest {
   day: string;
   points: number;
+  run?: DayRun;
 }
 
 /** Keeps only the keys that exist in the defaults, with matching types, so an old or edited save cannot break the game. */
@@ -123,8 +124,10 @@ function goodFinds(stored: unknown): Record<string, number> {
 }
 
 function goodDay(stored: unknown): DayBest | null {
-  const { day, points } = (typeof stored === 'object' && stored !== null ? stored : {}) as Partial<DayBest>;
-  return typeof day === 'string' && Number.isFinite(points) ? { day, points: points! } : null;
+  const { day, points, run } = (typeof stored === 'object' && stored !== null ? stored : {}) as Partial<DayBest>;
+  if (typeof day !== 'string' || !Number.isFinite(points)) return null;
+  const good = typeof run?.ghost === 'string' && typeof run.vehicleId === 'string' && Array.isArray(run.marks) && run.marks.every(Number.isFinite);
+  return { day, points: points!, ...(good && { run }) };
 }
 
 /** The parts another tab may change as well, as this tab last read or wrote them. */
@@ -219,12 +222,17 @@ export class SaveData {
     return this.today?.day === day ? this.today.points : null;
   }
 
+  /** That run itself. */
+  runOf(day: string): DayRun | null {
+    return (this.today?.day === day && this.today.run) || null;
+  }
+
   /** Remembers a run on the snow of a day when it is the best one. Returns the best before. */
-  submitDay(day: string, points: number): number | null {
+  submitDay(day: string, points: number, run?: DayRun): number | null {
     this.adopt();
     const before = this.bestOf(day);
     if (before === null || points > before) {
-      this.today = { day, points };
+      this.today = { day, points, ...(run && { run }) };
       this.save();
     }
     return before;
@@ -233,11 +241,11 @@ export class SaveData {
   /** The game may be open in several tabs: each one only writes what was changed in it. */
   save(): void {
     const file = this.adopt();
-    const { known, weathers, paints, records, championship, finds, today } = this;
+    const { known, weathers, paints, records, championship, finds } = this;
     // Every tab goes on with its own settings and its own choice of car and track, but what another one has stored stays stored.
     const settings = JSON.stringify(this.settings) === known.settings && file.settings ? sane(merge(DEFAULT_SETTINGS, file.settings)) : this.settings;
     const selection = JSON.stringify(this.selection) === known.selection && file.selection ? merge(DEFAULT_SELECTION, file.selection) : this.selection;
-    const write = (runs: Record<string, TrackRecord>): boolean => {
+    const write = (runs: Record<string, TrackRecord>, today: DayBest | null): boolean => {
       try {
         this.storage?.setItem(KEY, JSON.stringify({ settings, selection, weathers, paints, records: runs, championship, finds, today } satisfies SaveFile));
         return this.storage !== null;
@@ -246,7 +254,8 @@ export class SaveData {
       }
     };
     // The ghosts are nearly all of a save. Where they do not fit, times and season come first.
-    if (write(records) || write(withoutGhosts(records))) this.known = this.present();
+    const day = this.today && { day: this.today.day, points: this.today.points };
+    if (write(records, this.today) || write(records, day) || write(withoutGhosts(records), day)) this.known = this.present();
     // The game carries on with what is in memory, and tries again the next time.
     else this.onRefused?.();
   }

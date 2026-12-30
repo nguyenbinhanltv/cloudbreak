@@ -24,7 +24,7 @@ import { InputManager, createRawInput, type InputAction } from './InputManager';
 import { textureLimits } from './ktx2/limits';
 import { Renderer } from './Renderer';
 import { DEFAULT_SELECTION, type SaveData } from './SaveData';
-import type { GameCatalog, GameEventMap, GameEventName, GameMode, HuntResults, QualityLevel, RaceConfig, SeasonEntry, Settings, TrackCard, TrackRecord, VehicleId } from './types';
+import type { DayRun, GameCatalog, GameEventMap, GameEventName, GameMode, HuntResults, QualityLevel, RaceConfig, SeasonEntry, Settings, TrackCard, TrackRecord, VehicleId } from './types';
 
 export type Stage = 'boot' | 'menu' | 'loading' | 'intro' | 'race' | 'finish' | 'results';
 
@@ -315,6 +315,11 @@ export class Game {
     await (this.loading = this.loading.then(() => this.load(config, ticket)));
   }
 
+  /** Who drives along on the snow of the day. */
+  private rival({ mode, daily }: RaceConfig): DayRun | null {
+    return mode === 'snow' && daily ? this.save.runOf(daily) : null;
+  }
+
   /** Never throws. Leaving the loading screen raises the ticket, which ends the work before its next part. */
   private async load(config: RaceConfig, ticket: number): Promise<void> {
     if (ticket !== this.ticket) return;
@@ -327,7 +332,7 @@ export class Game {
       const key = `${track.id}|${config.weatherId}|${this.renderer.quality.level}`;
       if (this.session && this.sessionKey === key) {
         fetched = true;
-        await this.session.newRace(config, best);
+        await this.session.newRace(config, best, this.rival(config));
         this.ui.setLoading(1, t.loading.ready);
       } else {
         this.session?.dispose();
@@ -341,7 +346,7 @@ export class Game {
         const [code, world] = await within(CODE_PATIENCE, Promise.all([raceCode(), loadWorld(track.id)]), left);
         fetched = true;
         session = new code.RaceSession(this.renderer, this.assets, this.events, this.save.settings, pathOf(track), world, config.weatherId);
-        await session.load(config, best, (f, label) => left() || this.ui.setLoading(f, label), left);
+        await session.load(config, best, this.rival(config), (f, label) => left() || this.ui.setLoading(f, label), left);
         this.session = session;
         // With stand-ins in it the track is good for this race only.
         const lost = this.assets.takeLost();
@@ -419,7 +424,7 @@ export class Game {
     this.stage = 'loading';
     this.audio.stopRace();
     try {
-      await this.session.newRace(this.config, this.save.reference(this.config.trackId, bookOf(this.config.mode), this.config.vehicleId));
+      await this.session.newRace(this.config, this.save.reference(this.config.trackId, bookOf(this.config.mode), this.config.vehicleId), this.rival(this.config));
     } catch (error) {
       this.failed(error, ticket);
       return;
@@ -512,14 +517,15 @@ export class Game {
     if (config.mode === 'drift') run.driftScore = race.results(null, false).driftScore;
     if (race.hunt) run.points = race.results(null, false).hunt!.points;
     const ghost = this.session!.recordedRun();
-    if (ghost) run.ghost = ghost;
+    // The snow keeps the best run of the day only, not one for each car.
+    if (ghost && !race.hunt) run.ghost = ghost;
     const { previous, isRecord } = this.save.submit(config.trackId, bookOf(config.mode), run);
     const results = race.results(previous, isRecord);
     if (config.mode === 'championship') this.championship.submit(results);
     const { hunt } = results;
     if (hunt) {
       hunt.fresh = this.save.collect(hunt.saola ? [...hunt.finds, SAOLA_PAGE] : hunt.finds);
-      if (config.daily) hunt.today = { day: config.daily, best: this.save.submitDay(config.daily, hunt.points), board: this.enlist(config.daily, hunt, run.time) };
+      if (config.daily) hunt.today = { day: config.daily, best: this.save.submitDay(config.daily, hunt.points, ghost ? { vehicleId: config.vehicleId, ghost, marks: [...race.hunt!.marks] } : undefined), board: this.enlist(config.daily, hunt, run.time) };
     }
     host.note('race_finish', { mode: config.mode, track: config.trackId, seconds: Math.round(run.time), ...(hunt && { points: hunt.points, saola: hunt.saola ? 1 : 0, avalanche: hunt.avalanche }) });
     this.ui.hideHUD();

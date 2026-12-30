@@ -43,5 +43,7 @@ export const findPicture = (id: string): SVGSVGElement => svg(wrap(PICTURES[id a
 
 /** One cloven hoofprint, for the counter of the race display. */
 export const HOOF = '<svg class="hoof" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.800 3C6 5 4 11 5.200 17c.4 2.600 4.600 3 5.200.5.800-4 .8-10 .4-14.500zM13.200 3c4.800 2 6.800 8 5.600 14-.4 2.600-4.600 3-5.200.5-.8-4-.8-10-.4-14.500z"/></svg>';
+/** A car from behind: the best run of the day, which drives along. */
+export const RIVAL = '<svg class="rival" viewBox="0 0 32 24" aria-hidden="true"><path d="M9.500 3h13l3.700 7.200 2.800 2V19h-2.600v3h-4.600v-3H10.200v3H5.600v-3H3v-6.800l2.800-2zM11.200 5.600 8.900 10h14.200l-2.300-4.400zM5.600 13v2.400h5V13zm15.800 0v2.400h5V13z" fill-rule="evenodd"/></svg>';
 /** Four-pointed spark: a heap with nothing but light in it. */
 export const EMBER = '<svg class="find" viewBox="0 0 64 64" aria-hidden="true"><path d="M34 5c10 13 19 21 19 34a21 21 0 0 1-42 0c0-8 5-12 9-18 1 5 3 8 6 9 0-10 2-17 8-25z" fill="#ff7a1a"/><path d="M33 28c6 7 9 10 9 17a10 10 0 0 1-20 0c0-4 2-6 4-9 1 3 2 4 4 4 0-5 1-8 3-12z" fill="#ffd884"/></svg>';
