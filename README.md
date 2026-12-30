@@ -24,7 +24,7 @@
 
 <p align="center">
   <a href="https://github.com/nguyenbinhanltv/cloudbreak/actions/workflows/release.yml"><img src="https://github.com/nguyenbinhanltv/cloudbreak/actions/workflows/release.yml/badge.svg?branch=main" alt="State of the release workflow"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-code_MIT%2C_assets_reserved-3a3f47" alt="License: code MIT, assets all rights reserved"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-code_Apache_2.0%2C_assets_reserved-3a3f47" alt="License: code Apache 2.0, assets all rights reserved"></a>
   <a href="https://threejs.org"><img src="https://img.shields.io/badge/three.js-WebGL_2-3a3f47?logo=threedotjs&logoColor=white" alt="Made with three.js on WebGL 2"></a>
   <a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white" alt="Written in TypeScript"></a>
 </p>
@@ -199,7 +199,7 @@ Tell us how it runs on your phone, tablet, Windows computer or gamepad: [report 
 
 ## License
 
-The source code is under the MIT License. All rights are reserved for the models, pictures, sounds and texts of the game. [LICENSE](LICENSE) says which folders that means.
+The source code is under the [Apache License 2.0](LICENSE). All rights are reserved for the models, pictures, sounds and texts of the game. [NOTICE](NOTICE) says which folders that means.
 
 The game also contains three.js, meshoptimizer, the Basis Universal transcoder with its Zstandard decoder, and the fonts Archivo and Saira. Their licenses are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt); the build carries the file along, and **Settings** links to it.
 

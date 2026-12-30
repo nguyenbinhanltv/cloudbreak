@@ -24,7 +24,7 @@
 
 <p align="center">
   <a href="https://github.com/nguyenbinhanltv/cloudbreak/actions/workflows/release.yml"><img src="https://github.com/nguyenbinhanltv/cloudbreak/actions/workflows/release.yml/badge.svg?branch=main" alt="Trạng thái của quy trình phát hành"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-code_MIT%2C_assets_reserved-3a3f47" alt="Giấy phép: mã nguồn theo MIT, tài nguyên bảo lưu mọi quyền"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-code_Apache_2.0%2C_assets_reserved-3a3f47" alt="Giấy phép: mã nguồn theo Apache 2.0, tài nguyên bảo lưu mọi quyền"></a>
   <a href="https://threejs.org"><img src="https://img.shields.io/badge/three.js-WebGL_2-3a3f47?logo=threedotjs&logoColor=white" alt="Dùng three.js trên WebGL 2"></a>
   <a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white" alt="Viết bằng TypeScript"></a>
 </p>
@@ -199,7 +199,7 @@ Hãy cho chúng tôi biết game chạy thế nào trên điện thoại, máy t
 
 ## Giấy phép
 
-Mã nguồn theo giấy phép MIT. Mô hình, hình ảnh, âm thanh và lời văn của game được bảo lưu mọi quyền. [LICENSE](LICENSE) ghi rõ đó là những thư mục nào.
+Mã nguồn theo [giấy phép Apache 2.0](LICENSE). Mô hình, hình ảnh, âm thanh và lời văn của game được bảo lưu mọi quyền. [NOTICE](NOTICE) ghi rõ đó là những thư mục nào.
 
 Game còn dùng three.js, meshoptimizer, bộ giải nén Basis Universal kèm bộ giải nén Zstandard, và hai phông chữ Archivo, Saira. Giấy phép của chúng nằm trong [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt); tệp này đi kèm bản dựng và có liên kết trong **Cài đặt**.
 
