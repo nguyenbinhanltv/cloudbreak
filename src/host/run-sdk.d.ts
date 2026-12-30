@@ -39,6 +39,13 @@ declare module '@series-inc/rundot-game-sdk/api' {
       getPagedScores(options: Period & { limit?: number }): Promise<{ entries: Entry[]; totalEntries: number; playerRank: number | null }>;
       getMyRank(options: Period): Promise<{ rank: number | null; score: number | null; totalPlayers: number }>;
     };
+    notifications: {
+      getPermissionStatusAsync(): Promise<'granted' | 'quiet' | 'askable' | 'blocked' | 'unsupported' | 'unknown'>;
+      /** Opens the dialog of the phone: only from something the player has pressed. */
+      requestPermissionAsync(): Promise<{ outcome: string; status: string }>;
+      /** At most seven days ahead. One with the same `notificationId` takes the place of the one before. */
+      submitMessageAsync(message: { channels: ('local' | 'inbox' | 'rcs')[]; title: string; body: string; delaySeconds: number; notificationId?: string }): Promise<{ results: { channel: string; status: 'scheduled' | 'skipped'; reason?: string }[] }>;
+    };
     lifecycles: {
       onPause: Hook;
       onResume: Hook;

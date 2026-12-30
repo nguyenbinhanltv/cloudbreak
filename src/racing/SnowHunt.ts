@@ -2,6 +2,7 @@ import type { EventSink, HuntResults, HuntSnapshot, PileKind } from '../core/typ
 import type { Vehicle } from '../vehicle/Vehicle';
 import { createRandom } from '../world/road/noise';
 import type { RoadPath } from '../world/RoadPath';
+import { taskDone, type DayTask } from './dayTasks';
 import { FINDS, type FindId } from './finds';
 import type { SnowKind } from './snowKinds';
 
@@ -123,6 +124,14 @@ export const SAOLA = { glimpse: 1588, glimpseSide: -9, meets: 4030, side: -0.45,
 /** Days change at midnight UTC, at the same moment for everybody. */
 export const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
 /** The number that brings the snow of a day. */
+/** Until the first ten o'clock in the morning, where the player is, with another snow on the road than now. */
+export function secondsToNewSnow(now: Date): number {
+  const midnight = Date.parse(dayOf(now)) + 864e5;
+  const morning = new Date(now);
+  morning.setHours(10, 0, 0, 0);
+  while (morning.getTime() < midnight) morning.setDate(morning.getDate() + 1);
+  return Math.ceil((morning.getTime() - now.getTime()) / 1000);
+}
 export const drawOfDay = (day: string): number => [...`snow ${day}`].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0;
 
 /** Half the width of the car plus what of a heap still counts. */
@@ -238,7 +247,11 @@ export class SnowHunt {
   /** Those of the run that is driven against. */
   rival: readonly number[] | null = null;
 
+  /** Of the day, those not done yet. */
+  tasks: readonly DayTask[] = [];
+
   private opened = 0;
+  private treasures = 0;
   private stones = 0;
   private dodged = 0;
   private escaped = false;
@@ -296,11 +309,19 @@ export class SnowHunt {
     this.compare(s);
   }
 
+  /** Tells of what has been done. The time bonus is still to come, so a task may also be done at the finish. */
+  private tick(): void {
+    const now = this.results(Infinity);
+    for (const task of this.tasks) if (taskDone(task, now)) this.events.emit('snow:task', { task });
+    this.tasks = this.tasks.filter((task) => !taskDone(task, now));
+  }
+
   private compare(s: number): void {
     const { marks, rival, snapshot } = this;
     while ((marks.length + 1) * MARK <= s) {
       const at = marks.push(snapshot.points) - 1;
       if (rival) snapshot.lead = snapshot.points - (rival[at] ?? rival[rival.length - 1] ?? 0);
+      if (this.tasks.length) this.tick();
     }
   }
 
@@ -392,6 +413,7 @@ export class SnowHunt {
         break;
     }
     if (pile.kind !== 'rock' && pile.kind !== 'ice') this.opened++;
+    if (pile.kind === 'gold') this.treasures++;
     // Loose snow holds a car back a little, whatever is in it.
     if (pile.kind !== 'rock') car.physics.knock(0.985, false);
     this.events.emit('snow:pile', { vehicle: car.id, kind: pile.kind, find, points, multiplier, s: pile.s, d: pile.d });
@@ -560,7 +582,7 @@ export class SnowHunt {
     return {
       kind: this.kind, points, timeBonus, medal: points >= gold ? 'gold' : points >= silver ? 'silver' : points >= bronze ? 'bronze' : null,
       opened: this.opened, heaps: this.piles.filter((p) => p.kind !== 'rock' && p.kind !== 'ice').length, stones: this.stones,
-      trails: this.snapshot.trails, laid: this.trails.length, dodged: this.dodged, slides: this.slides.length,
+      treasures: this.treasures, trails: this.snapshot.trails, laid: this.trails.length, dodged: this.dodged, slides: this.slides.length,
       avalanche: this.escaped ? 'escaped' : this.wasBuried ? 'buried' : 'none', closest: Number.isFinite(this.closest) ? Math.max(0, this.closest) : null,
       saola: this.saola === 'met', multiplier: this.bestMultiplier, finds: [...new Set(this.finds)],
     };

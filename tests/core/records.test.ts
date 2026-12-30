@@ -201,6 +201,28 @@ describe('what the snow has given back', () => {
     expect(save.bestOf('2027-01-05')).toBeNull();
   });
 
+  it('counts the days with a run, and a day without takes one away', () => {
+    const store = memory();
+    const save = new SaveData(store);
+    expect(save.logOf('2027-01-05')).toEqual({ day: '2027-01-05', done: [], streak: 0 });
+    expect(save.playDay('2027-01-05', []).streak).toBe(1);
+    expect(save.playDay('2027-01-05', ['heaps15'])).toEqual({ day: '2027-01-05', done: ['heaps15'], streak: 1 });
+    expect(save.playDay('2027-01-05', ['heaps15', 'saola1']).done).toEqual(['heaps15', 'saola1']);
+    // The next morning the row of days stands, and the tasks are new.
+    expect(save.logOf('2027-01-06')).toEqual({ day: '2027-01-06', done: [], streak: 1 });
+    for (const [day, streak] of [['2027-01-06', 2], ['2027-01-07', 3], ['2027-01-08', 4], ['2027-01-10', 4], ['2027-01-14', 2], ['2027-02-20', 1]] as const) expect(save.playDay(day, []).streak, day).toBe(streak);
+    // A clock that was put back takes nothing, and gives nothing.
+    save.playDay('2027-02-01', ['saola1']);
+    expect(new SaveData(store).logOf('2027-02-20')).toEqual({ day: '2027-02-20', done: [], streak: 1 });
+    // Two tabs on the same day, an old save, a broken one.
+    const other = new SaveData(store);
+    save.playDay('2027-02-20', ['heaps15']);
+    other.playDay('2027-02-20', ['saola1']);
+    expect(new SaveData(store).logOf('2027-02-20').done).toEqual(['heaps15', 'saola1']);
+    expect(new SaveData(memory('{"records":{}}')).logOf('2027-02-20').streak).toBe(0);
+    expect(new SaveData(memory('{"log":{"day":"x","done":3}}')).logOf('2027-02-20').done).toEqual([]);
+  });
+
   it('keeps the run itself to drive against, and gives it up before anything else', () => {
     const run = { vehicleId: 'saola', ghost: 'G'.repeat(3000), marks: [0, 100, 250] };
     const store = memory();

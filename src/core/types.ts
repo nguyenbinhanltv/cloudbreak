@@ -10,6 +10,7 @@ import type { BoardPage } from '../host/Host';
 import type { Quaternion, Vector3 } from 'three';
 import type { VehicleSpec } from '../config/VehicleConfig';
 import type { Language, LocalText } from '../i18n';
+import type { DayTask } from '../racing/dayTasks';
 import type { SnowKind } from '../racing/snowKinds';
 
 export type VehicleId = number;
@@ -130,6 +131,8 @@ export interface GameEventMap {
   /** `gap`: metres behind the car, or how close it came. */
   'snow:avalanche': { phase: 'start' | 'escaped' | 'close' | 'buried'; gap: number; points: number };
   'snow:slide': { phase: 'loose' | 'hit' | 'dodged'; index: number; /** One of the small ones before the avalanche. */ early: boolean; s: number; points: number };
+  /** One of the day has been done for the first time. */
+  'snow:task': { task: DayTask };
   'snow:saola': { phase: 'glimpse' | 'met'; points: number };
 }
 
@@ -218,6 +221,8 @@ export interface HuntResults {
   opened: number;
   heaps: number;
   stones: number;
+  /** Heaps with something precious. */
+  treasures: number;
   /** Trails followed to their end, of all there were. */
   trails: number;
   laid: number;
@@ -233,7 +238,7 @@ export interface HuntResults {
   /** Those among them that the album did not have yet. */
   fresh?: readonly string[];
   /** Snow of the day: the best run on it before this one, null for the first. */
-  today?: { day: string; best: number | null; board?: Promise<BoardPage | null> };
+  today?: { day: string; best: number | null; board?: Promise<BoardPage | null>; /** What had been done before this run, and what is now. */ before: DayLog; log: DayLog };
 }
 
 /** Everything the HUD draws, refreshed every frame. */
@@ -404,6 +409,15 @@ export interface TrackRecord {
   points?: number;
   /** Time trial only: the run itself, from GhostRecorder. */
   ghost?: string;
+}
+
+/** What a day has seen so far. */
+export interface DayLog {
+  day: string;
+  /** Keys of the tasks done, see src/racing/dayTasks.ts. */
+  done: readonly string[];
+  /** Days with a run on their snow. One without takes one away. */
+  streak: number;
 }
 
 /** The best run on the snow of a day, to be driven against. */

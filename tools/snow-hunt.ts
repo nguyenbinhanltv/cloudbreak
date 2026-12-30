@@ -6,10 +6,11 @@
 import { TRACKS } from '../src/config/GameConfig';
 import { VEHICLES } from '../src/config/VehicleConfig';
 import { soakOf, weatherOf } from '../src/config/WeatherPresets';
+import { taskDone, taskKey, tasksOfDay } from '../src/racing/dayTasks';
 import { RacingLine } from '../src/racing/RacingLine';
 import { FAIR } from '../src/racing/RaceManager';
-import { SnowHunt, slideEdge, SLIDE_HALF } from '../src/racing/SnowHunt';
-import { SNOW_KINDS, type SnowKind } from '../src/racing/snowKinds';
+import { dayOf, drawOfDay, SnowHunt, slideEdge, SLIDE_HALF } from '../src/racing/SnowHunt';
+import { kindOfDay, SNOW_KINDS, type SnowKind } from '../src/racing/snowKinds';
 import { weather } from '../src/tracks/oquyho/weather';
 import { Vehicle } from '../src/vehicle/Vehicle';
 import { RoadPath } from '../src/world/RoadPath';
@@ -40,14 +41,15 @@ path.setSnow(preset.snow && preset.along?.snow);
 const soak = soakOf('first-snow', weather);
 const line = new RacingLine(path, VEHICLES[0], soak);
 
-function play(who: Who, seed: number, kind?: SnowKind) {
+/** `hand`: another driver of the same skill on the same snow. */
+function play(who: Who, seed: number, kind?: SnowKind, hand = seed) {
   const { human, eyes, ahead: sight, greed, calm, room, lifts } = PLAYERS[who];
   const events = new Recorder();
   const car = new Vehicle({ id: 0, isPlayer: true, spec: VEHICLES[0], path, events, wetnessAt: (s) => Math.min(1, path.lookup(path.wetness, s) * soak) });
   car.reset(-5.5, -2.9);
   car.setEnergy(30);
-  const hunt = new SnowHunt(path, events, car, seed, (s) => line.speedAt(s) * FAIR, createRandom(seed), kind);
-  const random = createRandom(seed + 99);
+  const hunt = new SnowHunt(path, events, car, seed, (s) => line.speedAt(s) * FAIR, createRandom(hand), kind);
+  const random = createRandom(hand + 99);
   const seen = hunt.piles.map(() => random() < eyes);
   // The eyes: the line of the road bends towards what is worth it and away from what is not.
   let goal = -2.9;
@@ -111,9 +113,20 @@ function play(who: Who, seed: number, kind?: SnowKind) {
       ideal += (car.physics.roadSpeed * DT) / line.speedAt(car.physics.s);
     }
   }
-  return { golds: hunt.piles.filter((p) => p.kind === 'gold' && p.burst >= 0).length, ...hunt.results(t), time: t, pace: ideal / chased, cut, high: high / t, woke, before, early, stirs: hunt.slides.filter((l) => l.early).length };
+  return { ...hunt.results(t), time: t, pace: ideal / chased, cut, high: high / t, woke, before, early, stirs: hunt.slides.filter((l) => l.early).length };
 }
 
+if (process.argv[2] === 'days') {
+  // npx tsx tools/snow-hunt.ts days <first day> <days> <drivers>: the three tasks of each day and how many in a hundred do them in one run.
+  const [from, days, drivers] = [Date.parse(process.argv[3]), Number(process.argv[4]), Number(process.argv[5])];
+  for (let i = 0; i < days; i++) {
+    const day = dayOf(new Date(from + i * 864e5));
+    const runs = (['beginner', 'average', 'good'] as const).map((who) => Array.from({ length: drivers }, (_, k) => play(who, drawOfDay(day), kindOfDay(day), 5000 + k * 131)));
+    const cells = tasksOfDay(day).map((task) => `${taskKey(task)} ${runs.map((list) => Math.round((100 * list.filter((r) => taskDone(task, r)).length) / drivers)).join('/')}`);
+    console.log(day, kindOfDay(day).padEnd(9), cells.join('  |  '));
+  }
+  process.exit();
+}
 const seeds = Number(process.argv[2] ?? 12);
 const first = Number(process.argv[3] ?? 1000);
 if (process.argv[4] === 'kinds') {
@@ -124,7 +137,7 @@ if (process.argv[4] === 'kinds') {
       const runs = Array.from({ length: seeds }, (_, i) => play(who, first + i * 37, kind));
       const points = median(runs.map((r) => r.points));
       if (kind === 'first') plain.set(who, points);
-      return `${who} ${points} (${(points / plain.get(who)!).toFixed(2)}) treasures ${median(runs.map((r) => r.golds))} saola ${Math.round((100 * runs.filter((r) => r.saola).length) / seeds)}% hit ${(runs.reduce((n, r) => n + r.cut.stone + r.cut.slide + r.cut.early, 0) / seeds).toFixed(1)}`;
+      return `${who} ${points} (${(points / plain.get(who)!).toFixed(2)}) treasures ${median(runs.map((r) => r.treasures))} saola ${Math.round((100 * runs.filter((r) => r.saola).length) / seeds)}% hit ${(runs.reduce((n, r) => n + r.cut.stone + r.cut.slide + r.cut.early, 0) / seeds).toFixed(1)}`;
     });
     console.log(kind.padEnd(9), cells.join(' | '));
   }

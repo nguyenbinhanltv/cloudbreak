@@ -7,6 +7,7 @@ import type { Screen, Shell } from './screen';
 import { PLAYER } from '../racing/Championship';
 import { dayOf } from '../racing/SnowHunt';
 import { kindOfDay } from '../racing/snowKinds';
+import { streakText, taskMarks } from './TaskList';
 import { challenges, MODES } from './text';
 import { wordmark } from './wordmark';
 import type { GameMode } from '../core/types';
@@ -61,6 +62,7 @@ export class MainMenu implements Screen {
 
   /** What the snow is like today. */
   private readonly event = h('span', 'event-text');
+  private readonly marks = h('span', 'event-text event-marks');
 
   constructor(private readonly shell: Shell, hunt: () => void) {
     const items: Item[] = [
@@ -82,6 +84,7 @@ export class MainMenu implements Screen {
       h('button', { type: 'button', class: 'event', 'data-hover': true, 'data-sound': 'select', click: hunt },
         h('span', 'event-title', t.modes.snow.name),
         this.event,
+        this.marks,
         h('i', 'ray')),
     );
   }
@@ -91,7 +94,10 @@ export class MainMenu implements Screen {
   }
 
   opened(): void {
-    this.event.textContent = `${t.snow.today}: ${t.snow.kinds[kindOfDay(dayOf(new Date()))].name}`;
+    const today = dayOf(new Date());
+    this.event.textContent = `${t.snow.today}: ${t.snow.kinds[kindOfDay(today)].name}`;
+    const log = this.shell.logOfDay(today);
+    fill(this.marks, taskMarks(log), h('span', null, streakText(log)));
     this.shell.actions.setGarage('menu');
     const season = this.shell.championship.season !== null;
     this.season.hidden = !season;

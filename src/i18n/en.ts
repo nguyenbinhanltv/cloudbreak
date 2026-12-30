@@ -1,3 +1,5 @@
+import type { TaskId } from '../racing/dayTasks';
+
 /**
  * English, the default language. The shape of this object is the contract: every other language has to fill all of it,
  * or the project does not compile. Sentences with values in them are functions, because word order and plurals differ.
@@ -91,6 +93,25 @@ export const en = {
       dusk: { name: 'Last Light', about: 'Pink snow, and the day is almost over.' },
     },
     tomorrow: 'Tomorrow: ',
+    tasksRow: 'For today',
+    tasksNote: 'Each of them in one run. They change every day.',
+    tasks: {
+      heaps: (n) => `Open ${n} heaps`,
+      things: (n) => `Find ${n} different things`,
+      trails: (n) => `Follow ${n} trails to the end`,
+      dodge: (n) => `Get past ${n} slides`,
+      points: (n) => `Make ${n} points`,
+      chain: (n) => `Reach ×${n}`,
+      treasures: (n) => `Find ${n} treasures`,
+      escape: () => 'Escape the avalanche',
+      saola: () => 'Meet the saola',
+    } as Record<TaskId, (n: string) => string>,
+    remind: { ask: 'Remind me tomorrow', comes: 'You will hear from us', blocked: 'Messages are off', message: 'New snow has fallen on Ô Quy Hồ.' },
+    done: 'Done',
+    open: 'Not done yet',
+    taskDone: 'Done for today',
+    tasksDone: (n: number): string => `${n} of 3 done today`,
+    streak: (days: number): string => `Streak: ${days} days`,
     todayNote: 'The same heaps for everybody, all day long. How many points can you find?',
     freshNote: 'Every run hides something else.',
     todayBest: (n: string): string => `Your best today: ${points(n)}`,

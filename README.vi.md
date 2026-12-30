@@ -123,7 +123,7 @@ Xe mang tên các loài vật của Việt Nam. Mỗi chiếc có dáng, tiếng
 - **Đua nhanh:** tối đa bảy đối thủ, bốn mức độ khó.
 - **Đua thời gian:** lượt nhanh nhất của bạn chạy cùng dưới dạng một chiếc xe ánh sáng. Xe này không va chạm với gì và mờ đi khi bạn tới gần.
 - **Thử thách drift:** trượt càng dài, góc càng lớn, điểm càng cao.
-- **Bí mật trong tuyết:** Ô Quy Hồ sau một trận tuyết. Phá những đống tuyết, lần theo dấu chân, chạy thoát trận lở. Trong cùng một ngày ai cũng gặp cùng một lớp tuyết, và 7 giờ sáng giờ Việt Nam thì có lớp mới. Không ngày nào giống ngày liền trước: ngày vàng, núi trở mình, đường sao la, đêm trăng, chiều tà. Lượt tốt nhất trong ngày của bạn chạy cùng thành một chiếc xe xanh, kèm số điểm nó có ở từng chỗ.
+- **Bí mật trong tuyết:** Ô Quy Hồ sau một trận tuyết. Phá những đống tuyết, lần theo dấu chân, chạy thoát trận lở. Trong cùng một ngày ai cũng gặp cùng một lớp tuyết, và 7 giờ sáng giờ Việt Nam thì có lớp mới. Không ngày nào giống ngày liền trước: ngày vàng, núi trở mình, đường sao la, đêm trăng, chiều tà. Lượt tốt nhất trong ngày của bạn chạy cùng thành một chiếc xe xanh, kèm số điểm nó có ở từng chỗ. Mỗi ngày còn có ba việc nhỏ, từ dễ tới khó, và một chuỗi ngày: lỡ một ngày thì lùi một, không về không.
 - **Chạy tự do:** không đối thủ, không đồng hồ.
 - **Giải vô địch:** mỗi đèo một cuộc đua với cùng bảy đối thủ, chung một bảng điểm, cuối giải có lễ trao cúp.
 - **Thời tiết:** Bình minh vàng, Trưa nhiệt đới, Sáng nhiều mây, Hoàng hôn vàng, Đường mưa, Đêm sau mưa, Trên tầng mây, và Tuyết đầu mùa ở Ô Quy Hồ. Đường ướt hay có tuyết thì bám kém hơn.

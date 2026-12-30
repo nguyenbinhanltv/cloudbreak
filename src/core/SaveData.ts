@@ -1,7 +1,7 @@
 import { DEFAULT_LANGUAGE } from '../i18n';
 import { GRAPHICS } from '../config/GraphicsConfig';
 import { betterSeason, readChampionship, type ChampionshipSave } from '../racing/Championship';
-import type { DayRun, GameMode, RaceConfig, Settings, TrackRecord } from './types';
+import type { DayLog, DayRun, GameMode, RaceConfig, Settings, TrackRecord } from './types';
 
 const KEY = 'vetnang.save.v1';
 
@@ -39,6 +39,8 @@ interface SaveFile {
   finds: Record<string, number>;
   /** The best run on the snow of one day. */
   today: DayBest | null;
+  /** What was done on the snow of the last day that was played. */
+  log: DayLog | null;
 }
 
 export interface DayBest {
@@ -123,6 +125,12 @@ function goodFinds(stored: unknown): Record<string, number> {
   return Object.fromEntries(Object.entries(stored).filter((e): e is [string, number] => Number.isFinite(e[1]) && e[1] > 0));
 }
 
+function goodLog(stored: unknown): DayLog | null {
+  const { day, done, streak } = (typeof stored === 'object' && stored !== null ? stored : {}) as Partial<DayLog>;
+  if (typeof day !== 'string' || Number.isNaN(Date.parse(day)) || !Array.isArray(done)) return null;
+  return { day, done: done.filter((key) => typeof key === 'string'), streak: Number.isInteger(streak) && streak! > 0 ? streak! : 1 };
+}
+
 function goodDay(stored: unknown): DayBest | null {
   const { day, points, run } = (typeof stored === 'object' && stored !== null ? stored : {}) as Partial<DayBest>;
   if (typeof day !== 'string' || !Number.isFinite(points)) return null;
@@ -157,6 +165,7 @@ export class SaveData {
   readonly championship: ChampionshipSave;
   readonly finds: Record<string, number>;
   private today: DayBest | null;
+  private log: DayLog | null;
   private readonly records: Record<string, TrackRecord>;
   private known: Known;
 
@@ -171,6 +180,7 @@ export class SaveData {
     this.championship = readChampionship(stored.championship);
     this.finds = goodFinds(stored.finds);
     this.today = goodDay(stored.today);
+    this.log = goodLog(stored.log);
     this.known = this.present();
   }
 
@@ -227,6 +237,29 @@ export class SaveData {
     return (this.today?.day === day && this.today.run) || null;
   }
 
+  /** What was done on that day, and how many days it is by now. */
+  logOf(day: string): DayLog {
+    const { log } = this;
+    if (log?.day === day) return log;
+    // Every day without a run takes one away; the day itself still has its evening.
+    const missed = log ? Math.max(0, Math.round((Date.parse(day) - Date.parse(log.day)) / 864e5) - 1) : 0;
+    return { day, done: [], streak: Math.max(0, (log?.streak ?? 0) - missed) };
+  }
+
+  /** A run on the snow of a day is over, with these tasks done. */
+  playDay(day: string, done: readonly string[]): DayLog {
+    this.adopt();
+    const before = this.logOf(day);
+    const played = this.log?.day === day;
+    const log = { day, done: [...new Set([...before.done, ...done])], streak: before.streak + (played ? 0 : 1) };
+    // A clock that was put back changes nothing.
+    if (!this.log || day >= this.log.day) {
+      this.log = log;
+      this.save();
+    }
+    return log;
+  }
+
   /** Remembers a run on the snow of a day when it is the best one. Returns the best before. */
   submitDay(day: string, points: number, run?: DayRun): number | null {
     this.adopt();
@@ -241,13 +274,13 @@ export class SaveData {
   /** The game may be open in several tabs: each one only writes what was changed in it. */
   save(): void {
     const file = this.adopt();
-    const { known, weathers, paints, records, championship, finds } = this;
+    const { known, weathers, paints, records, championship, finds, log } = this;
     // Every tab goes on with its own settings and its own choice of car and track, but what another one has stored stays stored.
     const settings = JSON.stringify(this.settings) === known.settings && file.settings ? sane(merge(DEFAULT_SETTINGS, file.settings)) : this.settings;
     const selection = JSON.stringify(this.selection) === known.selection && file.selection ? merge(DEFAULT_SELECTION, file.selection) : this.selection;
     const write = (runs: Record<string, TrackRecord>, today: DayBest | null): boolean => {
       try {
-        this.storage?.setItem(KEY, JSON.stringify({ settings, selection, weathers, paints, records: runs, championship, finds, today } satisfies SaveFile));
+        this.storage?.setItem(KEY, JSON.stringify({ settings, selection, weathers, paints, records: runs, championship, finds, today, log } satisfies SaveFile));
         return this.storage !== null;
       } catch {
         return false;
@@ -268,6 +301,9 @@ export class SaveData {
     for (const [id, n] of Object.entries(goodFinds(file.finds))) this.finds[id] = Math.max(this.finds[id] ?? 0, n);
     const day = goodDay(file.today);
     if (day && (!this.today || day.day > this.today.day || (day.day === this.today.day && day.points > this.today.points))) this.today = day;
+    const log = goodLog(file.log);
+    if (log && (!this.log || log.day > this.log.day)) this.log = log;
+    else if (log && this.log && log.day === this.log.day) this.log = { ...log, done: [...new Set([...log.done, ...this.log.done])], streak: Math.max(log.streak, this.log.streak) };
     for (const part of ['weathers', 'paints'] as const) {
       for (const [key, id] of Object.entries(ownChoices(file[part]))) if (this[part][key] === known[part][key]) this[part][key] = known[part][key] = id;
     }

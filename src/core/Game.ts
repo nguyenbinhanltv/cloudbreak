@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { Championship } from '../racing/Championship';
 import { SAOLA_PAGE } from '../racing/finds';
 import type { RaceSession } from '../racing/RaceSession';
+import { taskDone, taskKey, tasksOfDay } from '../racing/dayTasks';
 import { dayOf, drawOfDay } from '../racing/SnowHunt';
 import { anyKind, kindOfDay, weatherOfKind } from '../racing/snowKinds';
 import { hasWorld, loadWorld } from '../tracks/worlds';
@@ -135,6 +136,7 @@ export class Game {
       records: (trackId, mode, vehicleId) => save.record(trackId, mode, vehicleId),
       finds: save.finds,
       bestOfDay: (day) => save.bestOf(day),
+      logOfDay: (day) => save.logOf(day),
       actions: {
         startRace: (config) => void this.startRace(config),
         startSeasonRace: (next) => void this.startSeasonRace(next),
@@ -396,6 +398,9 @@ export class Game {
     const session = this.session!;
     this.stage = 'race';
     this.finishClock = this.wonder = 0;
+    const { hunt } = session.race;
+    const { daily } = this.config;
+    if (hunt && daily) hunt.tasks = tasksOfDay(daily).filter((task) => !this.save.logOf(daily).done.includes(taskKey(task)));
     this.hudHidden = false;
     this.loop.timeScale = 1;
     this.input.enabled = true;
@@ -525,7 +530,11 @@ export class Game {
     const { hunt } = results;
     if (hunt) {
       hunt.fresh = this.save.collect(hunt.saola ? [...hunt.finds, SAOLA_PAGE] : hunt.finds);
-      if (config.daily) hunt.today = { day: config.daily, best: this.save.submitDay(config.daily, hunt.points, ghost ? { vehicleId: config.vehicleId, ghost, marks: [...race.hunt!.marks] } : undefined), board: this.enlist(config.daily, hunt, run.time) };
+      if (config.daily) {
+        const before = this.save.logOf(config.daily);
+        const log = this.save.playDay(config.daily, tasksOfDay(config.daily).filter((task) => taskDone(task, hunt)).map(taskKey));
+        hunt.today = { day: config.daily, before, log, best: this.save.submitDay(config.daily, hunt.points, ghost ? { vehicleId: config.vehicleId, ghost, marks: [...race.hunt!.marks] } : undefined), board: this.enlist(config.daily, hunt, run.time) };
+      }
     }
     host.note('race_finish', { mode: config.mode, track: config.trackId, seconds: Math.round(run.time), ...(hunt && { points: hunt.points, saola: hunt.saola ? 1 : 0, avalanche: hunt.avalanche }) });
     this.ui.hideHUD();
@@ -666,6 +675,7 @@ function nextFrames(n: number): Promise<void> {
 function feel<K extends GameEventName>(name: K, payload: GameEventMap[K], me: VehicleId | undefined): void {
   if (name === 'snow:pile') host.buzz((payload as GameEventMap['snow:pile']).kind === 'rock' ? 'heavy' : 'light');
   else if (name === 'snow:avalanche' && (payload as GameEventMap['snow:avalanche']).phase !== 'close') host.buzz('heavy');
+  else if (name === 'snow:task') host.buzz('success');
   else if (name === 'snow:saola' && (payload as GameEventMap['snow:saola']).phase === 'met') host.buzz('success');
   else if (name === 'collision') {
     const { vehicle, impact } = payload as GameEventMap['collision'];
