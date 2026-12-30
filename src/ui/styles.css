@@ -794,12 +794,13 @@
 /* The right part of the page, as large as it goes; heading and buttons keep the left. */
 .postcard { position: absolute; top: var(--edge-y); right: var(--edge-r); height: calc(100% - 2 * var(--edge-y)); max-width: 62%; object-fit: contain; object-position: right top; filter: drop-shadow(0 calc(10 * var(--u)) calc(30 * var(--u)) rgb(0 0 0 / 0.5)); -webkit-touch-callout: default; user-select: auto; }
 .postcard:not([src]) { visibility: hidden; }
-.page-postcard > .actions { position: absolute; bottom: calc(112 * var(--u)); left: var(--edge-x); }
+.page-postcard > .actions { position: absolute; bottom: calc(112 * var(--u)); left: var(--edge-x); flex-direction: column; align-items: stretch; width: calc(400 * var(--u)); }
 .postcard-note { position: absolute; top: calc(var(--edge-y) + 130 * var(--u)); left: var(--edge-x); width: 26%; color: var(--soft); }
 .found-item[data-missing] .find { filter: brightness(0) invert(1); opacity: 0.28; }
 .found-item[data-missing] { color: var(--faint); }
 /* The list of the day needs the room: the pictures speak for themselves. */
 .found:has(> .board:not([hidden])) .found-list { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: calc(12 * var(--u)) calc(8 * var(--u)); }
+.vn .found:has(> .board:not([hidden])) .found-list:has(> :nth-child(8)) { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: calc(8 * var(--u)) 0; }
 .found:has(> .board:not([hidden])) .found-item > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .found:has(> .board:not([hidden])) .found-item .find { width: calc(66 * var(--u)); height: calc(66 * var(--u)); }
 .page-results[data-hunt='1'] .found:has(> .board:not([hidden])) { padding-bottom: calc(12 * var(--u)); }
@@ -1071,7 +1072,7 @@
   .duel-about { margin-top: calc(10 * var(--k)); }
   .duel-note { margin-top: calc(6 * var(--k)); }
   .page-duel > .actions { bottom: max(calc(20 * var(--k)), var(--inset-b)); }
-  .page-postcard > .actions { flex-direction: column; align-items: stretch; bottom: max(calc(20 * var(--k)), var(--inset-b)); width: 24%; }
+  .page-postcard > .actions { bottom: max(calc(20 * var(--k)), var(--inset-b)); width: 24%; }
   .postcard-note { top: calc(var(--edge-y) + 60 * var(--k)); width: 24%; font-size: var(--t-small); }
   .album { top: calc(var(--edge-y) + 56 * var(--k)); gap: calc(6 * var(--k)); }
   .vn .album-page { height: calc(62 * var(--k)); min-height: 0; }

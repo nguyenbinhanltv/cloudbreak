@@ -3,10 +3,11 @@ import { TRACKS } from '../config/GameConfig';
 import { button, heading } from './controls';
 import { fill, h } from './dom';
 import { formatInt, titleCase } from './format';
+import { inviteButton } from './invite';
 import { drawPostcard, wordsOf } from './postcard';
 import type { Screen, Shell } from './screen';
 
-/** The best moment of a run as a card: to look at, to keep, and to send to somebody. */
+/** The best moment of a run as a card: to look at, to keep, and to send to somebody, with a link to the same snow. */
 export class PostcardScreen implements Screen {
   readonly el: HTMLElement;
   private readonly picture = h('img', { class: 'postcard', alt: '', draggable: 'false' });
@@ -24,21 +25,23 @@ export class PostcardScreen implements Screen {
 
   opened(): void {
     const { shell } = this;
-    const { card, hunt } = shell.card!;
+    const { card, hunt, code } = shell.card!;
     const text = t.snow.card;
-    this.note.textContent = '';
+    const points = formatInt(hunt.points);
+    this.note.textContent = code ? text.link(points) : '';
     this.file = null;
     this.picture.alt = wordsOf(card, hunt);
+    const { share } = shell;
+    const send = share && button(text.sendCard, () => {
+      if (this.file) void share(this.file, t.brand.name, text.message(points), code).then((opened) => opened || (this.note.textContent = text.hold));
+    }, { kind: 'primary' });
+    const invite = code !== null && inviteButton(shell, code, hunt.points, text.sendLink, send ? 'plain' : 'primary');
     const save = button(text.save, () => {
       if (!this.file) return;
       h('a', { href: this.picture.src, download: this.file.name }).click();
       save.textContent = text.saved;
-    }, { kind: 'primary' });
-    const { share } = shell;
-    const send = share && button(text.share, () => {
-      if (this.file) void share(this.file, t.brand.name, text.message(formatInt(hunt.points))).then((opened) => (this.note.textContent = opened ? '' : text.hold));
-    }, { kind: shell.saves ? 'plain' : 'primary' });
-    fill(this.actions, shell.saves && save, send);
+    }, { kind: send || invite ? 'plain' : 'primary' });
+    fill(this.actions, send, invite, shell.saves && save);
     void this.draw();
   }
 

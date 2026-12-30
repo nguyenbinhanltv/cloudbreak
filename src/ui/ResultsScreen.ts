@@ -2,11 +2,11 @@ import type { HuntResults, RaceResults, TrackCard } from '../core/types';
 import { t } from '../i18n';
 import { findOfDay, SAOLA_PAGE } from '../racing/finds';
 import { dayOf, HUNT_MEDALS, secondsToNewSnow } from '../racing/SnowHunt';
-import { writeDuel } from '../racing/duel';
 import { kindOfDay } from '../racing/snowKinds';
 import { pointsOf } from '../racing/Championship';
 import { button } from './controls';
 import { fill, h, named, type Child } from './dom';
+import { duelOf, inviteButton } from './invite';
 import { wordsOf } from './postcard';
 import { findPicture } from './findIcons';
 import { formatDecimal, formatDelta, formatInt, formatTime, titleCase } from './format';
@@ -69,9 +69,11 @@ export class ResultsScreen implements Screen {
       return;
     }
     if (r.hunt) {
+      // The postcard is the way to a friend. Without a picture the link stands here by itself.
+      const code = r.hunt.card ? null : duelOf(r, r.hunt);
       fill(this.actions,
         again('primary', t.results.again),
-        button(`${t.snow.album} ${albumCount(this.shell)}`, () => this.shell.open('album')), r.hunt.points > 0 && this.duel(r, r.hunt), r.hunt.today && this.reminder(), menu);
+        button(`${t.snow.album} ${albumCount(this.shell)}`, () => this.shell.open('album')), code ? inviteButton(this.shell, code, r.hunt.points) : r.hunt.today && this.reminder(), menu);
       return;
     }
     const next = r.config.mode === 'quick' ? this.following(r.config.trackId) : null;
@@ -83,16 +85,6 @@ export class ResultsScreen implements Screen {
         this.shell.startRace();
       }, { sound: 'start' }),
       button(t.results.otherTrack, () => this.leave('tracks')), menu);
-  }
-
-  /** A link with this snow and these points, for a friend. */
-  private duel({ config }: RaceResults, hunt: HuntResults): HTMLElement {
-    const text = t.snow.duel;
-    const code = writeDuel(config.daily ? { day: config.daily } : { draw: config.draw!, kind: hunt.kind }, hunt.points);
-    const send = button(text.send, () => void this.shell.invite(code, t.modes.snow.name, text.message(formatInt(hunt.points))).then((how) => {
-      send.textContent = how === 'copied' ? text.copied : how === 'failed' ? text.failed : text.send;
-    }));
-    return send;
   }
 
   /** Where the place can send a message: a word when there is new snow. It comes once, and only when it was asked for. */
@@ -225,15 +217,14 @@ export class ResultsScreen implements Screen {
     fill(this.figures,
       stat(text.heaps, `${hunt.opened}/${hunt.heaps}`),
       stat(text.trails, `${hunt.trails}/${hunt.laid}`),
-      stat(text.slides, `${hunt.dodged}/${hunt.slides}`),
       stat(text.avalanche, hunt.avalanche === 'buried' ? text.buried : text.escaped, hunt.avalanche === 'escaped' && hunt.closest !== null ? `(${formatInt(hunt.closest)} m)` : ''),
-      stat(text.saola, hunt.saola ? text.met : text.unseen),
-      stat(text.row, `×${hunt.multiplier}`));
+      stat(text.saola, hunt.saola ? text.met : text.unseen));
     this.el.dataset.solo = '1';
-    this.shell.card = hunt.card ? { card: hunt.card, hunt } : null;
+    this.shell.card = hunt.card ? { card: hunt.card, hunt, code: duelOf(r, hunt) } : null;
     if (hunt.card) {
       const open = (): void => this.shell.open('postcard');
-      fill(this.card, h('button', { type: 'button', 'data-hover': true, 'data-sound': 'select', 'aria-label': `${t.snow.card.title}: ${wordsOf(hunt.card, hunt)}`, click: open }, hunt.card.picture, h('span', null, t.snow.card.title)));
+      const { share } = t.snow.card;
+      fill(this.card, h('button', { type: 'button', 'data-hover': true, 'data-sound': 'select', 'aria-label': `${share}: ${wordsOf(hunt.card, hunt)}`, click: open }, hunt.card.picture, h('span', null, share)));
     }
   }
 }
