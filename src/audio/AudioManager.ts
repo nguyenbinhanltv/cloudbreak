@@ -631,7 +631,7 @@ export class AudioManager {
         } else this.cue('escaped', -4, 4, 0.8);
         break;
       case 'snow:slide':
-        if (e.phase === 'loose') this.hit('slide', -8, null, 0.9 + 0.2 * Math.random());
+        if (e.phase === 'loose') this.hit('slide', e.early ? -3 : -8, null, (e.early ? 0.75 : 0.9) + 0.2 * Math.random());
         else if (e.phase === 'hit') this.hit('heap', -3, null, 0.7);
         else this.cue('nearMiss', -10);
         break;

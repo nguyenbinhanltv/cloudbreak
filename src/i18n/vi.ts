@@ -96,6 +96,8 @@ export const vi: Messages = {
     trailLost: 'Mất dấu',
     waits: 'Có gì đó đang đợi trước vạch đích',
     glimpse: 'Có gì đó đang nhìn bạn từ sườn núi',
+    stirs: 'Núi trở mình!',
+    stirsAbout: 'Né sang trái',
     avalanche: 'Lở tuyết!',
     avalancheAbout: 'Đừng để nó đuổi kịp',
     behind: 'Lở tuyết',

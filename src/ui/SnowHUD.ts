@@ -194,7 +194,9 @@ export class SnowHUD {
       }
       case 'snow:slide': {
         const e = payload as GameEventMap['snow:slide'];
-        if (e.phase === 'dodged') this.say(0, 'good', null, snow.dodged, '', e.points);
+        if (e.phase === 'loose') {
+          if (e.early) this.say(3, 'bad', null, snow.stirs, snow.stirsAbout);
+        } else if (e.phase === 'dodged') this.say(0, 'good', null, snow.dodged, '', e.points);
         else if (e.phase === 'hit') this.say(1, 'bad', null, snow.hit, this.cost);
         break;
       }

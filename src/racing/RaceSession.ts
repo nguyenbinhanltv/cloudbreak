@@ -317,7 +317,7 @@ export class RaceSession {
     e.mirror = this.glass > 0 && this.snow ? this.snow.backward : null;
     this.effects.update(dt, e);
     this.snow?.update(dt, camera.position, me);
-    if (race.hunt && dt > 0) this.chase.rumble(race.hunt.snapshot.danger, dt);
+    if (race.hunt && dt > 0) this.chase.rumble(Math.max(race.hunt.snapshot.danger, 0.8 * race.hunt.tremor), dt);
 
     const fast = smoothstep(90, 250, me.speed * 3.6);
     const { fx } = this;

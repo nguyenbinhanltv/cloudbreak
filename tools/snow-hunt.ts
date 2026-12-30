@@ -77,12 +77,13 @@ function play(who: Who, seed: number) {
       }
       if (worth > most) [best, most] = [to, worth];
     }
-    for (const l of hunt.slides) if (l.s + SLIDE_HALF > s && l.s - s < far * 1.3 && hunt.avalanche.phase === 'chasing') best = Math.min(best, slideEdge(path, { ...l, age: 9 }) - 1.7);
+    for (const l of hunt.slides) if (l.s + SLIDE_HALF > s && l.s - s < far * 1.3 && (l.early ? l.age > 0.4 : hunt.avalanche.phase === 'chasing')) best = Math.min(best, slideEdge(path, { ...l, age: 9 }) - 1.7);
     // Hands do not throw the car over: the point they aim at moves as fast as the grip allows.
     const pace = Math.min(7, 1.2 + spare * 1.1) * DT;
     goal += Math.max(-pace, Math.min(pace, best - goal));
   };
-  const cut = { stone: 0, ice: 0, wall: 0, slide: 0 };
+  const cut = { stone: 0, ice: 0, wall: 0, slide: 0, early: 0 };
+  let early = Infinity;
   let [t, ideal, chased, read, high, woke, before] = [0, 0, 0, 0, 0, 0, 0];
   while (car.physics.s < path.def.length && t < 260) {
     t += DT;
@@ -92,13 +93,14 @@ function play(who: Who, seed: number) {
     car.step(DT, input);
     hunt.update(DT, t);
     for (; read < events.log.length; read++) {
-      const { name, data } = events.log[read] as unknown as { name: string; data: { impact: number; kind: string; phase: string } };
+      const { name, data } = events.log[read] as unknown as { name: string; data: { impact: number; kind: string; phase: string; early: boolean } };
       if (name === 'collision') {
         hunt.bumped(data.impact);
         if (data.impact > 4) cut.wall++;
       } else if (name === 'snow:pile' && data.kind === 'rock') cut.stone++;
       else if (name === 'snow:pile' && data.kind === 'ice') cut.ice++;
-      else if (name === 'snow:slide' && data.phase === 'hit') cut.slide++;
+      else if (name === 'snow:slide' && data.phase === 'hit') cut[data.early ? 'early' : 'slide']++;
+      else if (name === 'snow:slide' && data.phase === 'loose') early = Math.min(early, t);
     }
     if (hunt.snapshot.multiplier >= 4) high += DT;
     if (!woke && hunt.avalanche.phase !== 'asleep') [woke, before] = [t, hunt.snapshot.points];
@@ -107,7 +109,7 @@ function play(who: Who, seed: number) {
       ideal += (car.physics.roadSpeed * DT) / line.speedAt(car.physics.s);
     }
   }
-  return { ...hunt.results(t), time: t, pace: ideal / chased, cut, high: high / t, woke, before };
+  return { ...hunt.results(t), time: t, pace: ideal / chased, cut, high: high / t, woke, before, early, stirs: hunt.slides.filter((l) => l.early).length };
 }
 
 const seeds = Number(process.argv[2] ?? 12);
@@ -139,6 +141,7 @@ for (const who of Object.keys(PLAYERS) as Who[]) {
     `  opened ${at((r) => r.opened)}/${runs[0].heaps}, trails ${mean((r) => r.trails).toFixed(1)}/6, saola ${share((r) => r.saola)}, best x${at((r) => r.multiplier)}, x4 or more ${Math.round(100 * mean((r) => r.high))}% of the time`,
     `| chain cut by ${(['stone', 'ice', 'wall', 'slide'] as const).map((k) => `${k} ${mean((r) => r.cut[k]).toFixed(1)}`).join(', ')}`,
   );
+  console.log(`  first slide after ${at((r) => r.early).toFixed(1)} s, early ones hit ${Math.round((100 * mean((r) => r.cut.early)) / mean((r) => r.stirs))}%`);
   console.log(
     `  avalanche after ${at((r) => r.woke).toFixed(0)} s, ${Math.round(100 * at((r) => r.before / r.points))}% of the points before it, buried ${share((r) => r.avalanche === 'buried')}, closest ${at((r) => r.closest ?? 99).toFixed(0)} m, dodged ${at((r) => r.dodged)}/${runs[0].slides}`,
     `| album: ${at((r) => new Set(r.finds).size + (r.saola ? 1 : 0))} pages at once, 12 after ${album(12)} runs`,
