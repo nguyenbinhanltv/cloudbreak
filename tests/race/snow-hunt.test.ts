@@ -99,10 +99,13 @@ describe('the snow of a run', () => {
       expect(trails.length).toBeGreaterThan(TRAILS_NEEDED);
       for (const t of trails) for (const p of piles) expect(p.s < t.from - 4 || p.s > t.to + 4).toBe(true);
       for (const slide of slides) {
-        expect(slide.s - SLIDE_HALF).toBeGreaterThan(AVALANCHE.wakes);
+        expect(slide.early ? AVALANCHE.wakes - slide.s : slide.s - SLIDE_HALF - AVALANCHE.wakes).toBeGreaterThan(0);
+        // Nothing lies below a slide, and no trail leads through it.
+        for (const p of piles) expect(Math.abs(p.s - slide.s)).toBeGreaterThan(SLIDE_HALF + 1);
+        for (const t of trails) if (slide.early) expect(slide.s + SLIDE_HALF < t.from || slide.s - SLIDE_HALF > t.to).toBe(true);
         // Room for the car on the left of a slide that has come to rest.
         const edge = slideEdge(path, { ...slide, age: SLIDE_TIME });
-        expect(edge + path.lookup(path.halfLeft, slide.s)).toBeGreaterThan(2.6);
+        expect(edge + path.lookup(path.halfLeft, slide.s)).toBeGreaterThan(slide.early ? 5 : 2.6);
       }
     }
   });
@@ -118,7 +121,8 @@ describe('the rules', () => {
     const opened = events.of('snow:pile').map((e) => e.data);
     expect(opened.filter((e) => e.kind === 'gift').length).toBeGreaterThanOrEqual(5);
     expect(opened[0]).toMatchObject({ points: POINTS.gift, multiplier: 1 });
-    expect(hunt.snapshot.points).toBe(events.of('snow:pile').reduce((n, e) => n + e.data.points, 0) + events.of('snow:trail').reduce((n, e) => n + e.data.points, 0));
+    const earned = [...events.of('snow:pile'), ...events.of('snow:trail'), ...events.of('snow:slide')];
+    expect(hunt.snapshot.points).toBe(earned.reduce((n, e) => n + e.data.points, 0));
     if (!opened.some((e) => e.kind === 'rock' || e.kind === 'ice')) expect(hunt.snapshot.multiplier).toBeGreaterThan(1);
     expect(hunt.finds.length).toBeGreaterThanOrEqual(5);
   });
@@ -225,6 +229,23 @@ describe('the rules', () => {
     expect(one.avalanche).toBe('escaped');
     expect(one.closest!).toBeLessThan(clean.closest! - 2.5);
     expect(many.avalanche).toBe('buried');
+  });
+
+  it('give notice early: a small slide in the first seconds of every run, which costs nobody the avalanche', () => {
+    const seen = new Set<number>();
+    for (let seed = 0; seed < 12; seed++) {
+      const { hunt, drive, events } = run(seed);
+      const [first] = hunt.slides;
+      seen.add(Math.round(first.s * 10));
+      drive(first.s - 66, () => -3, 25);
+      expect(events.of('snow:slide').map((e) => e.data)).toMatchObject([{ phase: 'loose', early: true }]);
+      expect(hunt.tremor).toBeGreaterThan(0);
+      drive(first.s + 12, () => -3, 25);
+      expect(events.of('snow:slide').at(-1)!.data).toMatchObject({ phase: 'dodged', points: expect.any(Number) });
+      expect(hunt.avalanche.phase).toBe('asleep');
+      expect(hunt.slides.filter((s) => s.early).length).toBeGreaterThan(1);
+    }
+    expect(seen.size).toBeGreaterThan(8);
   });
 
   it('make slides that come from the mountain side and lie still in the end', () => {

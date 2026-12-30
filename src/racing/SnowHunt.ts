@@ -43,6 +43,8 @@ export interface Trail {
 /** Snow that slides from the mountain over the road, from its right side to the left. */
 export interface Slide {
   readonly s: number;
+  /** A small one on the way up, long before the avalanche: it lets go when the car comes, whatever the avalanche does. */
+  readonly early: boolean;
   /** Share of the road it covers in the end. */
   readonly most: number;
   /** Seconds before the car gets there at which it lets go. */
@@ -78,7 +80,7 @@ const TRAILS: readonly (readonly [from: number, to: number])[] = [[236, 326], [4
 /** Rows of heaps: from, to, metres between two rows, and what the snow of the stretch is like. */
 const ROWS: readonly { from: number; to: number; gap: number; mix: Partial<Record<PileKind, number>> }[] = [
   { from: 118, to: 226, gap: 48, mix: { gift: 5, boost: 2 } },
-  { from: 350, to: 462, gap: 46, mix: { gift: 5, boost: 2, rock: 2 } },
+  { from: 384, to: 464, gap: 40, mix: { gift: 5, boost: 2, rock: 2 } },
   { from: 590, to: 1010, gap: 50, mix: { gift: 5, boost: 3, rock: 2, ice: 2, gold: 0.5 } },
   { from: 1050, to: 1320, gap: 54, mix: { gift: 5, boost: 3, rock: 2, ice: 2, gold: 0.5 } },
   { from: 1470, to: 1590, gap: 44, mix: { gift: 5, boost: 3, rock: 3, ice: 1, gold: 1 } },
@@ -100,6 +102,13 @@ export const LUNGE = { slide: 17, wall: 7, most: 45, calms: 1.25 } as const;
 /** Metres between car and avalanche that count as a narrow escape. Without a mistake it never comes so close. */
 export const NARROW = 9;
 const SLIDES = [2606, 2712, 2806, 2896, 3034, 3140, 3240, 3344];
+/**
+ * On the way up, below walls on the right, the mountain gives notice: at the first of these places in every run, some twelve
+ * seconds after the start, and at one or both of the others. Metres each may be off its place.
+ */
+const EARLY = [{ s: 352, off: 6 }, { s: 1030, off: 4 }, { s: 1453, off: 3.5 }] as const;
+/** How many slides there can be in one run. */
+export const MOST_SLIDES = SLIDES.length + EARLY.length;
 /** Metres of road one slide covers, half of it, and seconds until it lies still. */
 export const SLIDE_HALF = 7;
 export const SLIDE_TIME = 2.6;
@@ -184,9 +193,16 @@ export function layOut(path: RoadPath, seed: number): { piles: Pile[]; trails: T
   });
 
   const slides = SLIDES.map((s, i): Slide => ({
-    s, most: 0.6 + 0.14 * random(), lead: 2.15 - 0.05 * i + (random() - 0.5) * 0.5, age: -1, touched: false, passed: false,
+    s, early: false, most: 0.6 + 0.14 * random(), lead: 2.15 - 0.05 * i + (random() - 0.5) * 0.5, age: -1, touched: false, passed: false,
   }));
-  return { piles, trails, slides };
+  // Half the road stays free, and there is more time: nobody expects them.
+  const [first, ...later] = EARLY;
+  const both = random() < 0.35;
+  const picked = both ? later : [later[random() < 0.5 ? 0 : 1]];
+  const early = [first, ...picked].map(({ s, off }): Slide => ({
+    s: s + (random() * 2 - 1) * off, early: true, most: 0.4 + 0.13 * random(), lead: 3.1 + 0.5 * random(), age: -1, touched: false, passed: false,
+  }));
+  return { piles, trails, slides: [...early, ...slides] };
 }
 
 export class SnowHunt {
@@ -367,6 +383,13 @@ export class SnowHunt {
     }
   }
 
+  /** 0..1 how much the ground shakes because a slide on the way up has just let go. */
+  get tremor(): number {
+    let most = 0;
+    for (const { early, age } of this.slides) if (early && age >= 0) most = Math.max(most, 1 - age / 1.8);
+    return most;
+  }
+
   /** 0..1 how well the trail under the car has been followed so far; null between trails. */
   get following(): number | null {
     const { s } = this.car.physics;
@@ -435,11 +458,11 @@ export class SnowHunt {
     let shove = 0;
     for (const [i, slide] of this.slides.entries()) {
       if (slide.age < 0) {
-        const due = avalanche.phase === 'chasing' && (slide.s - s) / Math.max(8, speed) < slide.lead;
+        const due = (slide.early || avalanche.phase === 'chasing') && s < slide.s && (slide.s - s) / Math.max(8, speed) < slide.lead;
         const swept = avalanche.phase !== 'asleep' && avalanche.s > slide.s - 4;
         if (!due && !swept) continue;
         slide.age = 0;
-        events.emit('snow:slide', { phase: 'loose', index: i, s: slide.s, points: 0 });
+        events.emit('snow:slide', { phase: 'loose', index: i, early: slide.early, s: slide.s, points: 0 });
       }
       slide.age += dt;
       if (slide.passed) continue;
@@ -448,16 +471,16 @@ export class SnowHunt {
         const depth = clamp((d + 0.9 - slideEdge(this.path, slide)) / 1.6, 0, 1) * clamp(-beside / 2, 0, 1);
         if (depth > 0.15 && !slide.touched) {
           slide.touched = true;
-          this.stepBack(LUNGE.slide);
-          events.emit('snow:slide', { phase: 'hit', index: i, s: slide.s, points: 0 });
+          this.stepBack(slide.early ? 0 : LUNGE.slide);
+          events.emit('snow:slide', { phase: 'hit', index: i, early: slide.early, s: slide.s, points: 0 });
         }
         deep = Math.max(deep, depth * 0.62);
         shove = Math.max(shove, depth * (slide.age < SLIDE_TIME ? 5 : 1));
       } else if (s > slide.s) {
         slide.passed = true;
-        if (slide.touched || avalanche.phase !== 'chasing') continue;
+        if (slide.touched || (!slide.early && avalanche.phase !== 'chasing')) continue;
         this.dodged++;
-        events.emit('snow:slide', { phase: 'dodged', index: i, s: slide.s, points: this.earn(POINTS.dodge) });
+        events.emit('snow:slide', { phase: 'dodged', index: i, early: slide.early, s: slide.s, points: this.earn(POINTS.dodge) });
       }
     }
     car.physics.mire = deep;

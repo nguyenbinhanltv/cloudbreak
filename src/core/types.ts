@@ -128,7 +128,7 @@ export interface GameEventMap {
   'snow:trail': { vehicle: VehicleId; trail: number; found: boolean; points: number; multiplier: number; trails: number; needed: number };
   /** `gap`: metres behind the car, or how close it came. */
   'snow:avalanche': { phase: 'start' | 'escaped' | 'close' | 'buried'; gap: number; points: number };
-  'snow:slide': { phase: 'loose' | 'hit' | 'dodged'; index: number; s: number; points: number };
+  'snow:slide': { phase: 'loose' | 'hit' | 'dodged'; index: number; /** One of the small ones before the avalanche. */ early: boolean; s: number; points: number };
   'snow:saola': { phase: 'glimpse' | 'met'; points: number };
 }
 

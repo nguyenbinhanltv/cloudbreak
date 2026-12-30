@@ -101,6 +101,8 @@ export const en = {
     trailLost: 'Trail lost',
     waits: 'Something waits before the finish',
     glimpse: 'Something is watching from the slope',
+    stirs: 'The mountain stirs!',
+    stirsAbout: 'Keep left',
     avalanche: 'Avalanche!',
     avalancheAbout: 'Stay ahead of it',
     behind: 'Avalanche',
