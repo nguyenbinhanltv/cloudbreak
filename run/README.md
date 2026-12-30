@@ -29,6 +29,7 @@ The game is then at http://127.0.0.1:5391. With `--test <folder>` it plays a rac
 
 ## Look at this on the private link
 
+- With a new account the first press on "Race now" starts the snow of the day (`first` in `src/host/run.ts`), and after another race the one that was chosen.
 - The menu, a race on each road, the snow mode, sound after the first touch, the same on a phone.
 - Close the game and open it again: records, settings and album are still there.
 - A finished run on the snow of the day stands on the list. One run a minute counts; a lower score than the own best is refused, which the game does not mention.

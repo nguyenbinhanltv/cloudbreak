@@ -65,6 +65,7 @@ const host: Host = {
       return (error as Error).name === 'AbortError' ? 'sent' : 'failed';
     }
   },
+  first: 'quick',
   framed: false,
   watch: () => undefined,
   buzz: () => undefined,

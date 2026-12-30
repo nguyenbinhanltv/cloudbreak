@@ -1,3 +1,5 @@
+import type { GameMode } from '../core/types';
+
 /**
  * What the game asks of the place it runs in, beyond what every browser gives. `virtual:host` is the one of the build
  * (vite.config.ts): the open web (web.ts), or the frame of RUN (run.ts), which keeps saves, files and lists by itself.
@@ -28,6 +30,8 @@ export interface Host {
    * pressed. 'sent': the place has shown what it has for sending. 'copied': it is on the clipboard now.
    */
   invite(code: string, title: string, text: string): Promise<'sent' | 'copied' | 'failed'>;
+  /** What "Race now" starts for somebody who has not chosen anything yet: what people come to this place for. */
+  readonly first: GameMode;
   /** The frame turns the phone and fills the screen, the game need not ask for it. */
   readonly framed: boolean;
   /** `away(true)`: something lies over the game, or it is out of sight. `back`: one step back, false when there is none. */

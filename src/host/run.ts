@@ -200,6 +200,7 @@ const host: Host = {
       return 'failed';
     }
   },
+  first: 'snow',
   framed: true,
   watch({ away, back }) {
     const { lifecycles } = RundotGameAPI;

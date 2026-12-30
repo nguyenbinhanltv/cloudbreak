@@ -441,7 +441,10 @@
 .page-main .menu-item:first-child { margin-bottom: calc(12 * var(--u)); font-size: calc(68 * var(--u)); font-weight: 640; font-stretch: 118%; line-height: 1.2; color: var(--white); letter-spacing: -0.012em; }
 .menu-caption { min-height: 1.45em; margin: calc(24 * var(--u)) 0 0 var(--edge-x); color: var(--soft); font-size: var(--t-small); }
 
-.vn .event { position: absolute; right: var(--edge-r); bottom: calc(142 * var(--u)); display: grid; gap: calc(6 * var(--u)); padding: calc(20 * var(--u)) calc(30 * var(--u)); background: rgb(10 12 14 / 0.62); text-align: left; }
+.vn .event { position: absolute; right: var(--edge-r); bottom: calc(84 * var(--u)); display: grid; align-content: end; gap: calc(6 * var(--u)); min-width: calc(440 * var(--u)); min-height: calc(250 * var(--u)); padding: calc(20 * var(--u)) calc(30 * var(--u)); background: var(--graphite); isolation: isolate; overflow: hidden; text-align: left; }
+/* The pass in the light of today, darker towards the words. */
+.event-view { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 28% 30%; }
+.event::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(rgb(10 12 14 / 0) 24%, rgb(10 12 14 / 0.55) 54%, rgb(10 12 14 / 0.88)); }
 .event-title { font-size: var(--t-lead); font-weight: 600; }
 .event-text { color: var(--soft); font-size: var(--t-small); }
 /* The three things of the day: a small diamond for each, filled when it is done. */
@@ -959,7 +962,7 @@
   .menu-caption { margin-top: calc(6 * var(--k)); }
   /* The list itself says enough; the button stands where the note would. */
   .row-tasks .row-note { display: none; }
-  .vn .event { bottom: max(calc(20 * var(--k)), var(--inset-b)); gap: calc(2 * var(--k)); padding: calc(9 * var(--k)) calc(16 * var(--k)); }
+  .vn .event { bottom: max(calc(20 * var(--k)), var(--inset-b)); gap: calc(2 * var(--k)); min-width: calc(196 * var(--k)); min-height: calc(104 * var(--k)); padding: calc(9 * var(--k)) calc(16 * var(--k)); }
 
   .row { grid-template-columns: calc(128 * var(--k)) minmax(0, 1fr); padding: calc(5 * var(--k)) 0; }
   .row-slider { grid-template-columns: calc(128 * var(--k)) minmax(0, 1fr) calc(52 * var(--k)); }

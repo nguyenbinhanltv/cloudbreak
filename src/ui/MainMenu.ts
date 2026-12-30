@@ -6,7 +6,8 @@ import { heading, languageSwitch } from './controls';
 import type { Screen, Shell } from './screen';
 import { PLAYER } from '../racing/Championship';
 import { dayOf } from '../racing/SnowHunt';
-import { kindOfDay } from '../racing/snowKinds';
+import { kindOfDay, weatherOfKind } from '../racing/snowKinds';
+import { stillOf } from './Still';
 import { streakText, taskMarks } from './TaskList';
 import { challenges, MODES } from './text';
 import { wordmark } from './wordmark';
@@ -60,6 +61,8 @@ export class MainMenu implements Screen {
   /** Only there while a season is under way. */
   private readonly season: HTMLElement;
 
+  /** The pass in the light of today. */
+  private readonly view = h('img', { class: 'event-view', alt: '', decoding: 'async', draggable: 'false' });
   /** What the snow is like today. */
   private readonly event = h('span', 'event-text');
   private readonly marks = h('span', 'event-text event-marks');
@@ -82,6 +85,7 @@ export class MainMenu implements Screen {
       languageSwitch(shell.setLanguage),
       // Another one every day, so it stands where nobody has to look for it.
       h('button', { type: 'button', class: 'event', 'data-hover': true, 'data-sound': 'select', click: hunt },
+        this.view,
         h('span', 'event-title', t.modes.snow.name),
         this.event,
         this.marks,
@@ -95,7 +99,9 @@ export class MainMenu implements Screen {
 
   opened(): void {
     const today = dayOf(new Date());
-    this.event.textContent = `${t.snow.today}: ${t.snow.kinds[kindOfDay(today)].name}`;
+    const kind = kindOfDay(today);
+    this.view.src = stillOf(SNOW_PLACE.trackId, weatherOfKind(kind))!;
+    this.event.textContent = `${t.snow.today}: ${t.snow.kinds[kind].name}`;
     const log = this.shell.logOfDay(today);
     fill(this.marks, taskMarks(log), h('span', null, streakText(log)));
     this.shell.actions.setGarage('menu');

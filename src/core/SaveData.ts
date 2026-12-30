@@ -169,10 +169,11 @@ export class SaveData {
   private readonly records: Record<string, TrackRecord>;
   private known: Known;
 
-  constructor(private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage()) {
+  /** `first`: the mode for somebody who has not chosen one yet. */
+  constructor(private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | null = safeStorage(), first: GameMode = DEFAULT_SELECTION.mode) {
     const stored = readFile(this.storage);
     this.settings = sane(merge(DEFAULT_SETTINGS, stored.settings));
-    this.selection = merge(DEFAULT_SELECTION, stored.selection);
+    this.selection = merge({ ...DEFAULT_SELECTION, mode: first }, stored.selection);
     const last = stored.selection;
     this.weathers = ownChoices(stored.weathers, last?.trackId, last?.weatherId);
     this.paints = ownChoices(stored.paints, last?.vehicleId, last?.paintId);
