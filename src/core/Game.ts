@@ -120,8 +120,7 @@ export class Game {
   async start(): Promise<void> {
     const { renderer, assets, save } = this;
     this.garage = new GarageScene(renderer.gl, assets, renderer.quality);
-    await this.garage.load();
-    await this.showInGarage(this.config.vehicleId, this.config.paintId);
+    await Promise.all([this.garage.load(), this.showInGarage(this.config.vehicleId, this.config.paintId)]);
     renderer.onResize((w, h) => this.garage.resize(w, h));
     // Before the menu exists: its keys never reach a listener that was added later, and sound may only start from one.
     const unlock = (): void => void this.audio.unlock();
