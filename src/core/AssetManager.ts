@@ -67,6 +67,8 @@ export class AssetManager {
   private readonly missing = new Set<string>();
   /** Models and pictures that only the world of the current track uses. */
   private readonly local = new Set<string>();
+  /** Packed pictures that arrived for the world that is loading: the land and what stands on it wear the same ones. */
+  private readonly opened = new Map<string, Promise<Unpacked | null>>();
   /** Set while a world loads: what is asked for meanwhile belongs to that place, unless the cars or the garage use it too. */
   ofPlace = false;
   /** Bytes of all shipped files so far: asked for, and settled, which means arrived or given up. */
@@ -93,6 +95,7 @@ export class AssetManager {
     this.blocks = blocks;
     for (const entry of this.images.values()) void entry.then((t) => t?.dispose());
     this.images.clear();
+    this.opened.clear();
   }
 
   /** Forgets everything that belonged to the last place. Nothing on the screen may use it any more. */
@@ -167,10 +170,32 @@ export class AssetManager {
 
   private async build(path: string, options: TextureOptions): Promise<Texture> {
     const copy = options.flipY ? null : await this.unpack(path.replace(/\.\w+$/, ''));
-    const t = copy
-      ? new CompressedTexture(copy.levels, copy.levels[0].width, copy.levels[0].height, copy.format)
-      : new Texture(await this.picture(path, options.flipY ?? false));
-    return this.finish(t, options);
+    return copy ? this.compressed(copy, options) : this.finish(new Texture(await this.picture(path, options.flipY ?? false)), options);
+  }
+
+  private compressed(copy: Unpacked, options: TextureOptions): Texture {
+    return this.finish(new CompressedTexture(copy.levels, copy.levels[0].width, copy.levels[0].height, copy.format), options);
+  }
+
+  /** One of the packed pictures (tools/ktx2.py) on its own. Null unless compressed textures are in use and there is such a copy. */
+  packed(name: string, options: TextureOptions = {}): Promise<Texture | null> {
+    const key = `${name}|packed|${options.srgb ? 1 : 0}`;
+    let entry = this.images.get(key);
+    this.claim(key, entry !== undefined);
+    if (!entry) {
+      entry = this.open(name).then((copy) => copy && this.compressed(copy, options));
+      this.images.set(key, entry);
+    }
+    return entry;
+  }
+
+  /** Unpacks a file once for all parts of the world that is loading. */
+  private open(name: string): Promise<Unpacked | null> {
+    const known = this.opened.get(name);
+    if (known) return known;
+    const file = this.unpack(name);
+    if (this.ofPlace) this.opened.set(name, file);
+    return file;
   }
 
   private finish<T extends Texture>(t: T, options: TextureOptions): T {
@@ -189,7 +214,7 @@ export class AssetManager {
   async layers(names: readonly string[], options: TextureOptions = {}): Promise<CompressedArrayTexture | null> {
     if (!names.every((name) => this.copyOf(name))) return null;
     // A picture may be there twice; it is fetched once.
-    const files = new Map([...new Set(names)].map((name) => [name, this.unpack(name)]));
+    const files = new Map([...new Set(names)].map((name) => [name, this.open(name)]));
     const parts = await Promise.all(names.map((name) => files.get(name)!));
     const [first] = parts;
     if (!first) return null;
@@ -197,7 +222,7 @@ export class AssetManager {
       !!p && p.format === first.format && p.levels.length === first.levels.length && p.levels[0].width === first.levels[0].width && p.levels[0].height === first.levels[0].height;
     if (!parts.every(same)) return null;
     const levels = first.levels.map((level, i) => {
-      if (parts.length === 1) return level;
+      if (parts.length === 1) return { ...level };
       const data = new Uint8Array(parts.reduce((sum, p) => sum + p.levels[i].data.byteLength, 0));
       let at = 0;
       for (const p of parts) {
@@ -344,6 +369,7 @@ export class AssetManager {
     const { lost, transcoder } = this;
     this.lost = 0;
     this.dead.clear();
+    this.opened.clear();
     transcoder?.catch(() => this.transcoder === transcoder && (this.transcoder = null));
     return lost;
   }

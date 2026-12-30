@@ -1,6 +1,6 @@
 import { Color, DoubleSide, MeshStandardMaterial, Vector2, type Texture } from 'three';
 import type { MasonryLook, Rgb } from '../plans/road';
-import type { AsphaltTextures } from './asphaltMaterial';
+import { packedOrm, type AsphaltTextures } from './asphaltMaterial';
 import { num, vec3 } from './glsl';
 import { muralFragment } from './mural';
 import { getNoiseTexture } from './noise';
@@ -76,8 +76,10 @@ export function createRoadsideMaterial(part: RoadsidePart, surface: SurfaceName,
 vec2 uvS = vMetres / ${num(tile)};
 vec4 sideN = texture2D(uNoise, vMetres / 9.0);
 vec4 sideF = texture2D(uNoise, vMetres / 2.3 + 0.4);
-vec3 sideAlbedo = texture2D(map, uvS).rgb;
-vec4 sideOrm = texture2D(roughnessMap, uvS);
+vec4 sideColour = texture2D(map, uvS);
+vec4 sideRelief = texture2D(normalMap, uvS);
+vec3 sideAlbedo = sideColour.rgb;
+vec4 sideOrm = ${textures.packed ? packedOrm('sideColour', 'sideRelief') : 'texture2D(roughnessMap, uvS)'};
 sideAlbedo *= mix(0.78, 1.18, sideN.r);
 diffuseColor.rgb *= sideAlbedo;
 `,
@@ -108,14 +110,14 @@ ${walled ? `roughnessFactor = mix(roughnessFactor, 0.36, drainWet * ${num(0.6 * 
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `
-vec3 mapN = texture2D(normalMap, uvS).xyz * 2.0 - 1.0;
+vec3 mapN = sideRelief.xyz * 2.0 - 1.0;${textures.packed ? '\nmapN.z = sqrt(max(0.0, 1.0 - dot(mapN.xy, mapN.xy)));' : ''}
 mapN.xy *= normalScale;
 normal = normalize(tbn * mapN);
 `,
       )
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= sideOrm.r;\nreflectedLight.indirectSpecular *= sideOrm.r;');
   };
-  material.customProgramCacheKey = () => `roadside-${part}-${tile}-${JSON.stringify([wet, stains, mossColour, walled && look.concreteWall, ...(walled && look.mural ? [look.mural] : [])])}`;
+  material.customProgramCacheKey = () => `roadside-${part}-${tile}${textures.packed ? 'p' : ''}-${JSON.stringify([wet, stains, mossColour, walled && look.concreteWall, ...(walled && look.mural ? [look.mural] : [])])}`;
   return material;
 }
 
