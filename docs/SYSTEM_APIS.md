@@ -267,6 +267,7 @@ export class UIManager {
 - **Season under way:** the main menu then has the line "Continue season" below "Race now".
 - **First races:** the row of keys stays until the car is under way (`UIManager.showCoach`). `DriftLesson` says how to drift before each good bend, on touch
   with the button lit, until one drift has succeeded; at most 4 times in a race and 12 times in all. It keeps its count in `vetnang.drift.v1`.
+  In the snow `SnowLesson` speaks first, each thing once, and only when all of it was read the drift follows, once in a run (`toTeach`).
   The loading screen shows the two general tips on drift and boost first (`drivingTip` in `text.ts`).
 - **Pictures of the places:** `Still` shows `src/ui/stills/<id>.webp` behind the track list and the loading screen. A weather that
   turns the road into another place has its own, `<id>-<weather>.webp`: `stillOf` prefers it. The card of the snow in the main menu shows the one of today.

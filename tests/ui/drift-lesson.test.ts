@@ -73,8 +73,8 @@ describe('the drift lesson', () => {
     expect(lines).toBe(12);
   });
 
-  it('keeps quiet below the speed a drift needs, during a drift, before the start and after the finish', () => {
-    for (const more of [{ speedKmh: 60 }, { drifting: true }, { phase: 'countdown' }, { phase: 'finished' }, { wrongWay: true }] as Partial<RaceSnapshot>[]) {
+  it('keeps quiet below the speed a drift needs, during a drift, before the start, after the finish and before an avalanche', () => {
+    for (const more of [{ speedKmh: 60 }, { drifting: true }, { phase: 'countdown' }, { phase: 'finished' }, { wrongWay: true }, { hunt: { gap: 40 } }] as Partial<RaceSnapshot>[]) {
       const lesson = new DriftLesson(null);
       lesson.setRoad(roadOf(TRACKS[0]));
       expect(drive(lesson, 3600, more)).toEqual([]);

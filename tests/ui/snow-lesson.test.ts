@@ -4,7 +4,8 @@ import { VEHICLES } from '../../src/config/VehicleConfig';
 import type { RaceSnapshot } from '../../src/core/types';
 import { LANGUAGES, setLanguage, t } from '../../src/i18n';
 import { layOut, SnowHunt } from '../../src/racing/SnowHunt';
-import { SNOW_LESSONS, SnowLesson } from '../../src/ui/SnowLesson';
+import { DriftLesson } from '../../src/ui/DriftLesson';
+import { SNOW_LESSONS, SnowLesson, toTeach } from '../../src/ui/SnowLesson';
 import { Vehicle } from '../../src/vehicle/Vehicle';
 import { DT, Recorder } from '../../tools/sim-kit';
 
@@ -15,7 +16,7 @@ function store(first?: string): { value: string | null; getItem(): string | null
 const path = pathOf(TRACKS.find((track) => track.id === SNOW_PLACE.trackId)!);
 
 /** Drives through the snow of `seed` in one lane, getting faster, and returns what was explained where and for how long. */
-function drive(lesson: SnowLesson, seed: number, to: number): { name: string; s: number; seconds: number }[] {
+function drive(lesson: SnowLesson, seed: number, to: number, drift?: DriftLesson): { name: string; s: number; seconds: number }[] {
   const car = new Vehicle({ id: 0, isPlayer: true, spec: VEHICLES[0], path, events: new Recorder(), wetnessAt: () => 0 });
   const hunt = new SnowHunt(path, new Recorder(), car, seed, () => 30);
   const shown: { name: string; s: number; seconds: number }[] = [];
@@ -26,7 +27,8 @@ function drive(lesson: SnowLesson, seed: number, to: number): { name: string; s:
     s += speed * DT;
     car.reset(s, 1.2, speed);
     hunt.update(DT, time);
-    const line = lesson.update({ phase: 'racing', speedKmh: speed * 3.6, wrongWay: false, hunt: hunt.snapshot } as RaceSnapshot, DT);
+    const now = { phase: 'racing', distance: s, speedKmh: speed * 3.6, drifting: false, wrongWay: false, hunt: hunt.snapshot } as RaceSnapshot;
+    const line = drift ? toTeach(now, DT, lesson, drift) : lesson.update(now, DT);
     if (line && line !== was) shown.push({ name: line, s, seconds: 0 });
     if (line) shown[shown.length - 1].seconds += DT;
     was = line;
@@ -53,6 +55,25 @@ describe('the lessons in the snow', () => {
       const again = drive(new SnowLesson(memory), seed + 100, 2400).map((l) => l.name);
       for (const { name } of shown) expect(again).not.toContain(name);
     }
+  });
+
+  it('leave the drift for later, and then say it once in a run', () => {
+    const points = Array.from({ length: 430 }, (_, i): [number, number] => [path.lookup(path.x, i * 10), path.lookup(path.z, i * 10)]);
+    let drifts = 0;
+    for (let seed = 0; seed < 12; seed++) {
+      const drift = new DriftLesson(null);
+      drift.setRoad({ points, start: 0 });
+      const names = drive(new SnowLesson(null), seed, 2400, drift).map((l) => l.name);
+      expect(new Set(names).size, names.join()).toBe(names.length);
+      if (!names.includes('drift')) continue;
+      drifts++;
+      for (const name of ['gift', 'trail', 'rock', 'ice']) expect(names.indexOf(name), names.join()).toBeLessThan(names.indexOf('drift'));
+    }
+    expect(drifts).toBeGreaterThan(6);
+    // On the next run somebody who knows the snow hears of the drift at its first good bend.
+    const drift = new DriftLesson(null);
+    drift.setRoad({ points, start: 0 });
+    expect(drive(new SnowLesson(store('gift,trail,rock,ice,double')), 3, 2400, drift).map((l) => l.name)).toEqual(['drift']);
   });
 
   it('begin anew when the player wants to see them again', () => {
