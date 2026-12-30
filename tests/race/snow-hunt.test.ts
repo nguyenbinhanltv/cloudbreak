@@ -5,7 +5,7 @@ import { VEHICLES } from '../../src/config/VehicleConfig';
 import { en } from '../../src/i18n/en';
 import { vi } from '../../src/i18n/vi';
 import { ALBUM, FINDS } from '../../src/racing/finds';
-import { AVALANCHE, dayOf, drawOfDay, HUNT_MEDALS, layOut, MOST, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
+import { AVALANCHE, dayOf, drawOfDay, HUNT_MEDALS, layOut, MOST, NARROW, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
 import { Vehicle } from '../../src/vehicle/Vehicle';
 import { RoadPath } from '../../src/world/RoadPath';
 import { DT, NEUTRAL, Recorder } from '../../tools/sim-kit';
@@ -209,6 +209,22 @@ describe('the rules', () => {
     expect(slow.hunt.snapshot.buried).toBe(false);
     expect(slow.hunt.avalanche.phase).toBe('over');
     expect(slow.hunt.results(200)).toMatchObject({ avalanche: 'buried', timeBonus: 0 });
+  });
+
+  it('let the avalanche gain on every mistake: one is a fright, several are the end', () => {
+    const chase = (mistakes: number) => {
+      const { hunt, drive, events } = run(7, 2400);
+      drive(3170, () => -4.2, 31);
+      for (let i = 0; i < mistakes; i++) hunt.bumped(9);
+      drive(3500, () => -4.2, 31);
+      return { ...hunt.results(100), said: events.of('snow:avalanche').map((e) => e.data.phase) };
+    };
+    const [clean, one, many] = [0, 1, 5].map(chase);
+    expect(clean).toMatchObject({ avalanche: 'escaped', said: ['start', 'escaped'] });
+    expect(clean.closest).toBeGreaterThan(NARROW);
+    expect(one.avalanche).toBe('escaped');
+    expect(one.closest!).toBeLessThan(clean.closest! - 2.5);
+    expect(many.avalanche).toBe('buried');
   });
 
   it('make slides that come from the mountain side and lie still in the end', () => {
