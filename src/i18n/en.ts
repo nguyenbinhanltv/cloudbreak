@@ -90,7 +90,7 @@ export const en = {
     kinds: {
       first: { name: 'Clear Morning', about: 'Fresh snow and a pale sun.' },
       gold: { name: 'Golden Day', about: 'More treasures, and more stones that guard them.' },
-      restless: { name: 'Restless Mountain', about: 'Snow comes down all along the road.' },
+      restless: { name: 'Restless Mountain', about: 'Slides all along the road, and two avalanches.' },
       trails: { name: 'Saola Trails', about: 'Hoofprints nearly everywhere. Perhaps you meet it today.' },
       night: { name: 'Moonlit Night', about: 'The hoofprints glow brighter in the dark.' },
       dusk: { name: 'Last Light', about: 'Pink snow, and the day is almost over.' },
@@ -187,6 +187,7 @@ export const en = {
     stirs: 'The mountain stirs!',
     stirsAbout: 'Keep left',
     avalanche: 'Avalanche!',
+    again: 'Here comes another!',
     avalancheAbout: 'Stay ahead of it',
     behind: 'Avalanche',
     escaped: 'You made it!',
