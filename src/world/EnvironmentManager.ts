@@ -121,7 +121,7 @@ export class EnvironmentManager {
     });
     await this.weather.settle(this.terrain, path);
     const ctx: WorldContext = {
-      scene: this.scene, renderer: this.renderer, path, world, quality, assets, terrain: this.terrain, sunDirection: this.weather.sunDirection,
+      scene: this.scene, renderer: this.renderer, path, world, quality, assets, terrain: this.terrain, sunDirection: this.weather.sunDirection, frozen: !!snow,
     };
     const add = (weight: number, label: string, system: WorldSystem): Promise<void> => stage(weight, label, (report) => {
       this.systems.push(system);

@@ -164,9 +164,78 @@ function dropMaterial(name: string, vertexShader: string, fragmentShader: string
   return material;
 }
 
-/** `tier` is the quality of the water, 0..2. */
-export const createFallMaterial = (uniforms: StreamUniforms, tier: number): ShaderMaterial =>
-  dropMaterial('StreamFall', FALL_VERTEX, FALL_FRAGMENT, uniforms, { STEPS: [2, 3, 5][tier], DENSITY: '5.5' });
+/**
+ * The same fall after days of frost: columns that have grown down side by side, each ending somewhere above the next ones. Where the
+ * water ran thick the ice is deep and blue, where it only dripped it is white.
+ */
+const ICE_FRAGMENT = /* glsl */ `
+${DROP_LIGHT}
+varying vec4 vPlace;
+varying vec4 vShape;
+varying vec2 vLight;
+varying vec3 vRay;
+varying vec3 vSun;
+uniform highp sampler2DArray uSplit;
+uniform sampler2D uVeil;
+
+/** Columns about \`wide\` metres across: x how far this place stands out, y the way it is turned, z whether one hangs here at all, w how far below its root. */
+vec4 columns( vec2 p, float wide, float seed ) {
+	float bent = p.x + 0.3 * wide * sin( p.y / wide * 0.21 + seed ) + 0.12 * wide * sin( p.y / wide * 0.83 + seed * 3.1 );
+	float at = bent / wide + seed * 7.0, one = floor( at ), f = ( at - one ) * 2.0 - 1.0;
+	float own = fract( sin( one * 12.9898 + seed * 78.233 ) * 43758.5453 );
+	// They hang in rows, one below the other, and each becomes thin before it ends.
+	float row = p.y / ( wide * ( 3.6 + 4.5 * own ) ) + own * 5.0 - 0.13 * f * f + 0.02 * sin( f * 9.0 + own * 40.0 ), down = fract( row );
+	float half_ = 1.12 - 1.05 * down * down * down;
+	float round_ = 1.0 - ( f * f ) / ( half_ * half_ );
+	return vec4( sqrt( max( round_, 0.0 ) ) * wide * 0.5, clamp( f / half_, - 1.0, 1.0 ), smoothstep( 0.0, 0.12, round_ ), down );
+}
+
+void main() {
+	vec2 p = vPlace.xy;
+	vec2 uv = vec2( p.x / vShape.x * 0.5 + 0.5, p.y / vShape.y );
+	vec4 split = texture( uSplit, vec3( clamp( uv, 0.002, 0.998 ), vPlace.w ) );
+	float amount = split.r * vShape.w * smoothstep( 0.0, 0.09, min( uv.x, 1.0 - uv.x ) );
+	float seed = vPlace.w * 0.37 + 0.21;
+	float fine = smoothstep( 1.5, 14.0, vShape.y );
+	vec4 big = columns( p, mix( 0.5, 1.9, fine ), seed ), mid = columns( p, mix( 0.24, 0.74, fine ), seed + 1.7 ), thin = columns( p, mix( 0.1, 0.27, fine ), seed + 4.1 );
+	// The thicker ones stand before the thinner ones.
+	float turn = thin.y * 0.75, deep = thin.x, down = thin.w * 0.5 + 0.5;
+	if ( mid.z > 0.4 ) { turn = mix( mid.y, thin.y, 0.35 ); deep = mid.x + thin.x * 0.4; down = mid.w * 0.7 + 0.3; }
+	if ( big.z > 0.4 && big.x > mid.x * 0.6 ) { turn = mix( big.y, mix( mid.y, thin.y, 0.4 ), 0.42 ); deep = big.x + mid.x * 0.3; down = big.w; }
+	vec4 grain = texture2D( uVeil, vec2( p.x / 2.3, p.y / 9.0 ) + seed );
+	float cover = smoothstep( 0.02, 0.16, amount + ( thin.z * 0.12 + mid.z * 0.1 - 0.13 ) );
+	if ( cover < 0.012 ) discard;
+
+	vec3 n = normalize( vec3( turn * 1.25, - 0.22 + ( grain.r - 0.5 ) * 0.5, 0.75 ) );
+	vec3 ray = normalize( vRay );
+	vec3 sunlight = sunOnDrops() * vLight.x, skylight = skyOnDrops() * vLight.y;
+	float rim = 1.0 - max( dot( n, - ray ), 0.0 );
+	// Snow holds on wherever the water struck something, and on whatever looks up a little.
+	float snow = smoothstep( 0.25, 0.75, split.a * 1.6 + grain.a * 0.35 - 0.1 );
+	float thick = smoothstep( 0.08, 0.95, deep ) * smoothstep( 0.05, 0.6, amount );
+	vec3 body = mix( vec3( 0.68, 0.80, 0.88 ), vec3( 0.16, 0.46, 0.66 ), thick * ( 0.75 + 0.25 * grain.g ) );
+	body = mix( body, vec3( 0.74, 0.80, 0.86 ), 0.45 * pow( rim, 2.0 ) );
+	// Every row begins on a shelf with a little snow.
+	snow = max( snow, 0.9 * smoothstep( 0.13, 0.05, down + ( grain.a - 0.5 ) * 0.1 ) );
+	body = mix( body, vec3( 0.82, 0.85, 0.89 ), snow );
+	// Grooves between the columns get little of the sky.
+	float open = mix( 0.4, 1.0, smoothstep( 1.0, 0.3, abs( turn ) ) ) * mix( 0.62, 1.0, max( snow, smoothstep( 0.0, 0.3, down ) ) );
+	float facing = ( 0.2 + 0.95 * max( dot( n, vSun ), 0.0 ) ) * mix( 0.7, 1.0, max( snow, smoothstep( 0.0, 0.22, down ) ) );
+	vec3 color = RECIPROCAL_PI * body * ( sunlight * facing + skylight * open );
+	// Light that has gone through it comes out blue.
+	color += RECIPROCAL_PI * vec3( 0.05, 0.19, 0.27 ) * ( sunlight * 0.25 + skylight * 0.55 ) * thick * ( 1.0 - snow );
+	vec3 half_ = normalize( vSun - ray );
+	color += sunlight * ( 1.0 - snow ) * 0.35 * pow( max( dot( n, half_ ), 0.0 ), 70.0 );
+	color += skylight * ( 1.0 - snow ) * 0.05 * pow( rim, 3.0 );
+	gl_FragColor = vec4( color, cover );
+	#include <tonemapping_fragment>
+	#include <colorspace_fragment>
+}
+`;
+
+/** `tier` is the quality of the water, 0..2. Ice looks the same on all of them, and is cheaper than any. */
+export const createFallMaterial = (uniforms: StreamUniforms, tier: number, frozen = false): ShaderMaterial =>
+  frozen ? dropMaterial('StreamIce', FALL_VERTEX, ICE_FRAGMENT, uniforms, {}) : dropMaterial('StreamFall', FALL_VERTEX, FALL_FRAGMENT, uniforms, { STEPS: [2, 3, 5][tier], DENSITY: '5.5' });
 
 const MIST_VERTEX = /* glsl */ `
 #include <common>

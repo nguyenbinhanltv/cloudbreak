@@ -39,6 +39,8 @@ export interface WorldContext {
   terrain: TerrainQuery;
   /** Unit vector pointing from the ground TOWARDS the sun. */
   sunDirection: Vector3;
+  /** Snow lies here, and what runs or falls has turned to ice. */
+  frozen?: boolean;
 }
 
 export interface WorldView {
