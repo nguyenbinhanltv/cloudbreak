@@ -2,6 +2,8 @@ import { Group, PerspectiveCamera, Vector3, type Object3D, type Scene } from 'th
 import type { GameEventMap, GameEventName, VehicleTelemetry } from '../../core/types';
 import { MOST_SLIDES, SAOLA, type SnowHunt } from '../../racing/SnowHunt';
 import type { RoadPath } from '../../world/RoadPath';
+import type { GhostRun } from '../../racing/Ghost';
+import { BestTracks } from './BestTracks';
 import { Blossom } from './Blossom';
 import { Coat } from './Coat';
 import { Front } from './Front';
@@ -26,6 +28,7 @@ export class SnowScene {
   private readonly coat: Coat;
   private readonly saola = new Saola();
   private readonly bird: Pheasant;
+  readonly best: BestTracks;
   /** Only made in the week of Tết. */
   private blossom: Blossom | null = null;
   private hunt: SnowHunt | null = null;
@@ -51,12 +54,13 @@ export class SnowScene {
     this.front = new Front(path, stage);
     this.omen = new Omen(path, stage, Math.round(22 + 26 * stage.amount), heightAt);
     this.bird = new Pheasant(path, this.heaps, stage);
-    this.group.add(this.bird.group, this.heaps.group, this.slides.group, this.prints.group, this.front.mesh, this.omen.mesh, this.man.root, this.saola.root);
+    this.best = new BestTracks(path, stage.uniforms);
+    this.group.add(this.best.mesh, this.bird.group, this.heaps.group, this.slides.group, this.prints.group, this.front.mesh, this.omen.mesh, this.man.root, this.saola.root);
     scene.add(this.group);
   }
 
-  /** The snow of a new run, or nothing at all in the other modes. `car`: the player's, where a hat goes on its roof and how much snow it carries. */
-  start(hunt: SnowHunt | null, car: { roof: Object3D; snow: { value: number } } | null = null): void {
+  /** The snow of a new run, or nothing at all in the other modes. `car`: the player's, where a hat goes on its roof and how much snow it carries. `best`: the run of today that is driven against. */
+  start(hunt: SnowHunt | null, car: { roof: Object3D; snow: { value: number } } | null = null, best: GhostRun | null = null): void {
     this.hunt = hunt;
     this.group.visible = hunt !== null;
     this.saola.hide();
@@ -67,6 +71,7 @@ export class SnowScene {
     this.prints.start(hunt?.trails ?? [], hunt?.kind === 'night' ? 1.7 : 1);
     this.front.start();
     this.man.start(hunt, car?.roof ?? null);
+    this.best.start(hunt && best);
     this.bird.start(hunt?.flight ?? null, hunt?.kind === 'night' ? 2.4 : 1);
     this.coat.start(hunt && car ? car.snow : null);
     this.omen.start(hunt?.kind === 'night');
@@ -126,6 +131,7 @@ export class SnowScene {
     if (hunt.tet) this.blossom?.update(s);
     this.man.update(dt, player);
     this.bird.update(dt, player);
+    this.best.update(s);
     this.coat.update(dt, player);
     this.saola.update(dt, player.position);
   }
@@ -156,12 +162,13 @@ export class SnowScene {
   showAll(at: Vector3): void {
     if (!this.hunt) return;
     for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.bird]) part.showAll(at);
+    this.best.showAll();
     this.blossom?.showAll(at);
     this.saola.place(at.x, at.y, at.z, 0);
   }
 
   dispose(): void {
-    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.saola, this.bird]) part.dispose();
+    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.saola, this.bird, this.best]) part.dispose();
     this.blossom?.dispose();
     this.group.removeFromParent();
   }
