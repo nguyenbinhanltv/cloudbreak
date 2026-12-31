@@ -290,6 +290,7 @@ export const vi: Messages = {
     liveries: { none: 'Không', stripes: 'Sọc đôi', wedge: 'Mũi nêm', split: 'Hai màu' },
     trim: 'Màu tem',
     trims: { white: 'Trắng', black: 'Đen', red: 'Đỏ', yellow: 'Vàng', blue: 'Xanh' },
+    snow: 'Trong chế độ tuyết, mọi xe chạy theo bản chuẩn, chỉ giữ ngoại hình.',
     reset: 'Về chuẩn',
     done: 'Xong',
   },

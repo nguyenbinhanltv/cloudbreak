@@ -64,7 +64,7 @@ export interface UIActions {
   /** Puts a hat on the roof of the player's car, or none. */
   wearHat(hat: HatId | null): void;
   /** Where the garage camera stands: car beside the menu, beside the car page's figures, alone, or with the trophy. */
-  setGarage(pose: 'menu' | 'cars' | 'garage' | 'podium'): void;
+  setGarage(pose: 'menu' | 'cars' | 'tune' | 'garage' | 'podium'): void;
   applySettings(settings: Settings): void;
   photoMode(on: boolean): void;
   /** Whether the race just driven can be seen again. */

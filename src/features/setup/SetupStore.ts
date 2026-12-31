@@ -15,21 +15,23 @@ export class SetupStore {
 
   /** Another tab may have set up another car in the meantime. */
   keep(car: string, setup: CarSetup): void {
+    this.kept = { ...this.kept, [car]: setup };
+    if (!this.store) return;
     try {
-      this.store?.setItem(KEY, JSON.stringify({ ...this.read(), [car]: setup }));
+      this.store.setItem(KEY, JSON.stringify(this.read()));
+      this.kept = {};
     } catch {
       // Private browsing, or no room: it holds until the page is closed.
     }
-    this.kept = { ...this.kept, [car]: setup };
   }
 
-  /** For a browser that stores nothing. */
+  /** What could not be stored. It counts more than what is. */
   private kept: Record<string, unknown> = {};
 
   private read(): Record<string, unknown> {
     try {
       const all: unknown = JSON.parse(this.store?.getItem(KEY) ?? 'null');
-      if (typeof all === 'object' && all !== null && !Array.isArray(all)) return all as Record<string, unknown>;
+      if (typeof all === 'object' && all !== null && !Array.isArray(all)) return { ...all, ...this.kept };
     } catch {
       // Damaged, or not allowed.
     }

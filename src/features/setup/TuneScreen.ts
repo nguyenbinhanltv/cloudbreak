@@ -4,8 +4,9 @@ import { button, ChoiceRow, heading, RadioGroup, SliderRow } from '../../ui/cont
 import { fill, h, named } from '../../ui/dom';
 import { formatDecimal, formatInt, titleCase } from '../../ui/format';
 import { vehicleOf } from '../../ui/MainMenu';
+import type { Direction } from '../../ui/nav';
 import type { Screen, Shell } from '../../ui/screen';
-import { DIALS, dialled, figures, LIVERIES, NEUTRAL, RIMS, STEPS, TRIMS, type CarSetup, type Dial, type LiveryId, type RimId, type TrimId } from './setup';
+import { counts, DIALS, figures, LIVERIES, NEUTRAL, RIMS, STEPS, TRIMS, type CarSetup, type Dial, type LiveryId, type RimId, type TrimId } from './setup';
 import './tune.css';
 
 /** The colour of the rims that every car comes with, as they look in the light of the garage. */
@@ -15,7 +16,7 @@ const GRAPHITE = '#4a4c50';
 class ChipRow<T extends string | null> {
   readonly el: HTMLElement;
   private readonly name = h('span', 'paint-name');
-  private readonly group: RadioGroup;
+  readonly group: RadioGroup;
 
   constructor(label: string, private readonly colours: readonly { value: T; hex: string; name: string }[], change: (value: T) => void) {
     const chips = colours.map(({ hex, name }) => {
@@ -26,6 +27,17 @@ class ChipRow<T extends string | null> {
     const row = h('div', { class: 'chips', 'aria-label': label }, ...chips);
     this.group = new RadioGroup(row, chips, 0, (i) => change(colours[i].value));
     this.el = h('div', 'paints', h('p', 'paint-label', label, this.name), row);
+  }
+
+  /** Up and down go from one row to the other, which stands beside it. */
+  leadsTo(other: { group: RadioGroup }, dir: Direction): void {
+    this.el.addEventListener('navmove', (event) => {
+      const { current } = other.group;
+      if ((event as CustomEvent<Direction>).detail !== dir || !current) return;
+      event.preventDefault();
+      current.focus({ preventScroll: true });
+      current.scrollIntoView({ block: 'nearest' });
+    });
   }
 
   set(value: T): void {
@@ -42,11 +54,11 @@ export class TuneScreen implements Screen {
   private readonly facts = h('dl', 'facts');
   /** What the dial under the hand does. */
   private readonly note = h('p', { class: 'tune-note', 'aria-live': 'polite' });
+  private readonly snow = h('p', 'tune-snow', t.tune.snow);
   private readonly dials: Record<Dial, SliderRow>;
   private readonly rims: ChipRow<RimId | null>;
   private readonly livery: ChoiceRow<LiveryId | null>;
   private readonly trim: ChipRow<TrimId>;
-  private readonly reset: HTMLButtonElement;
   private setup: CarSetup = NEUTRAL;
 
   constructor(private readonly shell: Shell) {
@@ -73,16 +85,18 @@ export class TuneScreen implements Screen {
       options: [{ value: null, label: tune.liveries.none }, ...LIVERIES.map((value) => ({ value, label: tune.liveries[value] }))],
     });
     this.trim = new ChipRow<TrimId>(tune.trim, (Object.keys(TRIMS) as TrimId[]).map((value) => ({ value, hex: TRIMS[value], name: tune.trims[value] })), (trim) => this.change({ trim }));
-    this.reset = button(tune.reset, () => this.change(NEUTRAL));
+    this.trim.leadsTo(this.rims, 'down');
+    this.rims.leadsTo(this.trim, 'up');
     this.el = h('section', { class: 'page page-tune', 'aria-label': tune.title },
       h('div', 'column',
         heading(tune.title, () => shell.back(), this.name),
         this.facts,
         h('div', 'rows', ...DIALS.map((dial) => this.dials[dial].el)),
         this.note,
+        this.snow,
         h('div', 'rows', this.livery.el),
         h('div', 'tune-colours', this.trim.el, this.rims.el)),
-      h('div', 'actions', button(tune.done, () => shell.back(), { kind: 'primary' }), this.reset),
+      h('div', 'actions', button(tune.done, () => shell.back(), { kind: 'primary' }), button(tune.reset, () => this.change(NEUTRAL))),
     );
   }
 
@@ -91,8 +105,9 @@ export class TuneScreen implements Screen {
   }
 
   opened(): void {
-    this.shell.actions.setGarage('cars');
+    this.shell.actions.setGarage('tune');
     this.setup = this.shell.setups.of(vehicleOf(this.shell).id);
+    this.snow.hidden = counts(this.shell.selection.mode);
     this.note.textContent = t.tune.dials.gears.note;
     this.show();
   }
@@ -133,6 +148,5 @@ export class TuneScreen implements Screen {
     fill(this.facts,
       fact(t.cars.speed, `${formatInt(now.topSpeedKmh)} km/h`, faster, signed(faster, formatInt(faster))),
       fact(t.cars.acceleration, `${formatDecimal(now.zeroToHundred)} ${t.secondsUnit}`, Math.abs(later) < 0.05 ? 0 : -later, signed(later, formatDecimal(later))));
-    this.reset.disabled = !dialled(setup) && !setup.rims && !setup.livery;
   }
 }

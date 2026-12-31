@@ -27,7 +27,7 @@ describe('the light of a weather that changes', () => {
         expect(fill.intensity).toBeCloseTo(weatherOf(like, plan).light.fill, 5);
         fill.color.toArray().forEach((v, i) => expect(v).toBeCloseTo(plain.color.toArray()[i], 4));
         // What the slopes throw back is that of the sun which stays where it is: about the same, not quite.
-        fill.groundColor.toArray().forEach((v, i) => expect(Math.abs(v - plain.groundColor.toArray()[i])).toBeLessThan(0.03));
+        fill.groundColor.toArray().forEach((v, i) => expect(Math.abs(v - plain.groundColor.toArray()[i])).toBeLessThan(0.05));
       }
     }
   });

@@ -161,7 +161,7 @@
 .shade::before { content: ''; position: absolute; inset: 0; }
 .vn[data-page='podium'] .shade::before { background: linear-gradient(180deg, rgb(10 12 14 / 0.8) 0%, rgb(10 12 14 / 0.7) 17%, rgb(10 12 14 / 0) 32%); }
 @media (max-aspect-ratio: 1/1) {
-  .vn:is([data-page='main'], [data-page='vehicles'], [data-page='setup'], [data-page='settings'], [data-page='challenges'], [data-page='garage']) .shade::before {
+  .vn:is([data-page='main'], [data-page='vehicles'], [data-page='setup'], [data-page='settings'], [data-page='challenges'], [data-page='garage'], [data-page='tune']) .shade::before {
     background: linear-gradient(180deg, rgb(10 12 14 / 0.9) 0%, rgb(10 12 14 / 0.84) 12%, rgb(10 12 14 / 0) 34%);
   }
   .vn[data-page='podium'] .shade::before { background: linear-gradient(180deg, rgb(10 12 14 / 0.9) 0%, rgb(10 12 14 / 0.84) 26%, rgb(10 12 14 / 0) 44%); }

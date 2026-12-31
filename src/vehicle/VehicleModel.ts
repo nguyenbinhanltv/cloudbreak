@@ -237,7 +237,7 @@ export class VehicleModel {
     this.paint = createPaint(patterns, o.detail !== 'opponent' || fine);
     this.parts = createParts(patterns);
     this.glass = createGlass(this.parts.turn);
-    if (FEATURE_FLAGS.F07_SETUP && o.detail !== 'opponent') this.livery = addLivery(this.paint.material);
+    if (FEATURE_FLAGS.F07_SETUP && o.detail !== 'opponent') this.livery = addLivery(this.paint.material, this.parts.material, geometry[0].wing.parts ? geometry[0].wingAt : new Vector3());
     if (o.snowed) {
       settleSnow(this.paint.material, this.snow);
       settleSnow(this.parts.material, this.snow, WHEELS.map((name) => `look == ${lookIndex(name)}`).join(' || '));

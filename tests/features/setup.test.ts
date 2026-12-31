@@ -1,3 +1,4 @@
+import { DataArrayTexture, ShaderLib, Vector3 } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { pathOf, TRACKS } from '../../src/config/GameConfig';
 import { VEHICLES } from '../../src/config/VehicleConfig';
@@ -5,9 +6,12 @@ import { EventBus } from '../../src/core/EventBus';
 import { DEFAULT_SELECTION, DEFAULT_SETTINGS } from '../../src/core/SaveData';
 import type { RaceConfig } from '../../src/core/types';
 import { FEATURE_FLAGS } from '../../src/features/flags';
+import { addLivery } from '../../src/features/setup/livery';
 import { SetupStore } from '../../src/features/setup/SetupStore';
 import { DIALS, dialled, figures, goodSetup, NEUTRAL, STEPS, tuned, type CarSetup } from '../../src/features/setup/setup';
 import { RaceManager } from '../../src/racing/RaceManager';
+import { createPaint } from '../../src/vehicle/materials/paint';
+import { createParts } from '../../src/vehicle/materials/parts';
 import { bench, HUMANS, KMH, soloLap, testTrack } from '../../tools/sim-kit';
 
 const [SAOLA] = VEHICLES;
@@ -20,6 +24,26 @@ const race = (config: Partial<RaceConfig>, path = KHAU_PHA): RaceManager =>
 
 afterEach(() => {
   FEATURE_FLAGS.F07_SETUP = true;
+});
+
+describe('the livery', () => {
+  it('is drawn by both materials that carry paint, and stays above the pearl', () => {
+    const patterns = new DataArrayTexture();
+    const [paint, parts] = [createPaint(patterns, true).material, createParts(patterns).material];
+    const before = paint.customProgramCacheKey();
+    addLivery(paint, parts, new Vector3(0, 0.9, 1.95));
+    expect(paint.customProgramCacheKey()).not.toBe(before);
+    for (const material of [paint, parts]) {
+      const shader = { uniforms: {} as Record<string, unknown>, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
+      material.onBeforeCompile(shader as never, null as never);
+      expect(shader.uniforms.uLivery).toBeDefined();
+      expect(shader.vertexShader.match(/vLivery/g)).toHaveLength(2);
+      expect(shader.fragmentShader).toContain('uLivery.rgb, liveryShare )');
+      expect(shader.fragmentShader.split('float liveryShare = 0.0;')).toHaveLength(2);
+      if (material === paint) expect(shader.fragmentShader).toContain('( 1.0 - liveryShare ) * uPearl.a');
+      else expect(shader.vertexShader).toContain('vLivery = position + uHinge;');
+    }
+  });
 });
 
 describe('a car from the garage', () => {
@@ -136,6 +160,22 @@ describe('the store of setups', () => {
       s.keep('saola', { ...NEUTRAL, tyres: 2 });
       expect(s.of('saola').tyres).toBe(2);
     }
+  });
+
+  it('holds as well where there is no room for more, over what is stored', () => {
+    let full = false;
+    const disk = memory('{"saola":{"gears":1,"rims":"gold"}}');
+    const store = { getItem: disk.getItem, setItem: (k: string, v: string) => { if (full) throw new Error('full'); disk.setItem(k, v); } };
+    const s = new SetupStore(store);
+    full = true;
+    s.keep('saola', { ...NEUTRAL, gears: -2 });
+    s.keep('botot', { ...NEUTRAL, gears: 2 });
+    expect([s.of('saola').gears, s.of('saola').rims, s.of('botot').gears]).toEqual([-2, null, 2]);
+    // As soon as there is room, all of it is stored.
+    full = false;
+    s.keep('trisao', { ...NEUTRAL, gears: 1 });
+    const again = new SetupStore(store);
+    expect(['saola', 'botot', 'trisao'].map((car) => again.of(car).gears)).toEqual([-2, 2, 1]);
   });
 
   it('takes damaged data for a car as it left the works', () => {

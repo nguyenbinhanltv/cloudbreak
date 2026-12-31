@@ -304,6 +304,7 @@ export const en = {
     liveries: { none: 'None', stripes: 'Twin stripes', wedge: 'Wedge', split: 'Two-tone' },
     trim: 'Livery color',
     trims: { white: 'White', black: 'Black', red: 'Red', yellow: 'Yellow', blue: 'Blue' },
+    snow: 'In Snow Secrets every car drives as standard. Only its looks count.',
     reset: 'Back to standard',
     done: 'Done',
   },
