@@ -7,6 +7,7 @@ import { vi } from '../../src/i18n/vi';
 import { ALBUM, DAY_FINDS, daysUntil, findOfDay, FINDS } from '../../src/racing/finds';
 import { readDuel, writeDuel } from '../../src/racing/duel';
 import { HATS, hatOfDay } from '../../src/racing/hats';
+import { BIRD, flightOf } from '../../src/racing/pheasant';
 import { SNOW_KINDS, type SnowKind } from '../../src/racing/snowKinds';
 import { AVALANCHE, DIG, dayOf, drawOfDay, HUNT_MEDALS, layOut, MEDALS, medalsFor, MOST, NARROW, OMEN, POINTS, SAOLA, SECOND, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SNOWMAN, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
 import { Vehicle } from '../../src/vehicle/Vehicle';
@@ -67,7 +68,7 @@ describe('the snow of a run', () => {
       const { piles, trails, slides } = layOut(path, drawOfDay(dayOf(new Date(Date.UTC(2027, 0, 1 + day)))));
       const heaps = piles.reduce((sum, { kind }) => sum + (kind in POINTS ? POINTS[kind as 'gift' | 'boost' | 'gold'] : 0), 0);
       // Everything on the road at the highest multiplier, at a speed no car reaches.
-      best = Math.max(best, MOST * (heaps + trails.length * POINTS.trail + slides.length * POINTS.dodge + POINTS.escape + POINTS.close) + POINTS.saola + 6000);
+      best = Math.max(best, MOST * (heaps + trails.length * POINTS.trail + slides.length * POINTS.dodge + POINTS.escape + POINTS.close) + 16 * POINTS.feather + POINTS.bird + POINTS.saola + 6000);
     }
     expect(maxScore).toBeGreaterThan(best);
     expect(maxScore).toBeLessThan(best * 1.6);
@@ -191,6 +192,54 @@ describe('the rules', () => {
     expect(past.hunt.results(100).saola).toBe(false);
     // It showed itself from afar all the same: a reason to come back.
     expect(past.events.of('snow:saola').map((e) => e.data.phase)).toEqual(['glimpse']);
+  });
+
+  it('has a pheasant that flies over good heaps, along the prints and never into a stone', () => {
+    let rows = 0;
+    let led = 0;
+    let calm = 0;
+    for (let seed = 0; seed < 80; seed++) {
+      for (const kind of SNOW_KINDS) {
+        const { piles, trails } = layOut(path, seed * 7919, kind);
+        const flight = flightOf(piles, trails);
+        expect(flight.feathers.length).toBeGreaterThanOrEqual(8);
+        expect(flight.feathers.length).toBeLessThanOrEqual(16);
+        const inside = piles.filter((p) => p.s > BIRD.from + 6 && p.s < BIRD.to);
+        for (const p of inside.filter(({ kind }) => kind === 'rock')) expect(Math.abs(flight.at(p.s) - p.d), `stone at ${p.s}, seed ${seed} ${kind}`).toBeGreaterThan(1.7);
+        for (const p of inside.filter(({ kind }) => kind === 'gift' || kind === 'gold' || kind === 'boost')) if (Math.abs(flight.at(p.s) - p.d) < 0.6) led++;
+        rows += new Set(inside.map((p) => Math.round(p.s / 40))).size;
+        // Whoever flies along has followed the prints as well.
+        for (const t of trails) if (t.from > BIRD.from && t.to < BIRD.to) expect(t.prints.filter((p) => Math.abs(flight.at(p.s) - p.d) < 1.7).length / t.prints.length).toBeGreaterThan(0.6);
+        // On most days a car can follow every one of its turns, and there is no leap on any.
+        let steep = 0;
+        for (let s = BIRD.from; s < BIRD.to; s += 2) steep = Math.max(steep, Math.abs(flight.at(s + 2) - flight.at(s)) / 2);
+        expect(steep).toBeLessThan(0.75);
+        if (steep < 0.36) calm++;
+      }
+    }
+    expect(led / rows).toBeGreaterThan(0.6);
+    expect(calm / (80 * SNOW_KINDS.length)).toBeGreaterThan(0.75);
+  });
+
+  it('gives feathers to those who fly along, without touching the multiplier, and nothing to those who do not', () => {
+    const along = run(7, 1700);
+    along.drive(BIRD.to + 5, (s) => along.hunt.flight.at(Math.max(BIRD.from, s + 1.6)));
+    const told = along.events.of('snow:bird').map((e) => e.data);
+    const { length } = along.hunt.flight.feathers;
+    expect(told.map((e) => e.phase)).toEqual(['rises', ...Array(length).fill('feather'), 'followed']);
+    expect(told.every((e) => e.phase === 'rises' || e.points === (e.phase === 'feather' ? POINTS.feather : POINTS.bird))).toBe(true);
+    // Whatever went into the chain came from the heaps and the prints.
+    const good = [...along.events.of('snow:pile'), ...along.events.of('snow:trail'), ...along.events.of('snow:man')].reduce((sum, e) => sum + e.data.points, 0);
+    expect(along.hunt.snapshot.points).toBe(good + length * POINTS.feather + POINTS.bird);
+
+    const aside = run(7, 1700);
+    aside.drive(BIRD.to + 5, (s) => (aside.hunt.flight.at(s + 1.6) > 0 ? -4.6 : 4.6));
+    expect(aside.events.of('snow:bird').map((e) => e.data.phase).filter((p) => p !== 'feather')).toEqual(['rises', 'left']);
+    expect(aside.events.of('snow:bird').at(-1)!.data.points).toBe(0);
+    // Whoever is put on the road behind it never hears of it.
+    const late = run(7, BIRD.to + 40);
+    late.drive(BIRD.to + 80, () => 0);
+    expect(late.events.of('snow:bird').filter((e) => e.data.phase !== 'rises' && e.data.phase !== 'left')).toHaveLength(0);
   });
 
   it('let a fair driver escape from the avalanche, and bury whoever stands still, who then can go on', () => {

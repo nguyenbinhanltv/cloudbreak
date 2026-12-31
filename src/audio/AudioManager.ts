@@ -681,6 +681,12 @@ export class AudioManager {
         else if (e.phase === 'hit') this.hit('heap', -3, null, 0.7);
         else this.cue('nearMiss', -10);
         break;
+      case 'snow:bird':
+        if (e.phase === 'rises') this.hit('wings', -4, null);
+        // Each one a little higher than the last.
+        else if (e.phase === 'feather') this.hit('feather', -9, null, 1 + 0.045 * (e.caught - 1));
+        else if (e.phase === 'followed') this.cue('trail', -7, 3, 0.6, 1.12);
+        break;
       case 'snow:saola':
         if (e.phase === 'met') {
           this.cueFree = 0;

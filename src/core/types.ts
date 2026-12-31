@@ -147,6 +147,8 @@ export interface GameEventMap {
   'snow:slide': { phase: 'loose' | 'hit' | 'dodged'; index: number; /** One of the small ones before the avalanche. */ early: boolean; s: number; points: number };
   /** One of the day has been done for the first time. */
   'snow:task': { task: DayTask };
+  /** The silver pheasant, and the feathers it loses. */
+  'snow:bird': { phase: 'rises' | 'feather' | 'followed' | 'left'; caught: number; of: number; points: number; s: number; d: number };
   'snow:saola': { phase: 'glimpse' | 'met'; points: number };
 }
 
