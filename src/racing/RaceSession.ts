@@ -146,7 +146,7 @@ export class RaceSession {
         }
         if (!body) {
           const model = await VehicleModel.load(this.assets, {
-            modelPath: vehicle.spec.modelPath, paintHex, detail, quality: this.renderer.quality,
+            modelPath: vehicle.spec.modelPath, paintHex, detail, quality: this.renderer.quality, snowed: vehicle.isPlayer && this.path.snowy,
           });
           body = { key, model };
           this.bodies.set(vehicle.id, body);
@@ -236,13 +236,13 @@ export class RaceSession {
 
   /** The snow of a new run, and the player's own hat back on the roof. */
   private dress(): void {
-    const { roof } = this.bodies.get(this.race.player.id)!.model;
-    this.snow?.start(this.race.hunt, roof);
+    const { model } = this.bodies.get(this.race.player.id)!;
+    this.snow?.start(this.race.hunt, model);
     const { hat } = this.race.config;
     if (hat) {
       this.hat ??= new RoofHat();
       this.hat.dress(hat);
-      this.hat.sit(roof, false);
+      this.hat.sit(model.roof, false);
     } else this.hat?.mesh.removeFromParent();
   }
 

@@ -10,13 +10,16 @@ export interface SnowCover {
   to: number;
 }
 
+/** What it looks like by day, as GLSL. */
+export const SNOW_COLOUR = 'vec3( 0.80, 0.83, 0.87 )';
+
 /**
  * Functions for all lit materials that define SNOW; part of the haze chunk, so they are known in every `main`. Needs AIR_COMMON.
  * A material that lays its snow itself defines SNOW_OWN before `lights_physical_fragment`, all others get SNOW_LAY.
  */
 export const SNOW_PARS = /* glsl */ `
 #ifdef SNOW
-	const vec3 SNOW_WHITE = vec3( 0.80, 0.83, 0.87 );
+	const vec3 SNOW_WHITE = ${SNOW_COLOUR};
 
 	/** How much has fallen at this height, 0..1. */
 	float snowDepth( float y ) {
