@@ -34,7 +34,7 @@ export class TelemetryPanel {
   readonly el: HTMLElement;
   private readonly bars: { throttle: StyleSlot; brake: StyleSlot; revs: StyleSlot; wheel: StyleSlot; side: StyleSlot; ahead: StyleSlot };
   private readonly names = { throttle: document.createTextNode(''), brake: document.createTextNode(''), wheel: document.createTextNode('') };
-  private readonly force = new Digits('0.0');
+  private readonly force = new Digits('0.0', 2);
   private readonly marks: HTMLElement[];
   private readonly last = document.createTextNode('');
   private readonly lastEl: HTMLElement;
