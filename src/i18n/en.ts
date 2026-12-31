@@ -214,6 +214,8 @@ export const en = {
       saola: 'Saola',
       met: 'Met',
       unseen: 'Not seen',
+      forPaint: (met: number, needed: number): string => `${met}/${needed} for a paint`,
+      newPaint: (name: string): string => `Paint: ${name}`,
       found: 'Out of the snow',
       nothing: 'Nothing but snow this time',
       toMedal: { gold: (n: string): string => `${points(n)} to gold`, silver: (n: string): string => `${points(n)} to silver`, bronze: (n: string): string => `${points(n)} to bronze` },
@@ -274,6 +276,8 @@ export const en = {
     garage: 'Garage',
     hat: 'Hat',
     noHat: 'No hat',
+    /** How to get a paint that is still locked. */
+    earn: (met: number, needed: number): string => `meet the saola in the snow, ${met}/${needed}`,
   },
   tracks: {
     title: 'Choose track',

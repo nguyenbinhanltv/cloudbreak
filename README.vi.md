@@ -128,7 +128,7 @@ Xe mang tên các loài vật của Việt Nam. Mỗi chiếc có dáng, tiếng
 - **Giải vô địch:** mỗi đèo một cuộc đua với cùng bảy đối thủ, chung một bảng điểm, cuối giải có lễ trao cúp.
 - **Thời tiết:** Bình minh vàng, Trưa nhiệt đới, Sáng nhiều mây, Hoàng hôn vàng, Đường mưa, Đêm sau mưa, Trên tầng mây, và Tuyết đầu mùa ở Ô Quy Hồ. Đường ướt hay có tuyết thì bám kém hơn.
 - **Huy chương và kỷ lục:** đường nào cũng có mốc thời gian cho huy chương vàng, bạc, đồng. Kỷ lục, giải đấu và cài đặt được lưu ngay trong trình duyệt của bạn, không cần tài khoản.
-- **Gara và chụp ảnh:** tám màu sơn cho mỗi xe, và một máy ảnh xoay tự do quanh xe.
+- **Gara và chụp ảnh:** tám màu sơn cho mỗi xe, màu thứ chín dành cho ai đã gặp sao la ba lần, và một máy ảnh xoay tự do quanh xe.
 - **Hai ngôn ngữ:** tiếng Việt và tiếng Anh, đổi được bất cứ lúc nào, kể cả khi đang tạm dừng giữa cuộc đua.
 
 <table>
