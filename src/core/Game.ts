@@ -6,7 +6,7 @@ import type { GraphicsPreset } from '../config/GraphicsConfig';
 import { PAINTS, VEHICLES } from '../config/VehicleConfig';
 import { t } from '../i18n';
 import { Championship } from '../racing/Championship';
-import { findOfDay, SAOLA_PAGE } from '../racing/finds';
+import { findOfDay, paintOpen, SAOLA_PAGE } from '../racing/finds';
 import { hatOfDay } from '../racing/hats';
 import type { RaceSession } from '../racing/RaceSession';
 import { taskDone, taskKey, tasksOfDay } from '../racing/dayTasks';
@@ -100,7 +100,7 @@ export class Game {
     this.limitTextures();
     this.catalog = buildCatalog(unfinished ? hasWorld : undefined);
     for (const [track, id] of Object.entries(save.weathers)) if (!this.hasWeather(id, track)) delete save.weathers[track];
-    for (const [car, id] of Object.entries(save.paints)) if (!PAINTS.some((p) => p.id === id)) delete save.paints[car];
+    for (const [car, id] of Object.entries(save.paints)) if (!this.hasPaint(id)) delete save.paints[car];
     this.config = this.validated(this.save.selection);
     this.championship = new Championship({ tracks: this.catalog.tracks, vehicles: VEHICLES, saved: save.championship, save: () => save.save() });
     this.loop = new GameLoop({ fixed: (dt) => this.fixed(dt), frame: (dt, alpha) => this.frame(dt, alpha) });
@@ -248,6 +248,10 @@ export class Game {
     return this.catalog.weathers.some((w) => w.id === id && (w.only?.includes(trackId) ?? true));
   }
 
+  private hasPaint(id: string): boolean {
+    return PAINTS.some((p) => p.id === id && paintOpen(p, this.save.finds));
+  }
+
   /** Old saves may name a car or track that no longer exists; names left empty take what fits the track. */
   private validated(c: RaceConfig): RaceConfig {
     const open = this.catalog.tracks.filter((t) => t.available);
@@ -257,7 +261,7 @@ export class Game {
       ...c,
       trackId: track.id,
       vehicleId: car.id,
-      paintId: car.id === c.vehicleId && PAINTS.some((p) => p.id === c.paintId) ? c.paintId : (this.save.paints[car.id] ?? car.paintId),
+      paintId: car.id === c.vehicleId && this.hasPaint(c.paintId) ? c.paintId : (this.save.paints[car.id] ?? car.paintId),
       weatherId: track.id === c.trackId && this.hasWeather(c.weatherId, track.id) ? c.weatherId : (this.save.weathers[track.id] ?? track.weather),
       mode: PLAYABLE_MODES.includes(c.mode) ? c.mode : 'quick',
       difficulty: DIFFICULTIES.includes(c.difficulty) ? c.difficulty : 'normal',

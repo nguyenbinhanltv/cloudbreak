@@ -389,6 +389,10 @@ export interface PaintCard {
   id: string;
   name: LocalText;
   hex: string;
+  /** A pearl: what the colour turns into where one looks along the body. */
+  edge?: string;
+  /** So many times the saola of the snow mode has to have been met first. */
+  saola?: number;
 }
 
 export interface TrackCard {

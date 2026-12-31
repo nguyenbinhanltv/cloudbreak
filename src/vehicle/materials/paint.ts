@@ -1,4 +1,5 @@
-import { Color, MeshPhysicalMaterial, type DataArrayTexture } from 'three';
+import { Color, MeshPhysicalMaterial, Vector4, type DataArrayTexture } from 'three';
+import { PAINTS } from '../../config/VehicleConfig';
 import { INFO_FRAGMENT_PARS, INFO_VERTEX, INFO_VERTEX_PARS, OCCLUSION } from './chunks';
 import { PATTERN } from './patterns';
 
@@ -8,6 +9,9 @@ export interface PaintMix {
   metalness: number;
   roughness: number;
   flake: number;
+  /** What a pearl turns into at a low angle; the same as `color` for all other paints. */
+  edge: Color;
+  pearl: number;
 }
 
 const hsl = { h: 0, s: 0, l: 0 };
@@ -23,6 +27,9 @@ export function mixPaint(hex: string, out: PaintMix): PaintMix {
   out.metalness = 0.66 * (1 - pale * 0.7) * (1 - white) * (1 - silver) + 0.86 * silver + 0.04 * white;
   out.roughness = 0.36 - 0.03 * silver + 0.1 * white;
   out.flake = 1 - 0.75 * white;
+  const edge = PAINTS.find((p) => p.hex === hex)?.edge;
+  out.edge.set(edge ?? hex);
+  out.pearl = edge ? 1 : 0;
   return out;
 }
 
@@ -40,13 +47,15 @@ export interface Paint {
 export function createPaint(patterns: DataArrayTexture, sparkle: boolean): Paint {
   const material = new MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.03 });
   const flake = { value: 0 };
+  const pearl = { value: new Vector4() };
   if (sparkle) material.defines = { ...material.defines, FLAKES: '' };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uPatterns = { value: patterns };
     shader.uniforms.uFlake = flake;
+    shader.uniforms.uPearl = pearl;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', INFO_VERTEX_PARS).replace('#include <uv_vertex>', INFO_VERTEX);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `${INFO_FRAGMENT_PARS}\nprecision highp sampler2DArray;\nuniform sampler2DArray uPatterns;\nuniform float uFlake;`)
+      .replace('#include <common>', `${INFO_FRAGMENT_PARS}\nprecision highp sampler2DArray;\nuniform sampler2DArray uPatterns;\nuniform float uFlake;\nuniform vec4 uPearl;`)
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `
@@ -63,6 +72,7 @@ float paintFacing = saturate( dot( normal, normalize( vViewPosition ) ) );
 float depthLoss = pow( 1.0 - paintFacing, 2.2 );
 vec3 deep = diffuseColor.rgb * diffuseColor.rgb / max( max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ), 1e-3 );
 diffuseColor.rgb = mix( diffuseColor.rgb, deep, 0.55 * depthLoss );
+diffuseColor.rgb = mix( diffuseColor.rgb, uPearl.rgb, uPearl.a * smoothstep( 0.12, 0.8, 1.0 - paintFacing ) );
 #ifdef FLAKES
 {
 	// A flake is a third of a millimetre wide. Further away the grain keeps about the size of a pixel, by blending two
@@ -100,6 +110,7 @@ ${OCCLUSION.replace('vPart.z', 'panelOpen')}`,
       material.metalness = mix.metalness;
       material.roughness = mix.roughness;
       flake.value = mix.flake;
+      pearl.value.set(mix.edge.r, mix.edge.g, mix.edge.b, mix.pearl);
     },
   };
 }

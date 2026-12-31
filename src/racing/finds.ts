@@ -1,3 +1,4 @@
+import type { PaintCard } from '../core/types';
 /** What the heaps of snow can hide, and the keepsake for whoever meets the saola. Names and pictures are in src/i18n/ and src/ui/findIcons.ts. */
 export const FINDS = [
   { id: 'li-xi', rare: false },
@@ -33,3 +34,7 @@ export type FindId = (typeof FINDS)[number]['id'] | DayFindId;
 export const SAOLA_PAGE = 'sao-la';
 export type AlbumId = FindId | typeof SAOLA_PAGE;
 export const ALBUM: readonly AlbumId[] = [...FINDS.map((f) => f.id), SAOLA_PAGE, ...DAY_FINDS];
+
+/** Some paints are earned by meeting the saola often enough. */
+export const meetings = (finds: Readonly<Record<string, number>>): number => finds[SAOLA_PAGE] ?? 0;
+export const paintOpen = ({ saola = 0 }: PaintCard, finds: Readonly<Record<string, number>>): boolean => meetings(finds) >= saola;
