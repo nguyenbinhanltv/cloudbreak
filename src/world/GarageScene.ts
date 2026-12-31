@@ -47,11 +47,15 @@ import { createRandom, getNoiseTexture } from './road/noise';
 import type { AsphaltTextures } from './road/asphaltMaterial';
 import { earlySurface, loadSurface } from './road/surfaces';
 import { buildTrophy, type Trophy } from './Trophy';
+import { GarageWinter } from './GarageWinter';
 
 const DOOR_Z = -7.6;
 /** How far the roller door is up. */
 const GAP = 2.05;
 const SUN = new Color(1, 0.72, 0.42);
+/** Colour of the ground outside, on a dry morning and under snow. */
+const DRY = new Color(0.15, 0.13, 0.11);
+const WHITE = new Color(0.27, 0.29, 0.34);
 
 /** A change of cars: the light goes for a moment, and as it comes back the next car rolls in and stops. Seconds, metres. */
 const DUSK = 0.17;
@@ -70,6 +74,8 @@ const POSES: Record<Pose, { angle: number; radius: number; height: number; aim: 
   garage: { angle: 0.82, radius: 7.7, height: 1.35, aim: 0.38, shift: 0, fov: 30 },
   podium: { angle: 0.6, radius: 10.4, height: 1.05, aim: 0.74, shift: 0.17, fov: 30 },
 };
+/** Winter: how much snow the car still carries. Whoever chooses a paint wants to see it. */
+const CARRIES: Record<Pose, number> = { menu: 0.55, cars: 0.45, garage: 0.16, podium: 0.55 };
 /**
  * On a phone the figures take half of the width: the car stands further off and more to the side. Alone in the garage it moves up,
  * out of the way of hats and paints: share of the height. Pixels of height as in styles.css.
@@ -97,6 +103,11 @@ export class GarageScene {
   private readonly carRoot = new Group();
   private floor!: Mesh;
   private motes!: Points;
+  private readonly view = new MeshBasicMaterial({ color: new Color(0.5, 0.5, 0.52), fog: false });
+  private readonly apron = new MeshBasicMaterial({ color: DRY.clone(), fog: false });
+  /** Null on a dry morning. */
+  private winter: GarageWinter | null = null;
+  private readonly carries = new Spring(CARRIES.menu, 1.4);
   private readonly owned: { dispose(): void }[] = [];
   /** What wears the concrete, with the repeats across and up. */
   private readonly walls: { material: MeshStandardMaterial; across: number; up: number }[] = [];
@@ -113,7 +124,7 @@ export class GarageScene {
   /** Parked with the front wheels turned a little towards the camera. */
   private telemetry = restingTelemetry(VEHICLES[0], -0.34);
   /** The car that comes next, and the seconds since the light began to go; after ROLL nothing moves any more. */
-  private next: { model: VehicleModel; spec: VehicleSpec } | null = null;
+  private next: { model: VehicleModel; spec: VehicleSpec; key: string } | null = null;
   /**
    * The car that has left. All cars are painted by the same programs, and three.js throws a program away with its last user: if this
    * one went before the next has been drawn, the graphics card would have to build them all again.
@@ -203,20 +214,22 @@ export class GarageScene {
   /** Swaps the car or its paint. Later calls win over slower earlier ones. Resolves when the car is there, before it has rolled in. */
   async show(spec: VehicleSpec, paintHex: string): Promise<void> {
     const { modelPath } = spec;
+    const snowed = this.winter !== null;
+    const key = `${modelPath}${snowed ? ' snowed' : ''}`;
     const ticket = ++this.wanted;
-    if (this.model && this.modelKey === modelPath) {
+    if (this.model && this.modelKey === key) {
       this.model.setPaint(paintHex);
       this.forget();
       return;
     }
-    const model = await VehicleModel.load(this.assets, { modelPath, paintHex, detail: 'showroom', quality: this.quality });
+    const model = await VehicleModel.load(this.assets, { modelPath, paintHex, detail: 'showroom', quality: this.quality, snowed });
     if (ticket !== this.wanted) {
       model.dispose();
       return;
     }
     model.setHeadlights(false);
     this.forget();
-    this.next = { model, spec };
+    this.next = { model, spec, key };
     // The first car has simply been there all the time.
     if (!this.model) {
       this.swap();
@@ -254,13 +267,13 @@ export class GarageScene {
   /** The cars trade places. */
   private swap(): void {
     if (!this.next) return;
-    const { model, spec } = this.next;
+    const { model, spec, key } = this.next;
     this.next = null;
     this.model?.root.removeFromParent();
     this.release();
     this.last = this.model;
     this.model = model;
-    this.modelKey = model.whole ? spec.modelPath : '';
+    this.modelKey = model.whole ? key : '';
     this.telemetry = restingTelemetry(spec, -0.34);
     this.outline(spec.dims);
     this.carRoot.add(model.root);
@@ -470,11 +483,9 @@ outgoingLight *= 1.0 - shade;
     rail.castShadow = true;
 
     // Outside: the pass at sunrise, painted once. Ridge behind ridge down to the sea.
-    const outsideTexture = own(new CanvasTexture(paintMorning()));
-    outsideTexture.colorSpace = SRGBColorSpace;
-    const outside = own(new MeshBasicMaterial({ map: outsideTexture, color: new Color(0.5, 0.5, 0.52), fog: false }));
-    add(new PlaneGeometry(44, 11), outside, 2, 2.4, DOOR_Z - 16).receiveShadow = false;
-    const apron = add(new PlaneGeometry(16, 15.5), own(new MeshBasicMaterial({ color: new Color(0.15, 0.13, 0.11), fog: false })), 0, 0.001, DOOR_Z - 7.9);
+    if (!this.view.map) this.paintView();
+    add(new PlaneGeometry(44, 11), own(this.view), 2, 2.4, DOOR_Z - 16).receiveShadow = false;
+    const apron = add(new PlaneGeometry(16, 15.5), own(this.apron), 0, 0.001, DOOR_Z - 7.9);
     apron.rotation.x = -Math.PI / 2;
     const random = createRandom(12);
 
@@ -493,6 +504,26 @@ outgoingLight *= 1.0 - shade;
     );
     this.motes = new Points(moteGeometry, moteMaterial);
     this.root.add(this.motes);
+  }
+
+  /** Snow outside, on the sill and on the next car that is shown, or a dry morning. */
+  setWinter(on: boolean): void {
+    if (on === (this.winter !== null)) return;
+    this.winter?.dispose();
+    this.winter = null;
+    if (on) {
+      this.winter = new GarageWinter(GAP, 3.5, this.quality.level === 'low');
+      this.winter.group.position.z = DOOR_Z;
+      this.root.add(this.winter.group);
+    }
+    this.apron.color.copy(on ? WHITE : DRY);
+    this.paintView();
+  }
+
+  private paintView(): void {
+    this.view.map?.dispose();
+    this.view.map = new CanvasTexture(paintMorning(this.winter ? SNOWY : MORNING));
+    this.view.map.colorSpace = SRGBColorSpace;
   }
 
   private buildLight(): void {
@@ -565,6 +596,9 @@ outgoingLight *= 1.0 - shade;
     const w = 1000 * this.aspect;
     this.camera.setViewOffset(w, 1000, -w * this.shift.value, 1000 * this.up.value, w, 1000);
     this.camera.updateMatrixWorld();
+    this.carries.update(CARRIES[this.pose], dt);
+    if (this.model && this.winter) this.model.snow.value = this.carries.value;
+    this.winter?.update(this.time);
     this.model?.update(dt, this.telemetry, this.camera.position);
     if (this.hat?.mesh.parent) this.hat.update(dt, this.telemetry);
     this.motes.position.x = Math.sin(this.time * 0.07) * 0.4;
@@ -610,13 +644,41 @@ outgoingLight *= 1.0 - shade;
     this.mirror.dispose();
     for (const { material } of this.walls) for (const t of [material.map, material.normalMap, material.roughnessMap]) t?.dispose();
     this.hat?.dispose();
+    this.winter?.dispose();
+    this.view.map?.dispose();
     for (const x of this.owned) x.dispose();
     this.scene.clear();
   }
 }
 
+interface View {
+  sky: readonly string[];
+  below: readonly string[];
+  /** Far to near, each with its foot. */
+  ridges: readonly (readonly [string, string])[];
+  /** The sun glitters on water. */
+  sea: boolean;
+  /** Snow on the upper slopes, far to near, or none. */
+  snow: readonly string[] | null;
+}
+const MORNING: View = {
+  sky: ['#5f86a6', '#9db4bf', '#e6cba6', '#f6bd80'],
+  below: ['#d9b48c', '#8d9c9c', '#4c7480', '#2c4f5c'],
+  ridges: [['#a9a9a8', '#e8c39a'], ['#7d8f94', '#d3b596'], ['#4a666b', '#a59d8c'], ['#1f3a38', '#4c5a50']],
+  sea: true,
+  snow: null,
+};
+/** The same place after a night of snow: white ridges over a sea of cloud. */
+const SNOWY: View = {
+  sky: ['#48658a', '#7690ae', '#b9b6bd', '#eebd92'],
+  below: ['#e6c3a6', '#b3bdce', '#8b9fba', '#6d86a6'],
+  ridges: [['#93a4bb', '#dcbfae'], ['#7d92af', '#b9b9c4'], ['#5f7898', '#9dabc0'], ['#2f445c', '#8296b0']],
+  sea: false,
+  snow: ['#d9cdd0', '#c6cbd8', '#aebdd2', '#8fa5c1'],
+};
+
 /** Sunrise over the sea: cool sky above, mist between the ridges, and trees along the edge of the nearest one. */
-function paintMorning(): HTMLCanvasElement {
+function paintMorning(view: View): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = 2048;
   c.height = 512;
@@ -627,7 +689,8 @@ function paintMorning(): HTMLCanvasElement {
     for (const [at, color] of stops) fill.addColorStop(at, color);
     return fill;
   };
-  g.fillStyle = gradient(0, horizon, [[0, '#5f86a6'], [0.4, '#9db4bf'], [0.74, '#e6cba6'], [1, '#f6bd80']]);
+  const at = (stops: readonly number[], colors: readonly string[]): (readonly [number, string])[] => stops.map((s, i) => [s, colors[i]] as const);
+  g.fillStyle = gradient(0, horizon, at([0, 0.4, 0.74, 1], view.sky));
   g.fillRect(0, 0, 2048, horizon);
   const random = createRandom(31);
   // Thin bars of cloud, lit from below.
@@ -647,9 +710,9 @@ function paintMorning(): HTMLCanvasElement {
   glow.addColorStop(1, 'rgba(255,200,140,0)');
   g.fillStyle = glow;
   g.fillRect(0, 0, 2048, horizon);
-  g.fillStyle = gradient(horizon, 512, [[0, '#d9b48c'], [0.12, '#8d9c9c'], [0.5, '#4c7480'], [1, '#2c4f5c']]);
+  g.fillStyle = gradient(horizon, 512, at([0, 0.12, 0.5, 1], view.below));
   g.fillRect(0, horizon, 2048, 512 - horizon);
-  for (let i = 0; i < 620; i++) {
+  for (let i = 0; i < (view.sea ? 620 : 0); i++) {
     const depth = random() ** 1.7;
     const y = horizon + 2 + depth * 150;
     const spread = 40 + depth * 260;
@@ -657,7 +720,7 @@ function paintMorning(): HTMLCanvasElement {
     g.fillRect(sunX + (random() + random() - 1) * spread, y, 8 + depth * 46, 1 + depth * 2.4);
   }
   /** `trees` is the height of the crowns along the skyline, 0 for a ridge too far away to show them. */
-  const ridge = (to: number, base: number, height: number, top: string, foot: string, seed: number, trees: number): void => {
+  const ridge = (to: number, base: number, height: number, top: string, foot: string, seed: number, trees: number, snow?: string): void => {
     const from = -60;
     const r = createRandom(seed);
     const p = [r() * 9, r() * 9, r() * 9, r() * 9];
@@ -665,20 +728,34 @@ function paintMorning(): HTMLCanvasElement {
     g.beginPath();
     g.moveTo(from, 512);
     let crown = 0;
+    const crest: [number, number][] = [];
     for (let x = from; x <= to; x += 2) {
       const u = (x - from) / (to - from);
       const fall = (1 - u) ** 0.8;
       const peak = Math.abs(Math.sin(x * 0.0041 + p[0]));
       const n = 0.5 + 0.34 * peak + 0.1 * Math.sin(x * 0.014 + p[1]) + 0.045 * Math.sin(x * 0.041 + p[2]) + 0.02 * Math.sin(x * 0.12 + p[3]);
       if (r() < 0.22) crown = r() * r() * trees;
-      g.lineTo(x, base + 30 - (height + 30) * n * fall - crown * Math.min(1, fall * 3));
+      crest.push([x, base + 30 - (height + 30) * n * fall - crown * Math.min(1, fall * 3)]);
+      g.lineTo(...crest[crest.length - 1]);
     }
     g.lineTo(to, 512);
     g.fill();
+    if (!snow) return;
+    // From the crest down, in tongues that follow the gullies.
+    g.fillStyle = snow;
+    g.beginPath();
+    for (const [x, y] of crest) g.lineTo(x, y - 0.5);
+    for (const [x, y] of crest.reverse()) {
+      const gully = 0.5 + 0.5 * Math.sin(x * 0.09 + p[1]) * Math.sin(x * 0.037 + p[2]);
+      g.lineTo(x, y + Math.max(0, base - y) * (0.12 + 0.5 * gully * gully) + (r() - 0.5) * 7);
+    }
+    g.fill();
   };
-  ridge(1240, horizon, 170, '#a9a9a8', '#e8c39a', 5, 0);
-  ridge(980, horizon + 14, 215, '#7d8f94', '#d3b596', 9, 0);
-  ridge(700, horizon + 60, 265, '#4a666b', '#a59d8c', 14, 5);
-  ridge(430, horizon + 150, 350, '#1f3a38', '#4c5a50', 21, 15);
+  const [far, further, near, nearest] = view.ridges;
+  const [s0, s1, s2, s3] = view.snow ?? [];
+  ridge(1240, horizon, 170, ...far, 5, 0, s0);
+  ridge(980, horizon + 14, 215, ...further, 9, 0, s1);
+  ridge(700, horizon + 60, 265, ...near, 14, 5, s2);
+  ridge(430, horizon + 150, 350, ...nearest, 21, 15, s3);
   return c;
 }

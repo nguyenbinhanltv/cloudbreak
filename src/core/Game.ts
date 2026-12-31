@@ -123,6 +123,7 @@ export class Game {
   async start(): Promise<void> {
     const { renderer, assets, save } = this;
     this.garage = new GarageScene(renderer.gl, assets, renderer.quality);
+    this.garage.setWinter(this.winter);
     await Promise.all([this.garage.load(), this.showInGarage(this.config.vehicleId, this.config.paintId)]);
     renderer.onResize((w, h) => this.garage.resize(w, h));
     // Before the menu exists: its keys never reach a listener that was added later, and sound may only start from one.
@@ -301,6 +302,11 @@ export class Game {
     const paint = PAINTS.find((p) => p.id === paintId) ?? PAINTS[0];
     void this.garage.wear(this.save.hat);
     await this.garage.show(spec, paint.hex);
+  }
+
+  /** Snow lies before the garage of whoever drove through it last, and always where the snow run is what people come for. */
+  private get winter(): boolean {
+    return host.framed || this.config.mode === 'snow';
   }
 
   // ── Flow ────────────────────────────────────────────────────────────────────────────────────────
@@ -491,6 +497,7 @@ export class Game {
     this.garage.setPose('menu');
     this.renderer.arrive();
     this.renderer.post.setGrade(GarageScene.grade);
+    this.garage.setWinter(this.winter);
     void this.showInGarage(this.config.vehicleId, this.config.paintId);
     this.ui.hideHUD();
     this.ui.showMenu();
