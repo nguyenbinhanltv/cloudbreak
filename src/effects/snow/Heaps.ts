@@ -9,6 +9,8 @@ import { GLINTS } from '../fx-glints';
 import type { SnowStage } from './stage';
 import { clodShape, heapShape, join, linear, lump, paint, snowMaterial } from './shapes';
 
+/** What looks out of a heap is up to this much larger from afar, so that it can be told what it is; at 20 metres it has its own size. */
+const LARGER = 0.4;
 /** Metres before and behind the car within which heaps are drawn. */
 const AHEAD = 260;
 const BEHIND = 60;
@@ -42,8 +44,8 @@ function splinters(count: number, height: number, width: number, seed: number, t
 }
 
 const stones = (): BufferGeometry => join([
-  paint(lump(1, 5, 0.6).scale(0.46, 0.44, 0.4), linear('#4d4a47')),
-  paint(lump(1, 9, 0.6).scale(0.3, 0.3, 0.33).translate(0.42, -0.08, 0.16), linear('#5b5753')),
+  paint(lump(1, 5, 0.6).scale(0.46, 0.44, 0.4), linear('#2f2c2a')),
+  paint(lump(1, 9, 0.6).scale(0.3, 0.3, 0.33).translate(0.42, -0.08, 0.16), linear('#3b3733')),
 ]);
 
 interface Hint {
@@ -57,8 +59,9 @@ interface Hint {
 const HINTS: Record<PileKind, Hint> = {
   gift: { shape: () => present(RED, GOLD), material: () => new MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), lift: 0.6, size: 1 },
   gold: { shape: () => present(GOLD, RED), material: () => new MeshStandardMaterial({ vertexColors: true, roughness: 0.26, metalness: 0.75, emissive: '#6a4208', emissiveIntensity: 0.5 }), lift: 0.64, size: 1.15 },
-  boost: { shape: () => splinters(5, 0.75, 0.13, 0.4, linear('#ff9a26')), material: () => new MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: '#ff7a10', emissiveIntensity: 1.5 }), lift: 0.44, size: 1 },
-  ice: { shape: () => splinters(6, 0.8, 0.12, 1.3, linear('#7fc4e8')), material: () => new MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.1, emissive: '#1c5d8c', emissiveIntensity: 0.35, flatShading: true }), lift: 0.4, size: 1 },
+  // Both are dark by themselves: in the beam of the headlights a light tint turns as white as the snow around it.
+  boost: { shape: () => splinters(5, 0.86, 0.17, 0.4, linear('#d2500a')), material: () => new MeshStandardMaterial({ vertexColors: true, roughness: 0.45, emissive: '#ff6a08', emissiveIntensity: 1.3 }), lift: 0.44, size: 1 },
+  ice: { shape: () => splinters(6, 0.9, 0.15, 1.3, linear('#1d6fae')), material: () => new MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.1, emissive: '#0f5596', emissiveIntensity: 0.4, flatShading: true }), lift: 0.4, size: 1 },
   rock: { shape: stones, material: () => new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }), lift: 0.66, size: 1 },
 };
 const KINDS = Object.keys(HINTS) as PileKind[];
@@ -213,7 +216,7 @@ export class Heaps {
       const alive = p.kind === 'boost' || p.kind === 'gold' ? 1 + 0.05 * Math.sin(time * 5 + p.turn) : 1;
       dummy.position.y += lift * p.size;
       dummy.rotation.set(0.34, p.turn, 0.42, 'YXZ');
-      dummy.scale.setScalar(size * p.size * alive);
+      dummy.scale.setScalar(size * p.size * alive * (1 + LARGER * Math.min(1, Math.max(0, (p.s - s - 20) / 60))));
       dummy.updateMatrix();
       put(p.kind);
     }
