@@ -110,6 +110,7 @@ export class Game {
       this.session?.onEvent(name, payload);
       feel(name, payload, this.session?.race.player.id);
     });
+    this.events.on('snow:man', ({ phase, hat }) => phase === 'worn' && save.keepHat(hat));
     this.events.on('snow:saola', ({ phase }) => {
       if (phase === 'met' && !motion.reduced) this.wonder = FLOW.wonder;
     });
@@ -139,6 +140,8 @@ export class Game {
       championship: this.championship,
       records: (trackId, mode, vehicleId) => save.record(trackId, mode, vehicleId),
       finds: save.finds,
+      hats: save.hats,
+      hat: () => save.hat,
       bestOfDay: (day) => save.bestOf(day),
       logOfDay: (day) => save.logOf(day),
       actions: {
@@ -151,7 +154,14 @@ export class Game {
         pause: () => this.pause(),
         respawn: () => this.onAction('respawn'),
         previewVehicle: (vehicleId, paintId) => void this.showInGarage(vehicleId, paintId),
-        showWinner: (vehicleId, paintHex) => void this.garage.show(VEHICLES.find((v) => v.id === vehicleId) ?? VEHICLES[0], paintHex),
+        showWinner: (vehicleId, paintHex) => {
+          void this.garage.wear(null);
+          void this.garage.show(VEHICLES.find((v) => v.id === vehicleId) ?? VEHICLES[0], paintHex);
+        },
+        wearHat: (hat) => {
+          save.wear(hat);
+          void this.garage.wear(save.hat, true);
+        },
         setGarage: (pose) => this.garage.setPose(pose),
         applySettings: (settings) => this.applySettings(settings),
         photoMode: (on) => this.setPhoto(on),
@@ -257,6 +267,7 @@ export class Game {
    * A tab in which nothing was chosen stores nothing: another one may have moved on.
    */
   private keepSelection(c: RaceConfig): void {
+    this.save.store();
     const choices = this.choices(c);
     if (choices === this.kept) return;
     this.kept = choices;
@@ -276,6 +287,7 @@ export class Game {
   private async showInGarage(vehicleId: string, paintId: string): Promise<void> {
     const spec = VEHICLES.find((v) => v.id === vehicleId) ?? VEHICLES[0];
     const paint = PAINTS.find((p) => p.id === paintId) ?? PAINTS[0];
+    void this.garage.wear(this.save.hat);
     await this.garage.show(spec, paint.hex);
   }
 
@@ -309,7 +321,7 @@ export class Game {
 
   private async enter(request: RaceConfig): Promise<void> {
     // Every race draws its rivals anew; driving the same one again (restart) keeps them.
-    const config = (this.config = { ...request, draw: request.draw ?? (request.daily ? drawOfDay(request.daily) : Math.floor(Math.random() * 1e9)) });
+    const config = (this.config = { ...request, hat: this.save.hat, draw: request.draw ?? (request.daily ? drawOfDay(request.daily) : Math.floor(Math.random() * 1e9)) });
     const ticket = ++this.ticket;
     this.stage = 'loading';
     this.setPaused(false);
@@ -463,6 +475,7 @@ export class Game {
     this.loop.timeScale = 1;
     this.audio.stopRace();
     this.audio.menuAmbience(true);
+    this.save.store();
     this.garage.setPose('menu');
     this.renderer.arrive();
     this.renderer.post.setGrade(GarageScene.grade);
@@ -544,6 +557,7 @@ export class Game {
     const results = race.results(previous, isRecord);
     if (config.mode === 'championship') this.championship.submit(results);
     const { hunt } = results;
+    this.save.store();
     if (hunt) {
       hunt.duel = config.duel?.points;
       hunt.card = this.session!.postcard(hunt);

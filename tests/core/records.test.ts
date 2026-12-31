@@ -247,6 +247,35 @@ describe('what the snow has given back', () => {
     expect(new SaveData(small).runOf('2027-01-05')).toEqual(run);
   });
 
+  it('keeps every hat once, and the one on the roof', () => {
+    const store = memory();
+    const save = new SaveData(store);
+    save.wear('cone');
+    expect(save.hat).toBeNull();
+    save.keepHat('cone');
+    // Nothing is stored in the middle of a run.
+    expect(new SaveData(store).hats).toEqual([]);
+    save.store();
+    save.keepHat('beanie');
+    save.keepHat('cone');
+    save.wear('cone');
+    expect([new SaveData(store).hats, new SaveData(store).hat]).toEqual([['cone', 'beanie'], 'cone']);
+    // Two tabs: both hats stay, and the last choice counts.
+    const other = new SaveData(store);
+    other.keepHat('pot');
+    other.wear('pot');
+    save.keepHat('party');
+    save.save();
+    expect([save.hats, save.hat]).toEqual([['cone', 'beanie', 'party', 'pot'], 'pot']);
+    save.wear(null);
+    other.save();
+    expect([new SaveData(store).hats.length, new SaveData(store).hat]).toEqual([4, null]);
+    // Saves from before there were hats, and broken ones.
+    expect([new SaveData(memory('{"finds":{"khen":1}}')).hats, new SaveData(memory('{"finds":{"khen":1}}')).hat]).toEqual([[], null]);
+    const odd = new SaveData(memory('{"hats":["cone","crown",3,"cone"],"hat":"party"}'));
+    expect([odd.hats, odd.hat]).toEqual([['cone'], null]);
+  });
+
   it('is not lost to a second tab, an old save or a broken one', () => {
     const store = memory();
     const one = new SaveData(store);
