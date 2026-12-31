@@ -466,6 +466,13 @@
 
 /* Facts in one line, parted by thin uprights. */
 :is(.pause-status, .result-facts, .result-best, .lower-facts, .lower-region, .loading-head p, .lower-result) { flex-wrap: wrap; }
+/* Every fact brings its upright, and what stands left of the text is cut away: so no second line begins with one. */
+:is(.result-facts, .result-best) {
+  --apart: calc(34 * var(--u) + 1px);
+  margin-left: calc(-1 * var(--apart));
+  clip-path: inset(-1em -1em -1em calc(var(--apart) - 3px));
+}
+:is(.result-facts, .result-best) > span:first-child::before,
 :is(.pause-status, .result-facts, .result-best, .lower-facts, .loading-head p, .lower-result) > span + span::before {
   content: '';
   display: inline-block;
@@ -1084,6 +1091,8 @@
   .result-best { margin-top: 0; }
   .result-card { right: calc(var(--edge-r) + 41% + 14 * var(--k)); bottom: calc(max(calc(18 * var(--k)), var(--inset-b)) + 44px + 74 * var(--k)); width: 15%; }
   .page-results:has(.result-card button) .award { max-width: calc(236 * var(--k)); }
+  /* All three fit beside the postcard without their names, which are only read aloud. The line above says which one comes next. */
+  .page-results:has(.result-card button) .medal-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .vn .result-card button { padding: calc(4 * var(--k)) calc(4 * var(--k)) calc(1 * var(--k)); }
   .duel-text { top: var(--edge-y); width: 62%; transform: none; }
   .duel-title .rival { width: calc(26 * var(--k)); margin-right: calc(9 * var(--k)); }

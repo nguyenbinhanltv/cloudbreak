@@ -24,7 +24,7 @@ const EASY: readonly DayTask[] = [{ id: 'heaps', need: 15 }, { id: 'trails', nee
 const MIDDLE: readonly DayTask[] = [{ id: 'chain', need: 3 }, { id: 'treasures', need: 2 }, { id: 'points', need: 8000 }, { id: 'escape', need: 1 }, { id: 'things', need: 9 }, { id: 'trails', need: 3 }];
 const HARD: readonly DayTask[] = [{ id: 'chain', need: 4 }, { id: 'saola', need: 1 }, { id: 'points', need: 10000 }, { id: 'chain', need: 5 }];
 /** What only such a day has enough of. */
-const OF_KIND: Partial<Record<SnowKind, DayTask>> = { gold: { id: 'treasures', need: 5 }, restless: { id: 'dodge', need: 13 }, trails: { id: 'trails', need: 6 } };
+const OF_KIND: Partial<Record<SnowKind, DayTask>> = { gold: { id: 'treasures', need: 5 }, restless: { id: 'dodge', need: 15 }, trails: { id: 'trails', need: 6 } };
 
 /** The first one from place `n` on that is none of `not` and does not ask for the same thing as the others of the day. */
 const pick = (list: readonly DayTask[], n: number, others: readonly DayTask[], not: readonly DayTask[] = []): DayTask =>
