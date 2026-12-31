@@ -44,6 +44,7 @@ export class GamepadRumble {
   constructor(private readonly pad: () => Gamepad | null) {}
 
   onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K], me: VehicleId | undefined): void {
+    if (name.startsWith('snow:')) return this.snow(name, payload);
     if (!('vehicle' in payload) || payload.vehicle !== me) return;
     if (name === 'collision') {
       const hard = clamp01((payload as GameEventMap['collision']).impact / 12);
@@ -95,6 +96,19 @@ export class GamepadRumble {
     } catch {
       // It ends by itself in a moment.
     }
+  }
+
+  /** The snow run: what a phone buzzes for, with two motors. */
+  private snow(name: GameEventName, payload: GameEventMap[GameEventName]): void {
+    if (name === 'snow:pile') {
+      if ((payload as GameEventMap['snow:pile']).kind === 'rock') this.strike(1, 0.6, 0.25);
+      else this.strike(0.15, 0.35, 0.09);
+    } else if (name === 'snow:avalanche') {
+      const { phase } = payload as GameEventMap['snow:avalanche'];
+      if (phase !== 'close') this.strike(phase === 'escaped' ? 0.5 : 1, 0.6, 0.35);
+    } else if (name === 'snow:man' && (payload as GameEventMap['snow:man']).phase === 'hit') this.strike(0.5, 0.5, 0.15);
+    else if (name === 'snow:omen' && (payload as GameEventMap['snow:omen']).phase === 'crack') this.strike(0.6, 0.3, 0.3);
+    else if (name === 'snow:dig') this.strike(0.3, 0.4, 0.1);
   }
 
   /** The harder of two blows counts. */

@@ -118,7 +118,7 @@ export class Game {
       this.ui.onEvent(name, payload);
       this.audio.onEvent(name, payload);
       this.session?.onEvent(name, payload);
-      if (!this.save.settings.vibration) return;
+      if (FEATURE_FLAGS.F10_FEEDBACK && !this.save.settings.vibration) return;
       const me = this.session?.race.player.id;
       feel(name, payload, me);
       this.rumble?.onEvent(name, payload, me);

@@ -84,6 +84,20 @@ describe('the gamepad', () => {
     expect(sent.length).toBeLessThan(8);
   });
 
+  it('feels rocks and the avalanche in the snow', () => {
+    const { sent, rumble } = setup();
+    rumble.onEvent('snow:pile', { vehicle: 0, kind: 'rock' } as never, 0);
+    rumble.update(1 / 60, moving());
+    expect(sent[0]).toMatchObject({ strongMagnitude: 1 });
+    rumble.update(1 / 60, null);
+    rumble.onEvent('snow:avalanche', { phase: 'close' } as never, 0);
+    for (let i = 0; i < 10; i++) rumble.update(1 / 60, moving());
+    expect(sent.length).toBe(1);
+    rumble.onEvent('snow:avalanche', { phase: 'buried' } as never, 0);
+    rumble.update(1 / 60, moving());
+    expect(sent.length).toBe(2);
+  });
+
   it('does not give a blow from before a pause once more', () => {
     const { sent, rumble } = setup();
     const car = moving();
