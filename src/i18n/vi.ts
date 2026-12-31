@@ -172,6 +172,11 @@ export const vi: Messages = {
     trailLost: 'Mất dấu',
     waits: 'Có gì đó đang đợi trước vạch đích',
     glimpse: 'Có gì đó đang nhìn bạn từ sườn núi',
+    bird: 'Gà lôi trắng!',
+    birdAbout: 'Bám theo đi, nó biết đường',
+    feathers: (n, of) => `Lông gà lôi ${n}/${of}`,
+    birdThanks: 'Nó đã dẫn bạn qua đoạn vắng',
+    birdGone: 'Gà lôi bay mất rồi',
     lessons: {
       gift: 'Đống có ruy băng: tông vào',
       rock: 'Đá sẫm màu: tránh ra',

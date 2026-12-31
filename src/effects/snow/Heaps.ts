@@ -171,7 +171,7 @@ export class Heaps {
     else this.flying.push({ kind: 'ice', at: new Vector3(at.x, at.y + 0.4, at.z), v: new Vector3(vx * 0.8, 3, vz * 0.8), age: 0, turn: pile.turn });
   }
 
-  private sparkle(at: { x: number; y: number; z: number }, vx: number, vz: number, count: number): void {
+  sparkle(at: { x: number; y: number; z: number }, vx: number, vz: number, count: number): void {
     const { glints, amount } = this.stage;
     const n = glints.next;
     for (let i = 0; i < count * (0.4 + 0.6 * amount); i++) {

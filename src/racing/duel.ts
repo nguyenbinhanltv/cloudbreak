@@ -5,7 +5,7 @@ import { kindOfDay, SNOW_KINDS, type SnowKind } from './snowKinds';
  * Number of the rules that lay out the snow and count the points. A link says which it was made with, because another
  * layout under the same number would be another snow. tests/race/duel.test.ts notices a change and asks for the next one.
  */
-export const RULES = 4;
+export const RULES = 5;
 /** The first number under which the heaps, prints and slides lie as they do now. Since 2 a snowman stands among them as well. */
 const SAME = 1;
 /** The same for restless days: since then a second avalanche comes, with slides of its own. */

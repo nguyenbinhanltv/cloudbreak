@@ -7,6 +7,7 @@ import { Coat } from './Coat';
 import { Front } from './Front';
 import { Heaps } from './Heaps';
 import { Omen } from './Omen';
+import { Pheasant } from './Pheasant';
 import { Prints } from './Prints';
 import { Saola } from './Saola';
 import { Slides } from './Slides';
@@ -24,6 +25,7 @@ export class SnowScene {
   private readonly man: Snowman;
   private readonly coat: Coat;
   private readonly saola = new Saola();
+  private readonly bird: Pheasant;
   /** Only made in the week of Tết. */
   private blossom: Blossom | null = null;
   private hunt: SnowHunt | null = null;
@@ -48,7 +50,8 @@ export class SnowScene {
     this.prints = new Prints(path, stage.uniforms);
     this.front = new Front(path, stage);
     this.omen = new Omen(path, stage, Math.round(22 + 26 * stage.amount), heightAt);
-    this.group.add(this.heaps.group, this.slides.group, this.prints.group, this.front.mesh, this.omen.mesh, this.man.root, this.saola.root);
+    this.bird = new Pheasant(path, this.heaps, stage);
+    this.group.add(this.bird.group, this.heaps.group, this.slides.group, this.prints.group, this.front.mesh, this.omen.mesh, this.man.root, this.saola.root);
     scene.add(this.group);
   }
 
@@ -64,6 +67,7 @@ export class SnowScene {
     this.prints.start(hunt?.trails ?? [], hunt?.kind === 'night' ? 1.7 : 1);
     this.front.start();
     this.man.start(hunt, car?.roof ?? null);
+    this.bird.start(hunt?.flight ?? null, hunt?.kind === 'night' ? 2.4 : 1);
     this.coat.start(hunt && car ? car.snow : null);
     this.omen.start(hunt?.kind === 'night');
     if (hunt?.tet && !this.blossom) this.group.add((this.blossom = new Blossom(this.path, this.stage, this.detail.heaps, this.heightAt)).group);
@@ -83,7 +87,11 @@ export class SnowScene {
       this.front.shake(player, event.payload.side, event.payload.phase === 'free');
       if (event.payload.phase === 'free') this.coat.dugOut();
     }
-    else if (event.name === 'snow:omen') this.omen[event.payload.phase === 'birds' ? 'rouse' : 'crack']();
+    else if (event.name === 'snow:bird') {
+      const { phase, s, d } = event.payload;
+      if (phase === 'rises') this.bird.rise(player);
+      else if (phase === 'feather') this.bird.catch(s, d, player.velocity);
+    } else if (event.name === 'snow:omen') this.omen[event.payload.phase === 'birds' ? 'rouse' : 'crack']();
     else if (event.name === 'snow:avalanche') {
       const { phase } = event.payload;
       if (phase === 'buried') this.front.bury(player.position.x, player.position.y, player.position.z);
@@ -117,6 +125,7 @@ export class SnowScene {
     this.omen.update(dt);
     if (hunt.tet) this.blossom?.update(s);
     this.man.update(dt, player);
+    this.bird.update(dt, player);
     this.coat.update(dt, player);
     this.saola.update(dt, player.position);
   }
@@ -146,13 +155,13 @@ export class SnowScene {
   /** Everything once in front of the camera, so that no shader is made and no buffer sent for the first time during the run. */
   showAll(at: Vector3): void {
     if (!this.hunt) return;
-    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man]) part.showAll(at);
+    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.bird]) part.showAll(at);
     this.blossom?.showAll(at);
     this.saola.place(at.x, at.y, at.z, 0);
   }
 
   dispose(): void {
-    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.saola]) part.dispose();
+    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.saola, this.bird]) part.dispose();
     this.blossom?.dispose();
     this.group.removeFromParent();
   }
