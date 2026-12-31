@@ -147,8 +147,8 @@ no rule of it counts; with all of them off, a race ends to the last digit as it 
 - **Car setup** (`setup/`): four dials of five places for each car, rims and a livery, stored under `vetnang.setup.v1`. `tuned(spec, setup)` makes a copy of
   the car with other numbers, and is the very same object while every dial stands in the middle. A dial at its end moves a lap by less than a hundredth, less
   than the choice of the car, so records keep one table. The field of rivals is drawn by the car as it left the works. On the snow, which is the same for
-  everybody, only the looks count. The livery is drawn by the paint from where a point lies on the car, and rims are a row in the table of the parts: neither
-  needs a picture, a draw call or a new program.
+  everybody, only the looks count. The livery is drawn by the paint, and by the parts where they are painted, from where a point lies on the car, and rims
+  are a row in the table of the parts: neither needs a picture or a draw call, and choosing another compiles nothing.
 - **Weather that changes** (`dynamic-weather/`): two more weathers with ids of their own, `coming-rain` and `nightfall`, each made of two of the common
   ones (`changes.ts`). A `Forecast` knows only the race clock and the draw of the race, so everybody drives in the same rain and a restart begins under the
   first sky. The world is loaded with both: `WeatherSystem.follow(forecast)` blends their numbers in place, the dome holds two skies, and `EnvironmentMix`
