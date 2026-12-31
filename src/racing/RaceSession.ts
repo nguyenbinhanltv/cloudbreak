@@ -240,7 +240,12 @@ export class RaceSession {
     if (this.race) this.snow?.onEvent(name, payload, this.race.player.telemetry);
     this.photographer?.onEvent(name, payload);
     if (name === 'snow:pile' && (payload as GameEventMap['snow:pile']).kind === 'rock') this.chase.hit(9);
-    else if (name === 'snow:avalanche' && (payload as GameEventMap['snow:avalanche']).phase === 'buried') this.chase.hit(14);
+    else if (name === 'snow:avalanche') {
+      const { phase } = payload as GameEventMap['snow:avalanche'];
+      if (phase === 'buried') this.chase.hit(14);
+      // The wind of it pushes the car out of the picture's middle and lets go.
+      else if (phase !== 'start') this.chase.kick(phase === 'close' ? 2.6 : 1.6);
+    }
     else if (name === 'snow:man' && (payload as GameEventMap['snow:man']).phase === 'hit') this.chase.hit(6);
     else if (name === 'snow:dig') this.chase.hit((payload as GameEventMap['snow:dig']).phase === 'free' ? 5 : 2.5);
     else if (name === 'snow:omen' && (payload as GameEventMap['snow:omen']).phase === 'crack') this.chase.hit(5);

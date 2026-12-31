@@ -60,6 +60,8 @@ export class SnowHUD {
   private low = false;
   private past = false;
   private shownFrost = -1;
+  /** 0..1 of the snow on the lens. */
+  private breath = 0;
   private chased = false;
   private buried = false;
   /** Under the snow: which way to turn the wheel next, and how far the car is out. */
@@ -117,6 +119,7 @@ export class SnowHUD {
     this.past = false;
     this.goalEl.dataset.past = '';
     this.chased = this.buried = false;
+    this.breath = 0;
     this.mirror.dataset.on = this.white.dataset.on = this.digEl.dataset.on = '';
   }
 
@@ -182,18 +185,22 @@ export class SnowHUD {
     const lost = s.trails + s.left < s.needed;
     if ((this.corner.dataset.lost === '1') !== lost) this.corner.dataset.lost = lost ? '1' : '';
 
-    const chased = s.gap !== null;
+    // It stays in the mirror until it lies still: the metres run away from it.
+    const gap = s.gap ?? s.fled;
+    const chased = gap !== null;
     if (chased !== this.chased) {
       this.chased = chased;
       this.mirror.dataset.on = chased ? '1' : '';
     }
-    if (s.gap !== null) {
-      this.metres.set(Math.round(s.gap));
-      this.bar.transform(reveal(1 - s.gap / 80));
-      const close = s.gap < 20 ? '1' : '';
+    if (gap !== null) {
+      this.metres.set(Math.round(gap));
+      this.bar.transform(reveal(1 - gap / 80));
+      const close = s.gap !== null && gap < 20 ? '1' : '';
       if (this.mirror.dataset.close !== close) this.mirror.dataset.close = close;
     }
-    const frost = Math.round(Math.max(0, s.danger - 0.35) * 1.5 * FROST);
+    // Its breath stays on the lens for a moment after it has gone.
+    this.breath = Math.max(s.danger, this.breath - dt / 0.9);
+    const frost = Math.round(Math.max(0, this.breath - 0.35) * 1.5 * FROST);
     if (frost !== this.shownFrost) {
       this.shownFrost = frost;
       this.frost.style.opacity = String(Math.min(1, frost / FROST));

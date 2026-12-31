@@ -211,7 +211,9 @@ export interface HuntSnapshot {
   left: number;
   /** Metres between the avalanche and the car, null while none is coming. */
   gap: number | null;
-  /** 0..1 how close that is. */
+  /** Metres to an avalanche that the car has got away from, until it lies still. Null otherwise. */
+  fled: number | null;
+  /** 0..1 how close the one that comes is. */
   danger: number;
   /** The car is under the snow, and 0..1 how far it is out again. */
   buried: boolean;
