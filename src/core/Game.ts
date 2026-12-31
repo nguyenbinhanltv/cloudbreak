@@ -205,7 +205,11 @@ export class Game {
     });
     this.loop.start();
     // Fetched while the player looks at the menu. If that fails, the race asks again and says so.
-    setTimeout(() => void raceCode().catch(() => undefined).then(() => this.garage.settle()), 1500);
+    setTimeout(() => {
+      const code = raceCode();
+      void code.then(({ bakeFxAhead }) => bakeFxAhead()).catch(() => undefined);
+      void code.catch(() => undefined).then(() => this.garage.settle());
+    }, 1500);
   }
 
   /** Buttons of a gamepad send no event that could start the sound. Whether they are allowed to is up to the browser. */

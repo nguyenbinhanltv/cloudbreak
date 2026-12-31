@@ -54,6 +54,7 @@ Download for a whole track, shared files included: aim for 45 MB. On High the si
 - Files that only tools and preview pages use (`public/tracks/`, the list at the top of `vite.config.ts`, and what `tools/ktx2.json` calls unused) stay out of the build. `tests/core/assetList.test.ts` fails when a track names one of them.
 - Nothing may wait for ever. A download is given up when the server has been silent for 25 seconds, code after 30 (`src/core/patience.ts`), a font after 3. What is missing gets a stand-in, the player is told, and the next race asks again. Within one loading a file that did not come is not waited for a second time.
 - The loading bar follows the parts of `EnvironmentManager` and, inside a part, the bytes that have arrived (`AssetManager.traffic`).
+- What is the same for every race is made once, and ahead of the first one: the pictures of smoke, mist and leaves (`src/effects/fx-atlas.ts`, 0.3 s of work on an M4) are computed in pieces of a few milliseconds while the player looks at the menu. A race that comes earlier does the rest at once.
 
 ## Graphics levels
 

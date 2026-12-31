@@ -10,7 +10,8 @@ import {
 
 /**
  * Everything the effects draw comes from one 1024 x 1024 atlas and one small tiling noise texture, both computed
- * here at start-up. All channels are linear data, no colours.
+ * here, once for all races. All channels are linear data, no colours. That is a third of a second of work on a fast machine,
+ * so every function that does a share of it stops now and then (`yield`), and the menu fits the pieces between its pictures.
  *
  *   y   0..255   smoke puffs, 4 variants, light from the right / top / left / bottom
  *   y 256..511   the same puffs, light from the front / back, thickness, cavity
@@ -49,10 +50,13 @@ const to8 = (v: number): number => Math.round(clamp01(v) * 255);
 
 // ------------------------------------------------------------------ smoke
 
+/** A share of the work: every `yield` is a place where it can wait for the next picture on the screen. */
+type Work<T = void> = Generator<void, T>;
+
 const VOL = 64;
 
 /** Tiling 3D cellular noise in three octaves, high at the feature points: the cauliflower shape of smoke. */
-function billowVolume(random: () => number): Float32Array {
+function* billowVolume(random: () => number): Work<Float32Array> {
   const out = new Float32Array(VOL * VOL * VOL);
   const near = new Float32Array(out.length);
   const mask = VOL - 1;
@@ -65,6 +69,7 @@ function billowVolume(random: () => number): Float32Array {
     near.fill(1);
     // Only points closer than one cell count, so each point visits its own surroundings.
     for (let k = 0; k < period ** 3; k++) {
+      if (k % (period ** 3 / 8) === 0) yield;
       const px = ((k % period) + random()) * cell;
       const py = ((Math.floor(k / period) % period) + random()) * cell;
       const pz = (Math.floor(k / (period * period)) + random()) * cell;
@@ -117,7 +122,7 @@ const glow = (depth: number): number => GLOW[Math.min(1023, (depth * 64) | 0)];
  * Builds one puff as a small density volume, lets light into it from six sides, and flattens the result as seen
  * from the front. The shader can then light the flat sprite from any direction as if it had a volume.
  */
-function bakePuff(data: Uint8Array, tile: number, volume: Float32Array, random: () => number): void {
+function* bakePuff(data: Uint8Array, tile: number, volume: Float32Array, random: () => number): Work {
   const n = PUFF / 2;
   const nz = n / 2;
   const density = new Float32Array(n * n * nz);
@@ -132,6 +137,7 @@ function bakePuff(data: Uint8Array, tile: number, volume: Float32Array, random: 
   const oz = random() * VOL;
   const scale = 25;
   for (let z = 0, i = 0; z < nz; z++) {
+    if (z % 3 === 0) yield;
     const pz = ((z + 0.5) / nz) * 2 - 1;
     for (let y = 0; y < n; y++) {
       const py = ((y + 0.5) / n) * 2 - 1;
@@ -181,17 +187,28 @@ function bakePuff(data: Uint8Array, tile: number, volume: Float32Array, random: 
   const columns = (visit: (start: number) => void): void => {
     for (let z = 0; z < nz; z++) for (let x = 0; x < n; x++) visit(z * n * n + x);
   };
-  const layers = (visit: (start: number) => void): void => {
-    for (let i = 0; i < n * n; i++) visit(i);
+  /** A quarter of them: lines through the depth of the volume jump about in memory. */
+  const layers = (quarter: number, visit: (start: number) => void): void => {
+    const count = (n * n) / 4;
+    for (let i = quarter * count; i < (quarter + 1) * count; i++) visit(i);
   };
   sweep(depth[0], -1, n, (v) => rows((s) => v(s + n - 1)), voxel); // right, +x
+  yield;
   sweep(depth[1], -n, n, (v) => columns((s) => v(s + n * (n - 1))), voxel); // top, +y
+  yield;
   sweep(depth[2], 1, n, rows, voxel); // left
+  yield;
   sweep(depth[3], n, n, columns, voxel); // bottom
-  sweep(depth[4], -n * n, nz, (v) => layers((s) => v(s + n * n * (nz - 1))), voxelZ); // front, +z towards the viewer
-  sweep(depth[5], n * n, nz, layers, voxelZ); // back
+  yield;
+  for (let q = 0; q < 4; q++) {
+    sweep(depth[4], -n * n, nz, (v) => layers(q, (s) => v(s + n * n * (nz - 1))), voxelZ); // front, +z towards the viewer
+    yield;
+    sweep(depth[5], n * n, nz, (v) => layers(q, v), voxelZ); // back
+    yield;
+  }
 
   for (let p = 0; p < n * n; p++) {
+    if (p % (n * 8) === 0) yield;
     let through = 1;
     let weight = 0;
     let total = 0;
@@ -223,6 +240,7 @@ function bakePuff(data: Uint8Array, tile: number, volume: Float32Array, random: 
     return a + (b - a) * (cy - y0);
   };
   for (let y = 0; y < PUFF; y++) {
+    if (y % 16 === 0) yield;
     for (let x = 0; x < PUFF; x++) {
       const sx = (x + 0.5) / 2 - 0.5;
       const sy = (y + 0.5) / 2 - 0.5;
@@ -289,19 +307,22 @@ function fractal(size: number, period: number, octaves: number, random: () => nu
 }
 
 /** Evaluates a tiling field once, for places that read it many times at shifted positions. */
-function tabulate(size: number, field: Field): Float32Array {
+function* tabulate(size: number, field: Field): Work<Float32Array> {
   const out = new Float32Array(size * size);
-  for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) out[i] = field(x, y);
+  for (let y = 0, i = 0; y < size; y++) {
+    if (y % 64 === 0) yield;
+    for (let x = 0; x < size; x++, i++) out[i] = field(x, y);
+  }
   return out;
 }
 
 /** Fine water mist: a soft body torn into veils. Optically thin, so density is all it needs. */
-function bakeMist(data: Uint8Array, random: () => number): void {
+function* bakeMist(data: Uint8Array, random: () => number): Work {
   const size = PUFF;
   const mask = size - 1;
-  const warp = tabulate(size, fractal(size, 4, 2, random));
-  const veil = tabulate(size, fractal(size, 5, 4, random));
-  const grain = tabulate(size, gradientNoise(size, 52, 52, random));
+  const warp = yield* tabulate(size, fractal(size, 4, 2, random));
+  const veil = yield* tabulate(size, fractal(size, 5, 4, random));
+  const grain = yield* tabulate(size, gradientNoise(size, 52, 52, random));
   for (let tile = 0; tile < 4; tile++) {
     for (let channel = 0; channel < 4; channel++) {
       const ox = Math.floor(random() * size);
@@ -309,6 +330,7 @@ function bakeMist(data: Uint8Array, random: () => number): void {
       const cx = (random() - 0.5) * 0.16;
       const cy = (random() - 0.5) * 0.16;
       for (let y = 0; y < size; y++) {
+        if (y % 64 === 0) yield;
         const py = ((y + 0.5) / size) * 2 - 1;
         for (let x = 0; x < size; x++) {
           const px = ((x + 0.5) / size) * 2 - 1;
@@ -363,11 +385,11 @@ const LEAVES: readonly LeafShape[] = [
   { aspect: 0.56, belly: 0.4, tip: 1.3, veins: 6, wear: 0.24, bend: 0.14 },
 ];
 
-function bakeDebris(data: Uint8Array, random: () => number): void {
+function* bakeDebris(data: Uint8Array, random: () => number): Work {
   const size = DEBRIS;
   const table = (field: Float32Array): Field => (x, y) => field[(Math.floor(y) & (size - 1)) * size + (Math.floor(x) & (size - 1))];
-  const rough = table(tabulate(size, fractal(size, 6, 4, random)));
-  const spots = table(tabulate(size, fractal(size, 11, 2, random)));
+  const rough = table(yield* tabulate(size, fractal(size, 6, 4, random)));
+  const spots = table(yield* tabulate(size, fractal(size, 11, 2, random)));
   const put = (tile: number, x: number, y: number, shade: number, thin: number, hue: number, cover: number): void => {
     const i = ((768 + Math.floor(tile / 8) * size + y) * ATLAS_SIZE + (tile % 8) * size + x) * 4;
     data[i] = to8(shade);
@@ -375,7 +397,8 @@ function bakeDebris(data: Uint8Array, random: () => number): void {
     data[i + 2] = to8(hue);
     data[i + 3] = to8(cover);
   };
-  LEAVES.forEach((leaf, tile) => {
+  for (const [tile, leaf] of LEAVES.entries()) {
+    yield;
     const o = random() * size;
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
@@ -398,9 +421,10 @@ function bakeDebris(data: Uint8Array, random: () => number): void {
         put(tile, x, y, shade, 1 - rib * 0.7 - vein * 0.35, dry, cover);
       }
     }
-  });
+  }
   // Bits of bark and twig.
   for (let k = 0; k < SCRAP_TILES; k++) {
+    yield;
     const o = random() * size;
     const fork = 0.2 + random() * 0.4;
     for (let y = 0; y < size; y++) {
@@ -418,6 +442,7 @@ function bakeDebris(data: Uint8Array, random: () => number): void {
   }
   // Stones: broken faces, each with its own shade. "Hue" and "thin" mean nothing for them.
   for (let k = 0; k < STONE_TILES; k++) {
+    yield;
     const o = random() * size;
     const sides = 6 + (k % 2);
     const cuts = Array.from({ length: sides }, (_, i) => {
@@ -449,20 +474,20 @@ function bakeDebris(data: Uint8Array, random: () => number): void {
 
 // ------------------------------------------------------------------ public
 
-export function bakeAtlas(seed = 7): Uint8Array<ArrayBuffer> {
+function* bakeAtlas(seed = 7): Work<Uint8Array<ArrayBuffer>> {
   const random = createRandom(seed);
   const data = new Uint8Array(ATLAS_SIZE * ATLAS_SIZE * 4);
-  const volume = billowVolume(random);
-  for (let i = 0; i < PUFF_VARIANTS; i++) bakePuff(data, i, volume, random);
-  bakeMist(data, random);
-  bakeDebris(data, random);
+  const volume = yield* billowVolume(random);
+  for (let i = 0; i < PUFF_VARIANTS; i++) yield* bakePuff(data, i, volume, random);
+  yield* bakeMist(data, random);
+  yield* bakeDebris(data, random);
   return data;
 }
 
 export const NOISE_SIZE = 256;
 
 /** Tiling noise: R soft clouds, G finer clouds, B grain, A streaks that run along v. */
-export function bakeNoise(seed = 19): Uint8Array<ArrayBuffer> {
+function* bakeNoise(seed = 19): Work<Uint8Array<ArrayBuffer>> {
   const random = createRandom(seed);
   const n = NOISE_SIZE;
   const soft = fractal(n, 4, 5, random);
@@ -471,6 +496,7 @@ export function bakeNoise(seed = 19): Uint8Array<ArrayBuffer> {
   const streak = fractal(n, 24, 3, random, 12);
   const data = new Uint8Array(n * n * 4);
   for (let y = 0, i = 0; y < n; y++) {
+    if (y % 8 === 0) yield;
     for (let x = 0; x < n; x++, i += 4) {
       data[i] = to8(0.5 + soft(x, y) * 1.15);
       data[i + 1] = to8(0.5 + fine(x, y) * 1.2);
@@ -479,6 +505,43 @@ export function bakeNoise(seed = 19): Uint8Array<ArrayBuffer> {
     }
   }
   return data;
+}
+
+interface Pixels {
+  atlas: Uint8Array<ArrayBuffer>;
+  noise: Uint8Array<ArrayBuffer>;
+}
+
+function* bakeAll(): Work<Pixels> {
+  return { atlas: yield* bakeAtlas(), noise: yield* bakeNoise() };
+}
+
+/** The same for every race, so they stay once they are made. */
+let pixels: Pixels | null = null;
+let work: Work<Pixels> | null = null;
+
+/** Works on the pictures for about `ms`. Returns them once they are finished. */
+export function bakeFx(ms: number): Pixels | null {
+  const until = performance.now() + ms;
+  while (!pixels) {
+    work ??= bakeAll();
+    try {
+      const { done, value } = work.next();
+      if (done) pixels = value;
+    } catch (error) {
+      // Without memory for it. The next one who asks starts afresh.
+      work = null;
+      throw error;
+    }
+    if (!pixels && performance.now() >= until) return null;
+  }
+  work = null;
+  return pixels;
+}
+
+/** Does the work piece by piece while the player looks at the menu. A race that comes earlier does the rest at once. */
+export async function bakeFxAhead(): Promise<void> {
+  while (!bakeFx(3)) await new Promise((resolve) => setTimeout(resolve, 25));
 }
 
 function toTexture(data: Uint8Array<ArrayBuffer>, size: number): DataTexture {
@@ -498,8 +561,9 @@ export interface FxTextures {
 }
 
 export function createFxTextures(): FxTextures {
-  const atlas = toTexture(bakeAtlas(), ATLAS_SIZE);
-  const noise = toTexture(bakeNoise(), NOISE_SIZE);
+  const made = bakeFx(Infinity)!;
+  const atlas = toTexture(made.atlas, ATLAS_SIZE);
+  const noise = toTexture(made.noise, NOISE_SIZE);
   noise.wrapS = noise.wrapT = RepeatWrapping;
   return {
     atlas,
