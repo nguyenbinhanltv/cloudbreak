@@ -123,6 +123,7 @@ Fourteen things, one for each day, in `src/racing/finds.ts`. What each of them s
 | Jaw harp | for talk between two who already stand close | [Báo Lào Cai](https://baolaocai.vn/dan-moi-nhac-cu-tam-tinh-cua-nguoi-mong-post630294.html), [VnExpress](https://vnexpress.net/dam-cuoi-cua-nguoi-mong-2360524.html) |
 | Shan tea | trees of a hundred years and more, picked by climbing | [Báo Lào Cai](https://baolaocai.vn/toi-hoang-thu-pho-hai-che-co-thu-post385329.html) |
 | Back basket | woven of bamboo, leaves both hands free | [VOV](https://amp.vov.vn/en/your-vietnam/bamboo-papoose-an-indispensable-item-of-the-mong-891628.vov) |
+| Silver pheasant | white above with fine dark lines, black below, red face, long white tail; lives in mountain forests of all Việt Nam but the south, mostly above 500 m. No page that names this very pass was found. | [Wikipedia](https://en.wikipedia.org/wiki/Silver_pheasant), [VinWonders](https://vinwonders.com/vi/wonderpedia/news/ga-loi-trang/) |
 | Couplets | red paper at the new year, with wishes for the house | [VOV](https://vov.vn/van-hoa/y-nghia-tuc-choi-cau-doi-ngay-tet-post921723.vov) |
 
 All of these are from search summaries, not from the pages themselves.

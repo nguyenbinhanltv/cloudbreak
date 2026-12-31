@@ -84,6 +84,12 @@ void main() {
 }
 `;
 
+/** Sparks that float over what is worth driving to. */
+export const moteLayer = (name: string, uniforms: FxUniforms, capacity: number): InstancedLayer => new InstancedLayer({
+  name, capacity, layout: { iAt: 4, iLook: 4 }, shape: DISC, order: 11,
+  material: createFxMaterial({ name: 'snow-motes', shared: uniforms, vertex: MOTE_VERTEX, fragment: MOTE_FRAGMENT }),
+});
+
 /** Hoofprints on the road with a spark over each: cold while they lead on, warm where the car has followed them. */
 export class Prints {
   readonly group = new Group();
@@ -97,10 +103,7 @@ export class Prints {
       name: 'snow-prints', capacity: 180, layout: { iAt: 4, iAhead: 4, iAside: 4 }, shape: QUAD, order: 3,
       material: createFxMaterial({ name: 'snow-prints', shared: uniforms, vertex: PRINT_VERTEX, fragment: PRINT_FRAGMENT, decal: true, side: 2 }),
     });
-    this.motes = new InstancedLayer({
-      name: 'snow-motes', capacity: 116, layout: { iAt: 4, iLook: 4 }, shape: DISC, order: 11,
-      material: createFxMaterial({ name: 'snow-motes', shared: uniforms, vertex: MOTE_VERTEX, fragment: MOTE_FRAGMENT }),
-    });
+    this.motes = moteLayer('snow-motes', uniforms, 116);
     this.group.add(this.prints.mesh, this.motes.mesh);
     for (const layer of this.group.children) trackView(layer, uniforms);
   }

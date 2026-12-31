@@ -371,6 +371,25 @@ export const SOUNDS = {
     }
     return room(out, fs, 0.2, 0.7);
   },
+  /** One heavy bird bursts out of the snow: short wings that beat hard, and three sharp calls. */
+  wings: (fs, n) => {
+    const out = sketch(fs, 1.7);
+    air(out, fs, n, 0, 0.3, 1.1, (x) => 1400 - 700 * x, 0.7, (x) => Math.min(1, x * 30) * (1 - x) ** 2);
+    for (let t = 0.03; t < 1.4; t += 0.062 + 0.02 * t) air(out, fs, n, t, 0.052, 1.15 * (1 - t / 1.55), () => n.range(380, 620), 0.9, (x) => Math.sin(Math.PI * x) ** 1.6);
+    for (const [t, hz] of [[0.1, 1180], [0.24, 1320], [0.4, 1100]] as const) {
+      ring(out, fs, t, hz, 0.05, 0.4, { to: hz * 1.35, glide: 0.04, attack: 0.006 });
+      air(out, fs, n, t, 0.07, 0.5, () => hz * 1.9, 0.5, (x) => Math.sin(Math.PI * x));
+    }
+    return room(out, fs, 0.2, 0.7);
+  },
+  /** A feather caught: hardly more than a breath and one small, clear note. */
+  feather: (fs, n) => {
+    const out = sketch(fs, 0.6);
+    air(out, fs, n, 0, 0.16, 0.4, (x) => 2400 + 1800 * x, 0.6, (x) => Math.sin(Math.PI * x) ** 2);
+    ring(out, fs, 0.02, degree(13), 0.17, 0.5, { attack: 0.004 });
+    ring(out, fs, 0.02, degree(13) * 3, 0.06, 0.14, { attack: 0.002 });
+    return room(out, fs, 0.16, 0.6);
+  },
   /** Far up something breaks. The valley answers, and then it is quiet again. */
   omen: (fs, n) => {
     const out = sketch(fs, 3);

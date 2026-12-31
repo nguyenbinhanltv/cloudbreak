@@ -5,6 +5,7 @@ import { HATS, type HatId } from './hats';
 import type { RoadPath } from '../world/RoadPath';
 import { taskDone, type DayTask } from './dayTasks';
 import { FINDS, type FindId } from './finds';
+import { BIRD, flightOf, type Flight } from './pheasant';
 import type { SnowKind } from './snowKinds';
 
 /**
@@ -74,7 +75,7 @@ export interface Reach {
 }
 
 /** What things are worth. */
-export const POINTS = { gift: 100, boost: 50, gold: 400, man: 300, trail: 150, dodge: 100, escape: 500, close: 250, again: 200, closeAgain: 100, saola: 1000 } as const;
+export const POINTS = { gift: 100, boost: 50, gold: 400, man: 300, trail: 150, dodge: 100, escape: 500, close: 250, again: 200, closeAgain: 100, saola: 1000, feather: 50, bird: 200 } as const;
 /** Medals of this mode. */
 export const HUNT_MEDALS = { gold: 16000, silver: 10000, bronze: 5000 } as const;
 export const MEDALS = ['bronze', 'silver', 'gold'] as const;
@@ -301,6 +302,9 @@ export class SnowHunt {
   readonly trails: readonly Trail[];
   readonly slides: readonly Slide[];
   readonly man: SnowmanPlace;
+  /** The silver pheasant, which shows the way through the quietest part of the pass. */
+  readonly flight: Flight;
+  bird: 'hidden' | 'flies' | 'gone' = 'hidden';
   /** What he wears. */
   hat: HatId = HATS[0];
   readonly avalanche: Avalanche = { phase: 'asleep', s: 0, speed: 0 };
@@ -331,6 +335,8 @@ export class SnowHunt {
   private treasures = 0;
   private stones = 0;
   private dodged = 0;
+  /** Feathers of the pheasant. */
+  private caught = 0;
   private escapes = 0;
   /** Seconds since then. */
   private free = 0;
@@ -374,6 +380,7 @@ export class SnowHunt {
     this.piles = piles;
     this.trails = trails;
     this.slides = slides;
+    this.flight = flightOf(piles, trails);
     this.runs = kind === 'restless' ? [AVALANCHE, SECOND] : [AVALANCHE];
   }
 
@@ -393,6 +400,7 @@ export class SnowHunt {
     this.meetPiles(from, s, d);
     this.meetMan(from, s, d);
     this.follow(s, d);
+    this.chase(from, s, d);
     this.slip(dt);
     this.foretell(s);
     this.wake(dt, s, speed);
@@ -557,6 +565,34 @@ export class SnowHunt {
       if (snapshot.trails >= TRAILS_NEEDED) this.saola = this.saola === 'unknown' ? 'waits' : this.saola;
       else if (snapshot.trails + snapshot.left < TRAILS_NEEDED) this.saola = 'gone';
     }
+  }
+
+  // ------------------------------------------------------------------------------------------------ the pheasant
+
+  private chase(from: number, s: number, d: number): void {
+    const { flight: { feathers, to }, car, events, snapshot } = this;
+    if (this.bird === 'gone') return;
+    if (this.bird === 'hidden') {
+      if (s < this.flight.from - BIRD.seen) return;
+      this.bird = 'flies';
+      events.emit('snow:bird', { phase: 'rises', caught: 0, of: feathers.length, points: 0, s: this.flight.from, d: this.flight.at(this.flight.from) });
+    }
+    const front = s + car.physics.halfLength - 0.4;
+    for (const f of feathers) {
+      if (f.passed || f.s > front) continue;
+      f.passed = true;
+      if (f.s < from - 2.4 || Math.abs(f.d - d) > REACH) continue;
+      f.caught = this.time;
+      this.caught++;
+      // There are many of them, one after the other: they count for themselves, and not for the chain.
+      snapshot.points += POINTS.feather;
+      events.emit('snow:bird', { phase: 'feather', caught: this.caught, of: feathers.length, points: POINTS.feather, s: f.s, d: f.d });
+    }
+    if (s < to) return;
+    this.bird = 'gone';
+    const stayed = this.caught >= feathers.length * BIRD.share;
+    if (stayed) snapshot.points += POINTS.bird;
+    events.emit('snow:bird', { phase: stayed ? 'followed' : 'left', caught: this.caught, of: feathers.length, points: stayed ? POINTS.bird : 0, s: to, d: this.flight.at(to) });
   }
 
   /** 0..1 how much the ground shakes because a slide on the way up has just let go. */

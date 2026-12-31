@@ -182,6 +182,11 @@ export const en = {
     trailLost: 'Trail lost',
     waits: 'Something waits before the finish',
     glimpse: 'Something is watching from the slope',
+    bird: 'A silver pheasant!',
+    birdAbout: 'Fly along: it knows the way',
+    feathers: (n: number, of: number): string => `Feathers ${n}/${of}`,
+    birdThanks: 'It has shown you the way',
+    birdGone: 'The pheasant is gone',
     lessons: {
       gift: 'Drive through heaps with a ribbon',
       rock: 'Dark stone: steer around it',

@@ -74,6 +74,8 @@ function play(who: Who, seed: number, kind?: SnowKind, hand = seed, special: Fin
     // Nobody misses the snowman.
     const { man } = hunt;
     if (greed && man.hit < 0 && man.s > s + 2 && man.s < s + far) ahead.push({ s: man.s, d: man.d, good: 2 });
+    // The feathers of the pheasant lie on the way it flies, and are seen once it has lost them.
+    if (greed && hunt.bird === 'flies') for (const f of hunt.flight.feathers) if (!f.passed && f.s > s + 2 && f.s < s + Math.min(far, 45)) ahead.push({ s: f.s, d: f.d, good: 0.8 });
     // Prints lead the eye as well, but nobody follows them through a stone.
     const trail = greed && eyes >= 0.3 && hunt.trails.find((t) => s > t.from - far && s < t.to);
     const print = trail ? (trail.prints.find((p) => p.s >= s + near) ?? trail.prints[trail.prints.length - 1]).d : null;

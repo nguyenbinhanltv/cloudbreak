@@ -82,6 +82,6 @@ describe('the link of a challenge', () => {
       POINTS, MOST, TRAILS_NEEDED, AVALANCHE, LUNGE, NARROW, SAOLA, SECOND,
     ], (_, value) => (typeof value === 'number' ? Number(value.toFixed(2)) : value));
     const mark = [...text].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0;
-    expect([RULES, mark], 'the snow or its points have changed: raise RULES in src/racing/duel.ts by one and write the new mark here').toEqual([4, 1620260786]);
+    expect([RULES, mark], 'the snow or its points have changed: raise RULES in src/racing/duel.ts by one and write the new mark here').toEqual([5, 989166605]);
   });
 });

@@ -5,7 +5,7 @@ import type { HatId } from '../racing/hats';
 import { HUNT_MEDALS, MEDALS, medalsFor } from '../racing/SnowHunt';
 import { fill, h, svg, type Child } from './dom';
 import { Digits } from './digits';
-import { EMBER, findPicture, HOOF, RIVAL, SNOWMAN } from './findIcons';
+import { EMBER, FEATHER, findPicture, HOOF, PHEASANT, RIVAL, SNOWMAN } from './findIcons';
 import { taskText } from './TaskList';
 import { formatInt } from './format';
 import { mirrorBox } from './mirrorBox';
@@ -295,6 +295,15 @@ export class SnowHUD {
       case 'snow:task':
         this.say(2, 'gold', h('i', { class: 'task-mark', 'data-done': true }), taskText((payload as GameEventMap['snow:task']).task), snow.taskDone);
         break;
+      case 'snow:bird': {
+        const e = payload as GameEventMap['snow:bird'];
+        const feathers = snow.feathers(e.caught, e.of);
+        if (e.phase === 'rises') this.say(3, 'gold', svg(PHEASANT), snow.bird, snow.birdAbout);
+        else if (e.phase === 'feather') this.say(0, 'good', svg(FEATHER), feathers, '', e.points);
+        else if (e.phase === 'followed') this.say(2, 'gold', svg(PHEASANT), snow.birdThanks, feathers, e.points);
+        else this.say(0, 'plain', null, snow.birdGone, feathers);
+        break;
+      }
       case 'snow:saola': {
         const e = payload as GameEventMap['snow:saola'];
         if (e.phase === 'glimpse') this.say(2, 'plain', null, snow.glimpse, '');
