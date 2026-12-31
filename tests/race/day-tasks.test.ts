@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { pathOf, SNOW_PLACE, TRACKS } from '../../src/config/GameConfig';
 import { LANGUAGES, setLanguage } from '../../src/i18n';
 import { taskDone, taskKey, tasksOfDay, type DayTask } from '../../src/racing/dayTasks';
+import { RULES } from '../../src/racing/duel';
+import { FROM, HARD_RULES, HARD_TASKS } from '../../src/racing/hardTasks';
 import { dayOf, drawOfDay, layOut, secondsToNewSnow } from '../../src/racing/SnowHunt';
 import { kindOfDay } from '../../src/racing/snowKinds';
 import { taskText } from '../../src/ui/TaskList';
@@ -32,6 +34,15 @@ describe('the three tasks of a day', () => {
       };
       for (const { id, need } of tasksOfDay(day)) if (there[id] !== undefined) expect(there[id], `${day} ${id}`).toBeGreaterThanOrEqual(need);
     }
+  });
+
+  it('end with what was found by driving the snow of that day', () => {
+    const third = HARD_TASKS.map((_, i) => taskKey(tasksOfDay(dayOf(new Date(Date.parse(FROM) + i * 864e5)))[2]));
+    expect(third).toEqual(HARD_TASKS);
+    // Another layout, other numbers: run tools/snow-hunt.ts hard again.
+    expect(HARD_RULES).toBe(RULES);
+    // The day before the first of them keeps its own.
+    expect(taskKey(tasksOfDay('2027-01-01')[2])).toBe('dodge15');
   });
 
   it('are done with the number that was asked for', () => {
