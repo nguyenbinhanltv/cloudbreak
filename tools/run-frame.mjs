@@ -143,7 +143,8 @@ else {
         const kmh = await frame.evaluate(async ([track, n]) => {
           const v = window.vetnang;
           const cars = v.game.catalog.vehicles;
-          await v.race({ trackId: track, vehicleId: cars[n % cars.length].id });
+          // A new player's mode is the snow, which has a road of its own.
+          await v.race({ trackId: track, mode: 'quick', vehicleId: cars[n % cars.length].id });
           v.auto(); v.step(8);
           return Math.round(v.game.session.race.player.telemetry.speed * 3.6);
         }, [trackId, i]);
@@ -173,6 +174,7 @@ else {
     });
     await view.waitForTimeout(900);
     await shot('setup');
+    const day = new Date().toISOString().slice(0, 10);
     check('the list of the day is there before the first run', await frame.evaluate(() => document.querySelectorAll('.board-list li').length === 5));
     const race = await frame.evaluate(async () => {
       const v = window.vetnang;
@@ -211,7 +213,9 @@ else {
     const log = await view.evaluate(() => window.log);
     const calls = (name) => log.filter(([call]) => call === name);
     const names = await frame.evaluate(() => [...document.querySelectorAll('.page-results .board-list li')].map((li) => li.textContent));
-    check('enters the run on the list', calls('submitScore').length === 1 && names.some((n) => /You/.test(n)), names);
+    // A run over midnight (UTC) belongs to a day whose list is closed.
+    if (day !== new Date().toISOString().slice(0, 10)) console.log('     the day changed during the run: run this again for the list');
+    else check('enters the run on the list', calls('submitScore').length === 1 && names.some((n) => /You/.test(n)), names);
     check('feels the heaps', calls('haptic').length > 0, `${calls('haptic').length} times`);
     check('leaves no message before it was asked for', !calls('requestPermission').length && !calls('submitMessage').length);
     const reminded = await frame.evaluate(async () => {

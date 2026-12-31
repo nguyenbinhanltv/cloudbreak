@@ -10,8 +10,10 @@ import { db, isAwake, isLive, Listener, loadWorklet, SynthNode } from './nodes';
 import { RoadAudio } from './RoadAudio';
 import { SoundBank } from './SoundBank';
 
-/** Level of the drum while the avalanche is far, dB. It gets 5 dB louder on the way to the bumper. */
+/** Level of the drum while the avalanche is far, dB. It gets 4 dB louder on the way to the bumper. */
 const DRUMS = -13;
+/** Level of the grinding snow while the avalanche is far, dB. */
+const CRUSH = -27;
 
 export interface AudioFrame {
   camera: PerspectiveCamera;
@@ -117,8 +119,8 @@ export class AudioManager {
   private hornBlown = false;
   private calmAt = Infinity;
   private covered = false;
-  /** The roar of the avalanche, as long as it is under way. */
-  private roar: { source: AudioBufferSourceNode; gain: GainNode; tone: BiquadFilterNode } | null = null;
+  /** The two layers of the avalanche, as long as it is under way. */
+  private readonly roar = new Map<'rumble' | 'crush', { source: AudioBufferSourceNode; gain: GainNode; tone: BiquadFilterNode }>();
   private readonly drums = new Drums();
 
   constructor(private readonly options: AudioOptions = {}) {}
@@ -282,11 +284,13 @@ export class AudioManager {
 
   private hushAvalanche(): void {
     const { roar, ctx } = this;
-    if (!roar || !ctx) return;
-    this.roar = null;
-    roar.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.35);
-    roar.source.onended = () => roar.gain.disconnect();
-    roar.source.stop(ctx.currentTime + 2);
+    if (!ctx) return;
+    for (const { source, gain } of roar.values()) {
+      gain.gain.setTargetAtTime(0, ctx.currentTime, 0.35);
+      source.onended = () => gain.disconnect();
+      source.stop(ctx.currentTime + 2);
+    }
+    roar.clear();
   }
 
   /** It is heard before it is seen: dull from afar, with all its hiss at the bumper. */
@@ -297,22 +301,27 @@ export class AudioManager {
       this.drums.due(0, null);
       return;
     }
-    if (!this.roar) {
-      const gain = ctx.createGain();
-      gain.gain.value = 0;
-      const tone = ctx.createBiquadFilter();
-      tone.type = 'lowpass';
-      tone.Q.value = 0.4;
-      tone.frequency.value = 200;
-      const source = bank.loop('rumble', tone);
-      if (!source) return;
-      tone.connect(gain).connect(mixer.hits);
-      this.roar = { source, gain, tone };
-    }
     const now = ctx.currentTime;
-    this.roar.gain.gain.setTargetAtTime(db(-19 + 15 * near), now, 0.12);
-    this.roar.tone.frequency.setTargetAtTime(220 + 2400 * near * near, now, 0.12);
-    for (const { sound, level, rate, in: delay } of this.drums.due(now, near)) bank.play(sound, mixer.cues, { gain: db(DRUMS + 5 * near + level), delay, rate });
+    // The push is felt from afar; the grinding is all that a small speaker has of it, and tells how near it is.
+    const layers = [['rumble', -19 + 12 * near, 220 + 2400 * near * near], ['crush', CRUSH + 26 * near, 1400 + 6000 * near]] as const;
+    for (const [name, level, hz] of layers) {
+      let layer = this.roar.get(name);
+      if (!layer) {
+        const gain = ctx.createGain();
+        gain.gain.value = 0;
+        const tone = ctx.createBiquadFilter();
+        tone.type = 'lowpass';
+        tone.Q.value = 0.4;
+        tone.frequency.value = 200;
+        const source = bank.loop(name, tone);
+        if (!source) continue;
+        tone.connect(gain).connect(mixer.hits);
+        this.roar.set(name, layer = { source, gain, tone });
+      }
+      layer.gain.gain.setTargetAtTime(db(level), now, 0.12);
+      layer.tone.frequency.setTargetAtTime(hz, now, 0.12);
+    }
+    for (const { sound, level, rate, in: delay } of this.drums.due(now, near)) bank.play(sound, mixer.cues, { gain: db(DRUMS + 4 * near + level), delay, rate });
   }
 
   private closeRace(): void {
