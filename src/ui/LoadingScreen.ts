@@ -7,7 +7,7 @@ import { trackOutline } from './outline';
 import type { DriftLesson } from './DriftLesson';
 import type { Screen } from './screen';
 import { Still } from './Still';
-import { drivingTip } from './text';
+import { drivingTip, MODES } from './text';
 import type { UIActions } from './UIManager';
 import { wordmark } from './wordmark';
 
@@ -53,7 +53,7 @@ export class LoadingScreen implements Screen {
       named('h2', null, titleCase(track.name)),
       h('p', null, h('span', null, say(track.subtitle)), h('span', null, formatDistance(track.length)), season && h('span', null, t.season.round(season.round, season.rounds)), snow && h('span', null, config.kind ? t.snow.kinds[config.kind].name : t.modes.snow.name)));
     this.road.replaceChildren(trackOutline(track, 'progress') ?? h('div', 'loading-line'));
-    this.tip.textContent = snow && config.kind && config.kind !== 'first' ? t.snow.kinds[config.kind].about : snow ? t.snow.tips[this.turns++ % t.snow.tips.length] : drivingTip(track.tips, this.turns++, this.drift.open);
+    this.tip.textContent = snow && config.kind && config.kind !== 'first' ? t.snow.kinds[config.kind].about : snow ? t.snow.tips[this.turns++ % t.snow.tips.length] : drivingTip(track.tips, this.turns++, this.drift.open, config !== undefined && !MODES[config.mode].solo);
     this.set(0, t.loading.prepare);
     this.el.dataset.open = '1';
   }

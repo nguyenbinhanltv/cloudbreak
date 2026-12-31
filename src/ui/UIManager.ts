@@ -3,6 +3,11 @@ import './styles.css';
 import './hud.css';
 import './season.css';
 import type { VehicleSpec } from '../config/VehicleConfig';
+import type { SetupStore } from '../features/setup/SetupStore';
+import { TuneScreen } from '../features/setup/TuneScreen';
+import type { ReplayControls } from '../features/replay/Replay';
+import { ReplayScreen } from '../features/replay/ReplayScreen';
+import type { Dash } from '../features/telemetry/TelemetryPanel';
 import type { Store } from '../host/Host';
 import { language, setLanguage, t, type Language } from '../i18n';
 import type { Championship } from '../racing/Championship';
@@ -10,7 +15,7 @@ import type { HatId } from '../racing/hats';
 import type { Duel } from '../racing/duel';
 import { dayOf } from '../racing/SnowHunt';
 import type {
-  DayLog, HuntResults, GameCatalog, GameEventMap, GameEventName, GameMode, QualityLevel, RaceConfig, RaceResults, RaceSnapshot, RawInput, Settings, TrackCard, TrackRecord,
+  DayLog, HuntResults, GameCatalog, GameEventMap, GameEventName, GameMode, QualityLevel, RaceConfig, RaceResults, RaceSnapshot, RacingLineHelp, RawInput, Settings, TrackCard, TrackRecord,
 } from '../core/types';
 import { AlbumScreen } from './AlbumScreen';
 import { CeremonyScreen } from './CeremonyScreen';
@@ -35,7 +40,7 @@ import { PostcardScreen } from './PostcardScreen';
 import type { Screen, ScreenName, Shell } from './screen';
 import { SeasonScreen } from './SeasonScreen';
 import { SettingsScreen } from './SettingsPanel';
-import { bindings, MODES } from './text';
+import { bindings, LINE_HELPS, MODES } from './text';
 import { TouchControls } from './TouchControls';
 import { SetupScreen, TracksScreen } from './TrackSelect';
 
@@ -54,13 +59,19 @@ export interface UIActions {
   /** The 3D garage behind the menu shows this car. */
   previewVehicle(vehicleId: string, paintId: string): void;
   /** The garage shows this car in this colour, whoever drives it. */
-  showWinner(vehicleId: string, paintHex: string): void;
+  /** `mine`: it is the player's, with everything from the garage. */
+  showWinner(vehicleId: string, paintHex: string, mine: boolean): void;
   /** Puts a hat on the roof of the player's car, or none. */
   wearHat(hat: HatId | null): void;
   /** Where the garage camera stands: car beside the menu, beside the car page's figures, alone, or with the trophy. */
-  setGarage(pose: 'menu' | 'cars' | 'garage' | 'podium'): void;
+  setGarage(pose: 'menu' | 'cars' | 'tune' | 'garage' | 'podium'): void;
   applySettings(settings: Settings): void;
   photoMode(on: boolean): void;
+  /** Whether the race just driven can be seen again. */
+  hasReplay(): boolean;
+  /** Shows it, null if there is nothing to show. */
+  openReplay(): ReplayControls | null;
+  closeReplay(): void;
   capturePhoto(): void;
   uiSound(kind: 'move' | 'select' | 'back' | 'start'): void;
 }
@@ -80,6 +91,7 @@ export interface UIOptions {
   finds: Readonly<Record<string, number>>;
   hats: readonly HatId[];
   hat: () => HatId | null;
+  setups: SetupStore;
   bestOfDay: (day: string) => number | null;
   logOfDay: (day: string) => DayLog;
   huntNow: () => { run: HuntResults; day: string | null } | null;
@@ -97,7 +109,7 @@ function storedTouchChoice(): boolean {
 }
 
 /** Reading the property alone can fail where a browser forbids to store anything. */
-function storage(): Store | null {
+export function storage(): Store | null {
   try {
     return host.store ?? localStorage;
   } catch {
@@ -190,6 +202,7 @@ export class UIManager {
       finds: o.finds,
       hats: o.hats,
       hat: o.hat,
+      setups: o.setups,
       bestOfDay: o.bestOfDay,
       logOfDay: o.logOfDay,
       huntNow: o.huntNow,
@@ -274,6 +287,7 @@ export class UIManager {
       setup: new SetupScreen(shell),
       vehicles: new VehiclesScreen(shell),
       garage: new GarageScreen(shell),
+      tune: new TuneScreen(shell),
       challenges: new ChallengesScreen(shell, (mode) => {
         if (mode === 'championship') {
           this.open('season');
@@ -291,6 +305,7 @@ export class UIManager {
         this.actions.quitToMenu();
       }),
       photo: new PhotoScreen(shell),
+      replay: new ReplayScreen(shell),
       season: new SeasonScreen(shell),
       podium: new CeremonyScreen(shell),
       album: new AlbumScreen(shell),
@@ -490,11 +505,12 @@ export class UIManager {
     this.drift.setRoad(road);
   }
 
-  /** Every frame. */
-  updateHUD(snapshot: RaceSnapshot, dt: number): void {
+  /** Every frame. `dash`: pedals, wheel and forces, for the display that some players want. */
+  updateHUD(snapshot: RaceSnapshot, dt: number, dash?: Dash): void {
     this.snapshot = snapshot;
     if (!this.hudOn) return;
     this.hud.update(snapshot, dt);
+    if (dash) this.hud.telemetry?.update(dash, dt);
     const racing = snapshot.phase === 'racing';
     if (racing && snapshot.speedKmh > 14) this.rolled = Math.max(this.rolled, snapshot.speedKmh > UNDER_WAY ? 2 : 1);
     const still = racing && snapshot.time > 4 && snapshot.speedKmh < 14;
@@ -552,6 +568,22 @@ export class UIManager {
     this.open('results');
   }
 
+  /** The key for the line on the road: off, only where to brake, all of it. Returns what it is now. */
+  nextLine(): RacingLineHelp {
+    const next = LINE_HELPS[(LINE_HELPS.indexOf(this.settings.racingLine) + 1) % LINE_HELPS.length];
+    this.settings.racingLine = next;
+    // An offer with a button comes only once: it stays. The road shows the change anyway.
+    if (!this.toast.dataset.on || !this.toast.querySelector('button')) this.say(t.race.line(next === 'off' ? t.common.off : t.lineHelp[next]), undefined, 2000);
+    return next;
+  }
+
+  /** The key for pedals and forces on the race display. Returns whether they are there now. */
+  toggleTelemetry(): boolean {
+    this.settings.telemetry = !this.settings.telemetry;
+    this.hud.telemetry?.setWanted(this.settings.telemetry);
+    return this.settings.telemetry;
+  }
+
   /** The car was put back on the road. */
   carReset(): void {
     this.standing = 0;
@@ -569,11 +601,11 @@ export class UIManager {
   }
 
   /** Shows one sentence for a while, with a button where something can be done about it. */
-  say(text: string, action?: { label: string; go(): void }): void {
+  say(text: string, action?: { label: string; go(): void }, milliseconds = action ? 15_000 : 7000): void {
     this.toast.replaceChildren(text, ...(action ? [h('button', { type: 'button', click: () => this.answer(action) }, action.label)] : []));
     this.toast.dataset.on = '1';
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => (this.toast.dataset.on = ''), action ? 15_000 : 7000);
+    this.toastTimer = window.setTimeout(() => (this.toast.dataset.on = ''), milliseconds);
   }
 
   private answer(action: { go(): void }): void {
@@ -658,6 +690,7 @@ export class UIManager {
     const touch = this.touchOn();
     this.layer.dataset.touch = touch ? '1' : '';
     this.touch.configure(this.autoAccelerates(), settings.controls.touchOpacity);
+    this.hud.telemetry?.setWanted(settings.telemetry);
     if (this.touchInput.active !== (this.hudOn && touch && this.stack.length === 0)) this.touch.setActive(this.hudOn && touch && this.stack.length === 0);
     if (this.hudOn) this.hud.map.resize();
   };
@@ -733,7 +766,10 @@ export class UIManager {
     this.writeTurn();
     if (narrow && this.hudOn && this.stack.length === 0) this.actions.pause();
     if (narrow === this.pages.inert) return;
-    if (narrow) this.covered = document.activeElement;
+    if (narrow) {
+      this.covered = document.activeElement;
+      this.top()?.covered?.();
+    }
     this.pages.inert = narrow;
     const screen = this.top();
     if (narrow || !screen) return;

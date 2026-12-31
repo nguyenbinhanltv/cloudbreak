@@ -1,0 +1,23 @@
+/* The race once more: the picture has the screen, with one bar along its lower edge. */
+.vn[data-page='replay'] .shade { opacity: 0; }
+.vn[data-page='replay'] .hints { display: none; }
+.page-replay[data-open='1'] { pointer-events: none; }
+.replay-bar { position: absolute; right: 0; bottom: 0; left: 0; padding: calc(16 * var(--u)) var(--edge-r) max(calc(16 * var(--u)), var(--inset-b)) var(--edge-x); background: rgb(12 14 16 / 0.86); pointer-events: auto; transition: opacity 0.25s linear, translate 0.25s var(--ease); }
+.page-replay[data-idle='1'] .replay-bar { opacity: 0; pointer-events: none; translate: 0 30%; transition-duration: 0.6s; }
+.vn .page-replay > .replay-bar { animation: none; }
+.replay-bar .row-slider { grid-template-columns: auto minmax(0, 1fr) auto; gap: calc(26 * var(--u)); min-height: 0; padding: 0; }
+.replay-bar .row-slider .row-label { min-height: 0; }
+.replay-row { display: flex; align-items: center; gap: calc(12 * var(--u)) calc(44 * var(--u)); margin-top: calc(10 * var(--u)); }
+.replay-row .options { flex-wrap: nowrap; margin: 0; }
+/* The word on it changes, the row must not move. */
+.replay-row > * { flex: none; }
+.replay-row .btn.primary { min-width: calc(150 * var(--u)); }
+.replay-row > :last-child { margin-left: auto; }
+
+@media (max-height: 656px) {
+  .replay-bar { padding-top: calc(6 * var(--k)); padding-bottom: max(calc(7 * var(--k)), var(--inset-b)); }
+  .replay-bar .row-slider { gap: calc(12 * var(--k)); }
+  .replay-row { gap: calc(10 * var(--k)); margin-top: calc(3 * var(--k)); }
+  .replay-row .btn { padding: 0 calc(14 * var(--k)); }
+  .replay-row .btn.primary { min-width: calc(66 * var(--k)); }
+}

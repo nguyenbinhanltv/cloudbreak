@@ -1,5 +1,6 @@
 import { RIVALS } from '../config/Rivals';
 import type { Difficulty, RaceResults, SeasonEntry, TrackCard, VehicleCard } from '../core/types';
+import { afterService, arriving, JOBS, leastOf, serviced, type Job, type Worn } from '../features/service/Service';
 import { createRandom } from '../world/road/noise';
 
 /**
@@ -13,6 +14,8 @@ import { createRandom } from '../world/road/noise';
  *    broken off changes nothing. So a player never loses a result by closing the page, and never has to pick one.
  *  - The player starts at the back, as in every race here. In front of him the rivals line up in reverse order of the
  *    table, so that their leader has work to do as well.
+ *  - Between two races the crew has time for two of three jobs (src/features/service). The one left out may be chosen until
+ *    the next race starts, and a race that is driven again starts with the same car.
  *  - The difficulty stays for the whole season. The car is whatever the player drives at the moment.
  *
  * Nothing in here knows a screen or a race in progress; what it holds is what is saved.
@@ -37,6 +40,8 @@ export interface SeasonRace {
   time: number;
   vehicleId: string;
   record: boolean;
+  /** How the cars came to the crew afterwards, by driver. Missing where that does not count. */
+  worn?: Record<string, Worn>;
 }
 
 export interface Season {
@@ -51,6 +56,8 @@ export interface Season {
   races: SeasonRace[];
   /** The last race may still be driven again. */
   open: boolean;
+  /** By race: what the player's crew has left out before it, where the player has decided. */
+  skips?: (Job | null)[];
 }
 
 /** The best season so far at one difficulty. */
@@ -155,6 +162,21 @@ const LEVELS: readonly string[] = ['easy', 'normal', 'hard', 'expert'] satisfies
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
 const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
 
+const isShare = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1;
+
+/** Of every driver, or of nobody. */
+function goodWorn(stored: unknown): Record<string, Worn> | null {
+  if (typeof stored !== 'object' || stored === null) return null;
+  const cars = stored as Record<string, Worn | null>;
+  const out: Record<string, Worn> = {};
+  for (const driver of DRIVERS) {
+    const car = cars[driver];
+    if (!isShare(car?.wear) || !isShare(car.damage)) return null;
+    out[driver] = { wear: car.wear, damage: car.damage };
+  }
+  return out;
+}
+
 function goodRace(stored: unknown, trackId: string): SeasonRace | null {
   const r = stored as SeasonRace | null;
   if (typeof r !== 'object' || r === null || r.trackId !== trackId || !Array.isArray(r.order)) return null;
@@ -162,9 +184,11 @@ function goodRace(stored: unknown, trackId: string): SeasonRace | null {
   if (r.order.length !== DRIVERS.size || new Set(r.order).size !== DRIVERS.size || !r.order.every((d) => DRIVERS.has(d))) return null;
   if (!isTime(r.time)) return null;
   const sprint = DRIVERS.has(r.sprint ?? '') && isTime(r.sprintTime) ? r.sprint : null;
+  const worn = goodWorn(r.worn);
   return {
     trackId, order: [...r.order], time: r.time, sprint, sprintTime: sprint === null ? null : r.sprintTime, record: r.record === true,
     lost: Number.isInteger(r.lost) ? Math.min(DRIVERS.size - 1, Math.max(0, r.lost)) : 0, vehicleId: isText(r.vehicleId) ? r.vehicleId : '',
+    ...(worn && { worn }),
   };
 }
 
@@ -176,9 +200,11 @@ function goodSeason(stored: unknown): Season | null {
   const races = s.races.map((race, i) => goodRace(race, s.route[i]));
   if (races.includes(null)) return null;
   const cars = typeof s.cars === 'object' && s.cars !== null ? s.cars : {};
+  const skips = Array.isArray(s.skips) ? s.skips.slice(0, s.route.length).map((job) => JOBS.find((j) => j === job) ?? null) : null;
   return {
     difficulty: s.difficulty, started: s.started, route: [...s.route], races: races as SeasonRace[], open: s.open === true && races.length > 0,
     cars: Object.fromEntries(Object.entries(cars).filter(([driver, car]) => DRIVERS.has(driver) && isText(car))),
+    ...(skips && { skips }),
   };
 }
 
@@ -279,6 +305,22 @@ export class Championship {
     return vehicles.find((v) => v.id === id)?.id ?? vehicles[0].id;
   }
 
+  /** What the crew finds before the next race, and the job it leaves out: the one the player has named, or else the one missed least. */
+  get crew(): { car: Worn; skip: Job } | null {
+    const { season } = this;
+    const car = this.next && serviced() ? season?.races.at(-1)?.worn?.[PLAYER] : undefined;
+    return car ? { car, skip: season!.skips?.[season!.races.length] ?? leastOf(car) } : null;
+  }
+
+  /** The player decides what is left out before the next race. */
+  leaveOut(job: Job): void {
+    const { season } = this;
+    if (!season || !this.crew) return;
+    const { length } = season.races;
+    season.skips = Array.from({ length: length + 1 }, (_, i) => (i === length ? job : (season.skips?.[i] ?? null)));
+    this.o.save();
+  }
+
   /** The result of the latest race stands from now on: the next one is on the grid. */
   accept(): void {
     const { season } = this;
@@ -300,6 +342,7 @@ export class Championship {
     const lots = new Map(RIVALS.map((r) => [r.id, random()]));
     const table = seasonTable(season.races.slice(0, round));
     const place = (id: string): number => table.findIndex((row) => row.driver === id);
+    const worn = serviced() ? season.races[round - 1]?.worn : undefined;
     const field = [...RIVALS].sort((a, b) => (round ? place(b.id) - place(a.id) : lots.get(a.id)! - lots.get(b.id)!));
     return {
       trackId: season.route[round],
@@ -308,6 +351,9 @@ export class Championship {
         rounds: season.route.length,
         seed: 5000 + round * 997 + 131 * this.tries++,
         field: field.map((r) => ({ driver: r.id, vehicleId: this.carOf(r.id), paintHex: r.paintHex })),
+        ...(worn && {
+          cars: Object.fromEntries(Object.entries(worn).map(([driver, car]) => [driver, afterService(car, (driver === PLAYER && season.skips?.[round]) || leastOf(car))])),
+        }),
       },
     };
   }
@@ -322,6 +368,8 @@ export class Championship {
     const finished = r.standings.filter((s) => s.time !== null);
     const sprinter = finished.reduce<(typeof finished)[number] | null>((best, s) => (s.sprint !== null && (best === null || s.sprint < best.sprint!) ? s : best), null);
     season.races.length = round;
+    // What was planned for the next race belonged to the run that this one replaces.
+    if (season.skips) season.skips.length = Math.min(season.skips.length, round + 1);
     season.races.push({
       trackId: r.config.trackId,
       order: [...finished, ...r.standings.filter((s) => s.time === null)].map((s) => s.driver),
@@ -331,6 +379,7 @@ export class Championship {
       time: r.time,
       vehicleId: r.config.vehicleId,
       record,
+      ...(serviced() && r.standings.every((s) => s.worn) && { worn: Object.fromEntries(r.standings.map((s) => [s.driver, arriving(s.worn!)])) }),
     });
     season.open = true;
     this.fresh = true;

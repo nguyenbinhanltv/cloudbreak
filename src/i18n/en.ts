@@ -67,6 +67,8 @@ export const en = {
     'rainy-road': 'Rainy Road',
     'wet-night': 'Wet Night',
     'above-clouds': 'Above the Clouds',
+    'coming-rain': 'Rain on the Way',
+    nightfall: 'Nightfall',
     'first-snow': 'First Snow',
     'snow-night': 'Snowy Night',
     'snow-dusk': 'Snowy Dusk',
@@ -81,6 +83,7 @@ export const en = {
     nearMiss: 'Close pass',
     landing: 'Clean jump',
     cleanLine: 'Clean line',
+    slipstream: 'Slipstream',
   },
   /** The snow mode. */
   snow: {
@@ -290,6 +293,26 @@ export const en = {
     /** How to get a paint that is still locked. */
     earn: (met: number, needed: number): string => `meet the saola in the snow, ${met}/${needed}`,
   },
+  /** The page where a car is set up. */
+  tune: {
+    title: 'Car setup',
+    /** Each dial has five places, the third is how the car left the works. */
+    dials: {
+      gears: { label: 'Gears', steps: ['Shortest', 'Short', 'Standard', 'Long', 'Longest'], note: 'Short gears pull harder out of bends, long ones run faster at the end of a straight.' },
+      tyres: { label: 'Tires', steps: ['Hardest', 'Hard', 'Standard', 'Soft', 'Softest'], note: 'Soft tires hold better in bends but roll heavier. In races against others they also wear faster.' },
+      brakes: { label: 'Brake balance', steps: ['Far rear', 'Rear', 'Standard', 'Front', 'Far front'], note: 'Towards the front the car stops sooner but turns in less while braking.' },
+      springs: { label: 'Suspension', steps: ['Softest', 'Soft', 'Standard', 'Stiff', 'Stiffest'], note: 'Stiff springs answer the wheel faster, soft ones forgive a wheel beside the asphalt.' },
+    },
+    rims: 'Rims',
+    rimNames: { standard: 'Graphite', silver: 'Silver', gold: 'Gold', white: 'White', black: 'Black', red: 'Red' },
+    livery: 'Livery',
+    liveries: { none: 'None', stripes: 'Twin stripes', wedge: 'Wedge', split: 'Two-tone' },
+    trim: 'Livery color',
+    trims: { white: 'White', black: 'Black', red: 'Red', yellow: 'Yellow', blue: 'Blue' },
+    snow: 'In Snow Secrets every car drives as standard. Only its looks count.',
+    reset: 'Back to standard',
+    done: 'Done',
+  },
   tracks: {
     title: 'Choose track',
     list: 'Tracks',
@@ -335,6 +358,13 @@ export const en = {
     notSaved: 'This browser does not store your progress: records, season and settings are lost when you close the page.',
   },
   /** The first two explain drift and boost and come before everything else until the player has drifted. */
+  /** Tips about what src/features adds. They come after the others, as long as it is switched on. */
+  featureTips: {
+    slipstream: 'Tuck in right behind another car: the hole it leaves in the air makes you faster and fills your boost.',
+    tyres: 'Long drifts and hard stops heat the tires. Once they are too hot they grip less, so give them a straight to cool down.',
+    line: 'Want arrows on the road that show where to brake? Press {key}, up on the D-pad, or turn on Racing line in Settings.',
+    service: 'Between two races of a season the crew has time for two of three jobs: tires, body and boost. Drive cleanly, and nothing is missed.',
+  },
   tips: [
     'Hold drift while you steer into a bend at speed. It fills your boost.',
     'Hold boost on a full meter to climb from Breakaway to Windrunner to Limit Break.',
@@ -345,6 +375,8 @@ export const en = {
     'Save your boost for the straights. Mid-corner, it pushes you into the barrier.',
   ] as readonly string[],
 
+  /** The corner with the driving data. */
+  telemetry: { throttle: 'Gas', brake: 'Brake', wheel: 'Wheel', sector: (n: number): string => `Sector ${n}` },
   intro: { skip: 'Skip', skipTouch: 'Tap to skip' },
   race: {
     go: 'GO!',
@@ -356,11 +388,14 @@ export const en = {
     placeParts: (position: number, total: number): { before: string; after: string } => ({ before: '', after: `${ordinal(position)} of ${total}` }),
     finished: 'Finished',
     finalSector: 'Final sector: +1 point for the fastest',
+    rain: 'Rain',
+    rainMeans: 'The road is getting slippery: brake earlier',
     turn: 'Turn your device sideways to play',
     widen: 'Make the window wider to play',
     /** {key} is the key or button for it. */
     howToDrift: 'Hold {key} as you steer into the bend: drifting fills your boost.',
     padLost: 'Gamepad disconnected',
+    line: (help: string): string => `Racing line: ${help}`,
     slow: 'The picture stutters on this device.',
     slowSwitch: (level: string): string => `Switch graphics to ${level}`,
     padUnknown: 'This browser does not know the buttons of your gamepad. If it has an Xbox mode, try that one.',
@@ -420,6 +455,15 @@ export const en = {
     table: 'Points table',
     after: (n: number, total: number): string => `Points after ${n} of ${total} races`,
     next: 'Next race',
+    /** The crew between two races has time for two of three jobs. */
+    crew: 'Crew skips',
+    crewNote: 'There is time for two of three jobs.',
+    /** The second one is for the smallest phones. */
+    jobs: {
+      tyres: (percent: number): readonly string[] => [`Tires ${percent}% worn`, `Tires ${percent}%`],
+      body: (percent: number): readonly string[] => (percent ? [`Body ${percent}% bent`, `Body ${percent}%`] : ['Body fine', 'Body fine']),
+      boost: (): readonly string[] => ['Boost', 'Boost'],
+    },
     /** Beside the button for the next race, so it names the one it means. */
     repeat: (track: string): string => `Race ${track} again`,
     changeCar: 'Change car',
@@ -451,6 +495,17 @@ export const en = {
     first: 'Your first season at this level',
     another: 'New season',
   },
+  replay: {
+    name: 'Replay',
+    play: 'Play',
+    pause: 'Pause',
+    time: 'Time',
+    camera: 'Camera',
+    speed: 'Speed',
+    leave: 'Exit',
+    /** What the race is seen from. */
+    views: { auto: 'Auto', road: 'Roadside', chase: 'Chase', nose: 'Bumper' },
+  },
   photo: {
     shoot: 'Take photo',
     leave: 'Exit',
@@ -466,6 +521,8 @@ export const en = {
     twoFingers: 'Two fingers to pan',
   },
 
+  /** What the arrows on the road show. */
+  lineHelp: { brake: 'Braking only', full: 'Full' },
   settings: {
     groups: 'Settings groups',
     picture: 'Display',
@@ -489,6 +546,10 @@ export const en = {
     autoGas: 'Automatic gas',
     lessons: 'Driving hints',
     lessonsNote: 'Turn off and on again to see them from the beginning.',
+    racingLine: 'Racing line',
+    racingLineNote: 'Arrows on the road ahead: green fits, yellow means lift, red means brake.',
+    telemetry: 'Driving data',
+    telemetryNote: 'Pedals, wheel, revs, G-force and the time of each sector while you race. Hidden while you steer with touch buttons.',
     vibration: 'Vibration',
     vibrationNote: 'With gamepads and phones that can do it.',
     steerAssist: 'Steering assist',
@@ -509,6 +570,9 @@ export const en = {
     view: 'Change view',
     respawn: 'Reset car',
     photo: 'Photo mode',
+    line: 'Racing line',
+    telemetry: 'Driving data',
+    padUp: 'D-pad up',
     pause: 'Pause',
     leftStick: 'Left stick',
     rightStick: 'Right stick',

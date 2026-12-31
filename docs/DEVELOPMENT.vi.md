@@ -15,6 +15,7 @@ src/vehicle    vật lý, drift, đà, giảm xóc, mô hình xe
 src/racing     luật đua, checkpoint, đối thủ máy, line đua
 src/camera     camera bám đuổi, điện ảnh, chụp ảnh
 src/effects    khói, tia lửa, vệt lốp, hậu kỳ
+src/features   các tính năng thêm sau, mỗi tính năng có công tắc trong flags.ts
 src/audio      động cơ và âm thanh, tổng hợp hoàn toàn bằng mã
 src/ui         menu, HUD, kết quả
 src/i18n       chữ tiếng Anh và tiếng Việt

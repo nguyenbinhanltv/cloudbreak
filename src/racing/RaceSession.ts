@@ -15,6 +15,14 @@ import type { Renderer } from '../core/Renderer';
 import { showUnseen } from '../core/unseen';
 import type { DayRun, GameEventMap, GameEventName, HuntResults, Postcard, RaceConfig, RawInput, Settings, TrackRecord, VehicleId, VehicleTelemetry } from '../core/types';
 import { EffectsSystem, type EffectsFrame } from '../effects/EffectsSystem';
+import { SkyClock } from '../features/dynamic-weather/SkyClock';
+import { FEATURE_FLAGS } from '../features/flags';
+import type { RunRecorder } from '../features/ghost/RunRecorder';
+import { Recording } from '../features/replay/Recording';
+import { Replay, type ReplayControls } from '../features/replay/Replay';
+import { ReplayDirector } from '../features/replay/ReplayDirector';
+import { SessionFeatures } from '../features/SessionFeatures';
+import { NEUTRAL } from '../features/setup/setup';
 import { RoofHat } from '../effects/snow/RoofHat';
 import { SnowScene } from '../effects/snow/SnowScene';
 import { mirrorBox } from '../ui/mirrorBox';
@@ -49,12 +57,19 @@ export class RaceSession {
   photo: PhotoCamera | null = null;
 
   private readonly effects: EffectsSystem;
+  /** What src/features adds to the picture. */
+  private readonly features: SessionFeatures;
+  /** The whole race with all its cars, to be seen again after the finish, and what shows it while that goes on. */
+  private readonly recording = FEATURE_FLAGS.F09B_REPLAY ? new Recording() : null;
+  private replay: Replay | null = null;
+  /** Null while the weather stays as it is. */
+  private sky: SkyClock | null = null;
   private readonly bodies = new Map<VehicleId, Body>();
   private readonly exhausts = new Map<VehicleId, Pair>();
   private readonly taillights = new Map<VehicleId, Pair>();
   /** Time trial and the snow of a day: the best run drives along, and this run is written down. */
   private ghost: GhostCar | null = null;
-  private recorder: GhostRecorder | null = null;
+  private recorder: Pick<RunRecorder, 'sample' | 'encode'> | null = null;
   /** Snow mode only: heaps, avalanche and saola. */
   private snow: SnowScene | null = null;
   /** What the player has chosen in the garage for the roof. */
@@ -89,6 +104,7 @@ export class RaceSession {
     this.cinematic = new CinematicCamera(this.camera, path);
     this.effects = new EffectsSystem({ scene: this.scene, path, quality, wind: world.wind });
     this.scene.add(this.camera);
+    this.features = new SessionFeatures({ scene: this.scene, camera: this.camera, path, effects: this.effects, chase: this.chase }, settings);
     this.effectsFrame = {
       camera: this.camera, vehicles: this.vehicles, player: null as unknown as VehicleTelemetry, exhausts: this.exhausts,
       taillights: this.taillights, sunDirection: this.environment.weather.sunDirection, rain: 0, snow: 0, gale: 0, canopy: 0, reducedMotion: false, mirror: null,
@@ -122,8 +138,11 @@ export class RaceSession {
   async newRace(config: RaceConfig, best: TrackRecord | null, rival: DayRun | null = null): Promise<void> {
     this.race?.dispose();
     this.closePhoto();
+    this.replay = null;
     this.effects.reset();
-    this.race = new RaceManager(this.path, this.events, config, this.settings, best, soakOf(config.weatherId, this.world.weather));
+    const soak = soakOf(config.weatherId, this.world.weather);
+    this.sky = SkyClock.of(config);
+    this.race = new RaceManager(this.path, this.events, config, this.settings, best, soak);
     const { entries } = this.race;
     const wanted = new Set(entries.map((e) => e.vehicle.id));
     for (const [id, body] of this.bodies) {
@@ -152,6 +171,7 @@ export class RaceSession {
           this.bodies.set(vehicle.id, body);
           this.scene.add(model.root);
         } else body.model.setPaint(paintHex);
+        if (vehicle.isPlayer) body.model.setLooks(config.setup ?? NEUTRAL);
         const { headlights } = this.environment.weather.preset;
         body.model.setHeadlights(headlights > 0, headlights);
         this.exhausts.set(vehicle.id, [new Vector3(), new Vector3()]);
@@ -159,13 +179,14 @@ export class RaceSession {
       }),
     );
     const daily = config.mode === 'snow' && config.daily !== undefined;
-    await this.prepareGhost(config.mode === 'timeTrial' || daily, daily ? rival : best);
+    const run = await this.prepareGhost(config.mode === 'timeTrial' || daily, daily ? rival : best);
     if (this.race.hunt) this.race.hunt.rival = config.duel ? config.duel.marks : rival?.marks ?? null;
     if (this.race.hunt && !this.snow) {
       const { level } = this.renderer.quality;
       this.snow = new SnowScene(this.scene, this.path, this.effects.shared, { heaps: level === 'low' ? 1 : 2 }, (x, z) => this.environment.groundAt(x, z));
     }
     this.dress();
+    this.features.start(this.race, soak, run);
     this.photographer = this.race.hunt && new Photographer(this.race.hunt, this.path);
     this.subject = null;
     this.glass = 0;
@@ -175,6 +196,8 @@ export class RaceSession {
       this.vehicles.push(vehicle.telemetry);
       if (!vehicle.isPlayer) this.opponents.push(vehicle.telemetry);
     }
+    // The snow hides and shows things that no recording of cars brings back, and a free drive has no end.
+    this.recording?.start(this.race.hunt || config.mode === 'free' ? 0 : entries.length);
     const player = this.race.player.telemetry;
     this.effectsFrame.player = player;
     this.audioFrame.player = player;
@@ -249,11 +272,14 @@ export class RaceSession {
   setSettings(settings: Settings): void {
     this.settings = settings;
     this.chase.setSettings(settings);
+    this.features.setSettings(settings);
     this.race?.setSettings(settings);
   }
 
   onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K]): void {
+    if (this.race && !this.replay) this.recording?.note(this.race.time, name, payload);
     this.effects.onEvent(name, payload);
+    this.features.onEvent(name, payload);
     if (this.race) this.snow?.onEvent(name, payload, this.race.player.telemetry);
     this.photographer?.onEvent(name, payload);
     if (name === 'snow:pile' && (payload as GameEventMap['snow:pile']).kind === 'rock') this.chase.hit(9);
@@ -279,9 +305,10 @@ export class RaceSession {
   fixed(dt: number, raw: RawInput): void {
     const { race, recorder } = this;
     race.fixed(dt, raw);
+    this.recording?.sample(race.time, this.vehicles);
     if (!recorder || race.time < 0) return;
-    const { position, quaternion } = race.player.telemetry;
-    recorder.sample(race.time, position, quaternion);
+    const { telemetry } = race.player;
+    recorder.sample(race.time, telemetry.position, telemetry.quaternion, telemetry);
   }
 
   /** The run just driven, for the record. Null where nobody drives against it. */
@@ -289,8 +316,49 @@ export class RaceSession {
     return this.recorder?.encode() ?? null;
   }
 
-  private async prepareGhost(solo: boolean, best: { ghost?: string; vehicleId: string } | null): Promise<void> {
-    this.recorder = solo ? new GhostRecorder() : null;
+  /** What is left of the race goes by unseen: the recording ends here. */
+  settle(): void {
+    this.recording?.close();
+    this.race.settle();
+  }
+
+  /** Whether the race just driven can be seen again. */
+  get replayable(): boolean {
+    return this.recording?.ready ?? false;
+  }
+
+  /** The race once more. Until closeReplay() the cars show what they did then. `hear` gets what happens, for the ears. */
+  openReplay(hear: <K extends GameEventName>(name: K, payload: GameEventMap[K]) => void): ReplayControls | null {
+    if (!this.replayable) return null;
+    this.cinematic.skip();
+    this.effects.reset();
+    if (this.ghost) this.ghost.root.visible = false;
+    this.replay = new Replay(this.recording!, this.vehicles, this.race.player.telemetry, new ReplayDirector(this.camera, this.path, this.chase), {
+      happen: (name, payload) => {
+        this.onEvent(name, payload);
+        hear(name, payload);
+      },
+      leap: () => {
+        this.effects.reset();
+        this.sky?.leap();
+      },
+    });
+    return this.replay;
+  }
+
+  closeReplay(): void {
+    if (!this.replay) return;
+    this.replay = null;
+    this.effects.reset();
+    this.sky?.leap();
+    this.race.frame(1);
+    this.chase.snap();
+    this.cinematic.playOrbit();
+  }
+
+  private async prepareGhost(solo: boolean, best: { ghost?: string; vehicleId: string } | null): Promise<GhostRun | null> {
+    // The snow of the day keeps to the plain recording.
+    this.recorder = solo ? (this.race.hunt ? null : this.features.trial?.recorder()) ?? new GhostRecorder() : null;
     const run = solo ? GhostRun.decode(best?.ghost) : null;
     // The record may have been driven in another car than the one before it.
     if (run && this.ghost?.vehicleId !== best!.vehicleId) {
@@ -299,6 +367,7 @@ export class RaceSession {
       this.scene.add(this.ghost.root);
     }
     this.ghost?.start(run, this.race.hunt !== null);
+    return run;
   }
 
   openPhoto(): void {
@@ -314,8 +383,9 @@ export class RaceSession {
 
   /** `dt` is simulated time (0 while paused), `real` is wall-clock time, `alpha` the interpolation factor. */
   frame(dt: number, real: number, alpha: number): void {
-    const { race, camera } = this;
-    race.frame(alpha);
+    const { race, camera, replay } = this;
+    if (replay) replay.update(dt);
+    else race.frame(alpha);
     const me = race.player.telemetry;
     const { reduced } = motion;
     let focus = me.position;
@@ -323,7 +393,10 @@ export class RaceSession {
     let scripted = false;
     let aloft = false;
     if (this.photo) this.photo.update(real);
-    else {
+    else if (replay) {
+      scripted = replay.director.shot !== 'chase';
+      s = replay.director.s;
+    } else {
       scripted = this.cinematic.update(real, me);
       this.chase.lookAt(this.snow?.wonder(me.s) ?? null);
       if (!scripted) this.chase.update(dt, me);
@@ -339,19 +412,25 @@ export class RaceSession {
     const { along } = weather.preset;
     for (const { vehicle } of race.entries) {
       const model = this.bodies.get(vehicle.id)!.model;
-      if (along?.headlights) model.dimHeadlights(weather.headlightsAt(vehicle.telemetry.s));
+      if (along?.headlights || weather.changing) model.dimHeadlights(weather.headlightsAt(vehicle.telemetry.s));
       model.update(dt, vehicle.telemetry, camera.position);
       model.getExhausts(this.exhausts.get(vehicle.id)!);
       model.getTaillights(this.taillights.get(vehicle.id)!);
     }
     // The clock stands at the end of the last step, the picture `1 - alpha` of a step before it.
-    this.ghost?.update(dt, race.time - (1 - alpha) * GameLoop.STEP, camera, me.position);
+    if (!replay) this.ghost?.update(dt, race.time - (1 - alpha) * GameLoop.STEP, camera, me.position);
+    if (this.features.trial && !replay) this.ghost?.shine(this.effects.shared.glints);
     const { environment } = this;
     // Shots beside the car stand on the road like the chase camera: with legs one below the other, what the mountain hides stays out.
-    const free = this.photo !== null || aloft || (scripted && this.world.legs === 'apart');
+    const free = this.photo !== null || aloft || (scripted && !replay && this.world.legs === 'apart');
+    if (this.sky) weather.follow(this.sky.at(replay ? replay.time : race.time, real));
     environment.update(dt, camera, { position: focus, s, speed: me.speed, free, pixels: this.renderer.picture.y });
 
-    if (along) this.renderer.post.adapt(weather.exposure);
+    if (weather.changing) {
+      environment.road.setWetness(Math.max(0.15, weather.wetness));
+      this.renderer.post.setGrade(weather.preset);
+    }
+    if (along || weather.changing) this.renderer.post.adapt(weather.exposure);
 
     const canopy = this.path.lookup(this.path.canopy, s);
     const e = this.effectsFrame;
@@ -361,16 +440,20 @@ export class RaceSession {
     e.gale = environment.weather.gale;
     e.reducedMotion = reduced;
     e.mirror = this.glass > 0 && this.snow ? this.snow.backward : null;
+    this.features.light(dt, e);
     this.effects.update(dt, e);
     this.snow?.update(dt, camera.position, me);
     if (this.hat?.mesh.parent) this.hat.update(dt, me);
     if (race.hunt && dt > 0) this.chase.rumble(this.menace, dt);
 
+    // They look at the rules of the race, which has long been over in a replay.
+    if (!replay) this.features.update(dt, race, scripted || this.photo !== null);
+
     if (dt > 0 && !scripted && !this.photo) this.subject = this.photographer?.due(dt, me.s) ?? this.subject;
 
     const fast = smoothstep(90, 250, me.speed * 3.6);
     const { fx } = this;
-    fx.speed = scripted || this.photo ? 0 : fast;
+    fx.speed = scripted || this.photo ? 0 : Math.min(1, fast + 0.25 * this.effects.rush);
     fx.boost = scripted || this.photo ? 0 : fx.boost + (me.boostLevel / 3 - fx.boost) * Math.min(1, dt * 7);
     fx.focus.copy(this.chase.focus);
     fx.reducedMotion = reduced;
@@ -447,6 +530,7 @@ export class RaceSession {
     this.snow?.dispose();
     this.hat?.dispose();
     this.renderer.putCameraAway();
+    this.features.dispose();
     this.effects.dispose();
     this.environment.dispose();
     for (const off of this.offs) off();

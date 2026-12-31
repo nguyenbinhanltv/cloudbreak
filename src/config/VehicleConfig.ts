@@ -145,6 +145,8 @@ export interface VehicleSpec extends VehicleCard {
   mass: number;
   /** Its engine, for the ears. */
   voice: EngineKind;
+  /** The car this one was made of in the garage (src/features/setup). */
+  stock?: VehicleSpec;
 }
 
 /** The tune of the SAO LA: a bit of everything. The other cars say where they differ from it. */

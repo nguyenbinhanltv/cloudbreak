@@ -1,4 +1,5 @@
 import type { WeatherCard } from '../core/types';
+import { changeOf, DAMP } from '../features/dynamic-weather/changes';
 import type { AlongPlan, WeatherPlan } from '../world/plans/weather';
 import type { SnowCover } from '../world/shaders/snow';
 
@@ -461,7 +462,9 @@ export const RARE_WEATHERS: readonly WeatherPreset[] = [
   },
 ];
 
-export function weatherById(id: string): WeatherPreset {
+/** One that changes during the race is known by how it begins. */
+export function weatherById(name: string): WeatherPreset {
+  const id = changeOf(name)?.from ?? name;
   return WEATHERS.find((w) => w.id === id) ?? RARE_WEATHERS.find((w) => w.id === id) ?? WEATHERS[0];
 }
 
@@ -496,8 +499,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * The zones of a track are described for the default morning, just after the rain: how much wetter or drier is this
- * weather? Scales the grip.
+ * weather? Scales the grip. Where rain comes up during the race this is the road before it.
  */
 export function soakOf(id: string, plan?: WeatherPlan): number {
+  const change = changeOf(id);
+  if (change?.kind === 'rain') return DAMP * soakOf(change.to, plan);
   return weatherOf(id, plan).wetness / WEATHERS[0].wetness;
 }

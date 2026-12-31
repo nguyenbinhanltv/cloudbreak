@@ -1,4 +1,7 @@
 import type { BoostLevel, GameEventMap, GameEventName, GameMode, RaceSnapshot, RacerSnapshot, RewardKind } from '../core/types';
+import { FEATURE_FLAGS } from '../features/flags';
+import { ConditionHUD } from '../features/hud/ConditionHUD';
+import { TelemetryPanel } from '../features/telemetry/TelemetryPanel';
 import type { HatId } from '../racing/hats';
 import { fill, h, svg, uid } from './dom';
 import { Digits } from './digits';
@@ -19,6 +22,8 @@ const STOPS = [0, 0.5, 0.84, 1] as const;
 
 /** Seconds that things stay on screen. */
 const NOTICE = 2.6;
+/** Between two figures of the gap to the best run: hundredths that change with every picture cannot be read. */
+const DELTA = 0.1;
 const ZONE = 3.4;
 const LINE = 1.9;
 const MOVE = 1.6;
@@ -40,6 +45,7 @@ function rewardDetail(kind: RewardKind, value: number): string {
     case 'drift': return `${formatInt(value)} m`;
     case 'cleanExit':
     case 'cleanLine': return `${formatInt(value)} km/h`;
+    case 'slipstream':
     case 'landing': return t.seconds(formatDecimal(value));
     case 'nearMiss': return `${formatDecimal(Math.max(0.1, value))} m`;
     default: return '';
@@ -68,6 +74,8 @@ export class RaceHUD {
   readonly el: HTMLElement;
   readonly map = new Minimap();
   private readonly snow = new SnowHUD();
+  private readonly condition = new ConditionHUD();
+  readonly telemetry = FEATURE_FLAGS.F09_TELEMETRY ? new TelemetryPanel() : null;
 
   private readonly place = new Digits('00');
   private readonly placeOf = document.createTextNode('');
@@ -102,6 +110,7 @@ export class RaceHUD {
   private readonly zoneName = document.createTextNode('');
   /** What the sign and the zone name say, to say it again in another language. */
   private passed: GameEventMap['checkpoint'] | null = null;
+  private rained = false;
   private zoneText: LocalText | null = null;
   private readonly wrong: HTMLElement;
 
@@ -119,6 +128,9 @@ export class RaceHUD {
   private drifting = false;
   private lastTime = 0;
   private noticeLeft = 0;
+  private deltaLeft = 0;
+  /** The gap to the best run is known all the time. */
+  private live = false;
   private zoneLeft = 0;
   private moveLeft = 0;
   private driftLeft = 0;
@@ -158,7 +170,7 @@ export class RaceHUD {
     this.cluster = h('div', 'cluster',
       this.feed,
       h('div', 'dial', drift, this.gearEl, h('span', 'speed', this.speed.el), h('small', 'unit', 'km/h')),
-      h('div', 'boost', h('div', 'boost-head', h('span', 'boost-label', this.boostLabel), this.boostNameEl), beam.el),
+      h('div', 'boost', h('div', 'boost-head', h('span', 'boost-label', this.boostLabel), this.condition.tow, this.boostNameEl), beam.el),
     );
     this.el = h('div', { class: 'hud', 'aria-hidden': 'true' },
       this.snow.front,
@@ -168,9 +180,11 @@ export class RaceHUD {
         h('div', 'standing standing-score', this.score.el, h('small', null, this.scoreOf), this.snow.multiplier),
         this.snow.corner,
         h('div', 'progress', this.track, h('span', 'progress-left', this.toGo.el, ' km')),
+        this.condition.car,
       ),
       h('div', 'hud-right', h('div', 'clock', this.clock.el), this.bestEl, this.map.el),
       this.cluster,
+      this.telemetry?.el,
       this.notice,
       this.zone,
       this.wrong,
@@ -189,10 +203,12 @@ export class RaceHUD {
     // The target of the drift challenge is written when the race is taken over.
     this.stale = true;
     this.snow.relabel();
+    this.telemetry?.relabel();
     this.shownLevel = this.shownReady = -1;
     this.setWrong(this.shownWrong);
     if (this.zoneText) this.zoneName.data = say(this.zoneText);
     if (this.passed) this.writeCheckpoint(this.passed);
+    else if (this.rained) this.writeRain();
     for (const line of this.lines) if (line.label.data) this.writeLine(line);
   }
 
@@ -212,7 +228,8 @@ export class RaceHUD {
   private begin(): void {
     this.stale = true;
     this.lastTime = 0;
-    this.noticeLeft = this.zoneLeft = this.moveLeft = this.driftLeft = 0;
+    this.noticeLeft = this.zoneLeft = this.moveLeft = this.driftLeft = this.deltaLeft = 0;
+    this.live = false;
     this.drifting = false;
     this.splitText.data = '';
     this.splitEl.dataset.trend = '';
@@ -224,6 +241,8 @@ export class RaceHUD {
     this.cluster.dataset.drift = '';
     this.setWrong(false);
     this.snow.restart();
+    this.condition.restart();
+    this.telemetry?.restart();
     this.map.restart();
     this.map.resize();
   }
@@ -291,13 +310,20 @@ export class RaceHUD {
     for (let i = 0; i < racers.length; i++) this.ticks[i].transform(shift(racers[i].distance / length));
 
     this.updateDrift(s, dt);
+    this.condition.update(s.condition, dt);
+    if (s.delta !== null) this.writeDelta(s.delta, dt);
+    else if (this.live) {
+      // The recording has ended before the road has: the corner belongs to the checkpoints again.
+      this.live = false;
+      this.splitEl.dataset.trend = '';
+    }
     if (s.wrongWay !== this.shownWrong) this.setWrong(s.wrongWay);
     if (this.player) this.map.draw(this.player, racers, length, s.speedKmh, dt);
 
     if (this.noticeLeft > 0 && (this.noticeLeft -= dt) <= 0) {
       this.notice.dataset.on = '';
       // From the middle of the view into the corner, where it stays until the next checkpoint.
-      this.splitEl.dataset.trend = this.notice.dataset.trend;
+      if (!this.live) this.splitEl.dataset.trend = this.notice.dataset.trend;
     }
     if (this.zoneLeft > 0 && (this.zoneLeft -= dt) <= 0) this.zone.dataset.on = '';
     if (this.moveLeft > 0 && (this.moveLeft -= dt) <= 0) this.placeMove.dataset.on = '';
@@ -359,6 +385,7 @@ export class RaceHUD {
   }
 
   onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K]): void {
+    if (name !== 'finish' || (payload as GameEventMap['finish']).vehicle === this.player?.id) this.telemetry?.onEvent(name, payload, this.shownBest ?? null);
     switch (name) {
       case 'reward': {
         const e = payload as GameEventMap['reward'];
@@ -366,6 +393,7 @@ export class RaceHUD {
         break;
       }
       case 'checkpoint': this.passCheckpoint(payload as GameEventMap['checkpoint']); break;
+      case 'rain': this.warnOfRain(); break;
       case 'zone': this.showZone((payload as GameEventMap['zone']).name); break;
       case 'position': this.changePlace(payload as GameEventMap['position']); break;
       default: if (this.mode === 'snow') this.snow.onEvent(name, payload);
@@ -407,8 +435,34 @@ export class RaceHUD {
     this.notice.dataset.trend = trend;
     this.notice.dataset.on = '1';
     this.noticeLeft = NOTICE;
+    if (this.live) return;
     this.splitText.data = e.delta === null ? '' : formatDelta(e.delta);
     this.splitEl.dataset.trend = '';
+  }
+
+  private writeRain(): void {
+    this.noticeMain.data = t.race.rain;
+    this.noticeSub.data = t.race.rainMeans;
+  }
+
+  private warnOfRain(): void {
+    this.passed = null;
+    this.rained = true;
+    this.writeRain();
+    this.notice.dataset.trend = '';
+    this.notice.dataset.on = '1';
+    this.noticeLeft = NOTICE;
+  }
+
+  /** The gap to the best run, in the corner where otherwise the one of the last checkpoint stands. */
+  private writeDelta(delta: number, dt: number): void {
+    this.live = true;
+    if ((this.deltaLeft -= dt) > 0) return;
+    this.deltaLeft = DELTA;
+    const text = formatDelta(delta);
+    if (text === this.splitText.data) return;
+    this.splitText.data = text;
+    this.splitEl.dataset.trend = delta <= 0 ? 'gain' : 'loss';
   }
 
   private changePlace(e: GameEventMap['position']): void {

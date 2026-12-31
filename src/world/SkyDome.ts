@@ -28,6 +28,7 @@ import type { WeatherPreset } from '../config/WeatherPresets';
 import type { HorizonPlan } from './plans/weather';
 import type { Air } from './atmosphere';
 import { DOME_FRAGMENT, DOME_VERTEX, STREAK_FRAGMENT } from './shaders/sky';
+import { EnvironmentMix } from '../features/dynamic-weather/EnvironmentMix';
 import { bakeInPieces, bakeMaterial, screenTriangle } from './shaders/skyBake';
 import { FIELD_FRAGMENT, MARCH_FRAGMENT, NOISE_FRAGMENT } from './shaders/skyClouds';
 import type { RGB, SkyModel } from './shaders/skyModel';
@@ -51,6 +52,21 @@ export interface SkyLight {
   hazeHeightKm: number;
 }
 
+/** One finished sky: what the dome draws and what the world mirrors. */
+export interface Sky {
+  panorama: WebGLRenderTarget;
+  clear: DataTexture;
+  cirrus: Vector4;
+  /** Light of the sun, and how sharply it shows. */
+  disc: Vector4;
+  stars: Vector4;
+  environment: WebGLRenderTarget;
+}
+
+function release({ panorama, clear, environment }: Sky): void {
+  for (const thing of [panorama, clear, environment]) thing.dispose();
+}
+
 /**
  * The sky. Clouds are ray marched once per weather into a half-float panorama (premultiplied light, cover); the
  * dome composes them over an analytic clear sky, with the sun, drifting high cloud and stars drawn live. The same
@@ -65,9 +81,12 @@ export class SkyDome {
   private readonly captureScene = new Scene();
   private readonly shared: Record<string, IUniform>;
   private readonly streaks: WebGLRenderTarget;
-  private panorama: WebGLRenderTarget | null = null;
-  private clear: DataTexture | null = null;
-  private environmentTarget: { dispose(): void } | null = null;
+  /** All that is baked and not given back yet. */
+  private readonly skies = new Set<Sky>();
+  private sky: Sky | null = null;
+  /** The sky that this one turns into during the race. */
+  private later: Sky | null = null;
+  private mirrored: EnvironmentMix | null = null;
   private streaksReady = false;
 
   constructor(
@@ -114,7 +133,44 @@ export class SkyDome {
     this.captureScene.fog = air;
   }
 
-  async load(preset: WeatherPreset, light: SkyLight): Promise<void> {
+  /** Puts up a baked sky, the last one that was baked. With `later`, another one under the same sun, it can be turned into that. */
+  show(sky: Sky, later: Sky | null = null): void {
+    const { dome } = this;
+    this.sky = sky;
+    this.later = later;
+    this.mirrored?.dispose();
+    this.mirrored = later && new EnvironmentMix(this.renderer, sky.environment, later.environment);
+    this.environment = this.mirrored?.texture ?? sky.environment.texture;
+    if (Boolean(later) !== 'CHANGING' in dome.defines) dome.needsUpdate = true;
+    delete dome.defines.CHANGING;
+    if (later) {
+      dome.defines.CHANGING = '';
+      Object.assign(dome.uniforms, { uClear2: { value: later.clear }, uClouds2: { value: later.panorama.texture }, uMix: { value: 0 } });
+    }
+    for (const old of this.skies) {
+      if (old === sky || old === later) continue;
+      release(old);
+      this.skies.delete(old);
+    }
+    this.blend(0);
+    this.mesh.visible = true;
+  }
+
+  /** 0 this sky .. 1 the later one. */
+  blend(mix: number): void {
+    const { sky, later, shared } = this;
+    if (!sky || !later) return;
+    this.dome.uniforms.uMix.value = mix;
+    (shared.uCirrus.value as Vector4).lerpVectors(sky.cirrus, later.cirrus, mix);
+    // The sun itself is gone before its light is.
+    const sun = Math.min(1, mix * 1.6);
+    (shared.uDisc.value as Vector4).lerpVectors(sky.disc, later.disc, sun);
+    (shared.uStars.value as Vector4).lerpVectors(sky.stars, later.stars, mix * mix);
+    this.mirrored?.set(mix);
+  }
+
+  /** Leaves the shared numbers at those of the sky it has made. `small`: a sky that is only passed through may be softer. */
+  async bake(preset: WeatherPreset, light: SkyLight, small = false): Promise<Sky> {
     const { model, power } = light;
     const { renderer, quality } = this;
     if (!this.streaksReady) {
@@ -123,16 +179,12 @@ export class SkyDome {
     }
     const clear = clearSkyTexture(model, power, preset.sky.tint, light.glow);
     // Rain cloud has no edges to keep sharp, but every one of its texels takes the longest march.
-    const width = preset.sky.clouds.deck.cover > 0.9 ? quality.skySize / 2 : quality.skySize;
+    const width = preset.sky.clouds.deck.cover > 0.9 || (small && quality.skySize > 1024) ? quality.skySize / 2 : quality.skySize;
     const panorama = new WebGLRenderTarget(width, width / 4, {
       type: HalfFloatType, format: RGBAFormat, depthBuffer: false, magFilter: LinearFilter, minFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: ClampToEdgeWrapping,
     });
     await this.bakeClouds(preset, light, clear, panorama);
 
-    this.panorama?.dispose();
-    this.clear?.dispose();
-    this.panorama = panorama;
-    this.clear = clear;
     this.shared.uClouds.value = panorama.texture;
     this.shared.uClear.value = clear;
     const sun = scale(model.sunHigh, power);
@@ -155,10 +207,10 @@ export class SkyDome {
     const pmrem = new PMREMGenerator(renderer);
     const target = pmrem.fromScene(this.captureScene, 0, 0.1, 10, { size: quality.envSize });
     pmrem.dispose();
-    this.environmentTarget?.dispose();
-    this.environmentTarget = target;
-    this.environment = target.texture;
-    this.mesh.visible = true;
+    const { uCirrus, uDisc, uStars } = this.shared;
+    const baked: Sky = { panorama, clear, cirrus: uCirrus.value.clone(), disc: uDisc.value.clone(), stars: uStars.value.clone(), environment: target };
+    this.skies.add(baked);
+    return baked;
   }
 
   private async bakeClouds(preset: WeatherPreset, light: SkyLight, clear: DataTexture, panorama: WebGLRenderTarget): Promise<void> {
@@ -220,9 +272,10 @@ export class SkyDome {
   }
 
   dispose(): void {
-    this.panorama?.dispose();
-    this.clear?.dispose();
-    this.environmentTarget?.dispose();
+    this.skies.forEach(release);
+    this.skies.clear();
+    this.mirrored?.dispose();
+    this.sky = this.later = this.mirrored = null;
     this.streaks.dispose();
     this.dome.dispose();
     this.capture.dispose();

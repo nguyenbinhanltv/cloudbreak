@@ -120,14 +120,16 @@ They are named after animals of Vietnam, and each has a body, an engine sound an
 
 ## What you can do
 
-- **Quick Race:** up to seven opponents at four levels of difficulty.
-- **Time Trial:** your best run drives along as a car of light. It touches nothing and fades when you get close to it.
+- **Quick Race:** up to seven opponents at four levels of difficulty. They make mistakes when you press them, and brake later when they want to pass.
+- **Time Trial:** your best run drives along as a car of light. It touches nothing and fades when you get close to it. The gap to it stands in the corner all the time.
 - **Drift Challenge:** the longer the slide and the bigger the angle, the higher the score.
 - **Snow Secrets:** Ô Quy Hồ after a snowfall. Break open the heaps, follow the hoofprints, and outrun the avalanche: when the birds leave all at once, the mountain is about to let go. Buried after all? Steer left and right to shake the snow off. It settles on the car all the way, too, until a drift throws it off. Through the quietest stretch a silver pheasant flies ahead from one good heap to the next: go along with it and catch its feathers. Somewhere on the way stands a snowman, with another hat every day of the week: knock him over, and it lands on your roof. It is yours from then on: choose it in the garage and wear it on every road. Everybody gets the same snow on the same day, and a new one at midnight UTC. No two days running are alike: a golden day, a restless mountain that lets go twice, saola trails, a moonlit night, the last light of the evening, a snowstorm in which you see hardly further than your headlights. In the week of Tet, the lunar new year, branches of peach blossom with red envelopes stand beside the road, and more envelopes lie under the snow. Your best run of the day drives along as a green car, with the points it had at every place, and its green tracks lie in the snow ahead of you. Every day also has three small things to do, from easy to hard, and a streak that goes back by one after a missed day instead of starting over. Each day also hides one thing that no other day has, and in two weeks the album can hold all 27. The best moment of a run, such as the saola or the avalanche right behind you, comes out as a postcard to save or to send. With it goes a link that challenges a friend to the same snow, with your points to beat at every place.
 - **Free Drive:** no opponents and no clock.
-- **Championship:** one race on every pass against the same seven rivals, with one points table and a ceremony at the end.
-- **Weather:** Golden Sunrise, Tropical Noon, Cloudy Morning, Golden Hour, Rainy Road, Wet Night, Above the Clouds, and First Snow on Ô Quy Hồ. Wet and snowy roads have less grip.
+- **Championship:** one race on every pass against the same seven rivals, with one points table and a ceremony at the end. Tires, damage and boost carry over from race to race, and in between the crew has time for two of three jobs.
+- **Weather:** Golden Sunrise, Tropical Noon, Cloudy Morning, Golden Hour, Rainy Road, Wet Night, Above the Clouds, and First Snow on Ô Quy Hồ. Wet and snowy roads have less grip. Two more change while you drive: in Rain on the Way it starts to rain in the middle of the race, and in Nightfall the sun goes down and the headlights come on.
 - **Medals and records:** every track has times for gold, silver and bronze. Records, season and settings stay in your browser; there is no account.
+- **Car setup:** gears, tires, brake balance and suspension of every car in five steps each, with rims and a livery of your choice. Every step gives something and takes something.
+- **Replay:** after the finish, watch the race again from the roadside, from behind the car or from its bumper, in slow motion if you like.
 - **Garage and photo mode:** eight paints for every car, a ninth for those who have met the saola three times, and a camera you can move freely around it.
 - **Two languages:** English and Vietnamese, switched at any time, also in the middle of a paused race.
 
@@ -150,13 +152,17 @@ They are named after animals of Vietnam, and each has a body, an engine sound an
 | Change view | C | Y |
 | Reset car | R | Back |
 | Photo mode | F | |
+| Racing line: off, braking only, full | L | D-pad up |
+| Driving data: pedals, wheel, revs, G-force, sectors | T | |
 | Pause | Esc, P | Start |
 
 On a phone, turn the device sideways. The touch buttons appear by themselves. You can set their opacity and an automatic gas pedal in **Settings**. A **Reset car** button appears when the car is stuck or faces the wrong way.
 
-Gamepads, and phones whose browser allows it, shake with what happens on the road. The closer the avalanche, the harder. You can turn this off in **Settings → Driving**.
+Gamepads, and phones whose browser allows it, shake with what happens on the road. The closer the avalanche, the harder. A gamepad also feels the road, the tires and every gear. You can turn this off in **Settings → Driving**.
 
-**Drift:** above roughly 60 to 75 km/h, depending on the car, steer and hold Space. **Boost** fills up with drifts and clean exits from them, overtakes, close passes, straight landings and clean lines. On a full meter, hold Shift to climb from *Breakaway* to *Windrunner* to *Limit Break*.
+**Drift:** above roughly 60 to 75 km/h, depending on the car, steer and hold Space. **Boost** fills up with drifts and clean exits from them, overtakes, close passes, straight landings, clean lines and the wake of another car. On a full meter, hold Shift to climb from *Breakaway* to *Windrunner* to *Limit Break*.
+
+**In a race against others** the air behind a car makes you faster, tires that slide and brake without a rest get hot and lose grip, and hard hits cost a little top speed until the finish. A small picture of the car shows up when something is wrong with it.
 
 ## Run it
 

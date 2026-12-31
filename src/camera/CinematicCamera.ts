@@ -97,8 +97,17 @@ export class CinematicCamera {
           t.y += 0.6;
         },
       },
-      { duration: 90, fov: [40, 40], pose: (u, c, e, t) => this.around(c, e, t, 2.65 + u * 16, 6.4, 1.35, 0.55) },
+      this.orbit(),
     ]);
+  }
+
+  /** Slowly round the car, as behind the results. */
+  playOrbit(): void {
+    this.start([this.orbit()]);
+  }
+
+  private orbit(): Shot {
+    return { duration: 90, fov: [40, 40], pose: (u, c, e, t) => this.around(c, e, t, 2.65 + u * 16, 6.4, 1.35, 0.55) };
   }
 
   private start(shots: Shot[]): void {

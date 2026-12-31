@@ -1,7 +1,10 @@
-import { Color, Mesh, ShaderMaterial, UniformsLib, UniformsUtils, type Group, type PerspectiveCamera, type Vector3 } from 'three';
+import { Color, Mesh, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, type Group, type PerspectiveCamera } from 'three';
 import type { AssetManager } from '../core/AssetManager';
 import { VEHICLES, type VehicleSpec } from '../config/VehicleConfig';
 import type { VehicleTelemetry } from '../core/types';
+import { AMBER } from '../effects/fx-common';
+import type { GlintSystem } from '../effects/fx-glints';
+import type { Doings } from '../features/ghost/RunRecorder';
 import type { GhostRun } from '../racing/Ghost';
 import { restingTelemetry } from './restingTelemetry';
 import { VehicleModel, type VehicleModelOptions } from './VehicleModel';
@@ -50,6 +53,8 @@ export class GhostCar {
     vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, fog: true,
   });
   run: GhostRun | null = null;
+  private readonly doings: Doings = { steerAngle: 0, brake: false, boostLevel: 0, drifting: false };
+  private readonly spots: [Vector3, Vector3] = [new Vector3(), new Vector3()];
 
   private constructor(private readonly model: VehicleModel, spec: VehicleSpec, /** Of the run's record, also when that car has left the game. */ readonly vehicleId: string) {
     this.telemetry = restingTelemetry(spec);
@@ -77,6 +82,9 @@ export class GhostCar {
   /** To be driven against, on this ground. */
   start(run: GhostRun | null, snow: boolean): void {
     this.run = run;
+    // Not every recording knows what its car did, and the last one may have ended on the brakes.
+    this.doings.brake = this.doings.drifting = false;
+    this.doings.steerAngle = this.doings.boostLevel = this.telemetry.steerAngle = 0;
     const { color, body } = snow ? ON_SNOW : LIGHT;
     this.material.uniforms.uColor.value.copy(color);
     this.material.uniforms.uBody.value = body;
@@ -88,6 +96,7 @@ export class GhostCar {
     root.visible = false;
     if (!run || time < 0 || time > run.duration) return;
     const speed = run.at(time, t.position, t.quaternion);
+    if (run.doings(time, this.doings)) t.steerAngle += (this.doings.steerAngle - t.steerAngle) * Math.min(1, 14 * dt);
     const { wheelRadiusFront, wheelRadiusRear } = t.spec.dims;
     t.wheels.forEach((wheel, i) => (wheel.spin += (speed / (i < 2 ? wheelRadiusFront : wheelRadiusRear)) * dt));
     const near = Math.min(1, Math.max(0, (player.distanceTo(t.position) - FADE_NEAR) / (FADE_FAR - FADE_NEAR)));
@@ -96,6 +105,22 @@ export class GhostCar {
     if (strength < 0.01) return;
     root.visible = true;
     this.model.update(dt, t, camera.position);
+  }
+
+  /** Its lamps when it braked here, and its exhausts when it boosted. For this picture only; nothing where the recording does not know. */
+  shine(glints: GlintSystem): void {
+    if (!this.root.visible) return;
+    const { doings, spots } = this;
+    const strength = this.material.uniforms.uStrength.value as number;
+    if (doings.brake) {
+      this.model.getTaillights(spots);
+      for (const { x, y, z } of spots) glints.glow(x, y, z, 0.34, 1.5 * strength, 0.09 * strength, 0.05 * strength);
+    }
+    if (doings.boostLevel > 0) {
+      const light = (0.5 + 0.3 * doings.boostLevel) * strength;
+      this.model.getExhausts(spots);
+      for (const { x, y, z } of spots) glints.glow(x, y, z, 0.24 + 0.07 * doings.boostLevel, light * AMBER[0], light * AMBER[1], light * AMBER[2]);
+    }
   }
 
   dispose(): void {

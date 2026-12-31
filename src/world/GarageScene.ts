@@ -40,6 +40,7 @@ import type { AssetManager } from '../core/AssetManager';
 import { slimShadowMap } from '../core/shadowMap';
 import type { Renderer } from '../core/Renderer';
 import type { RoofHat } from '../effects/snow/RoofHat';
+import { NEUTRAL, type CarLooks } from '../features/setup/setup';
 import type { HatId } from '../racing/hats';
 import { VehicleModel } from '../vehicle/VehicleModel';
 import { restingTelemetry } from '../vehicle/restingTelemetry';
@@ -66,16 +67,17 @@ const RUN_UP = 1.7;
 const DARK = 0.015;
 
 /** Beside the menu, beside the figures of the car page, alone in the middle, or as the champion's car with the trophy. */
-export type Pose = 'menu' | 'cars' | 'garage' | 'podium';
+export type Pose = 'menu' | 'cars' | 'tune' | 'garage' | 'podium';
 /** Angle round the car (0 = straight ahead of the nose), distance, height, aim height, share of the width the car is moved right. */
 const POSES: Record<Pose, { angle: number; radius: number; height: number; aim: number; shift: number; fov: number }> = {
   menu: { angle: 0.62, radius: 8.6, height: 1.05, aim: 0.7, shift: 0.17, fov: 30 },
   cars: { angle: 0.86, radius: 8.9, height: 1.2, aim: 0.62, shift: 0.165, fov: 30 },
+  tune: { angle: 0.86, radius: 8.9, height: 1.2, aim: 0.62, shift: 0.165, fov: 30 },
   garage: { angle: 0.82, radius: 7.7, height: 1.35, aim: 0.38, shift: 0, fov: 30 },
   podium: { angle: 0.6, radius: 10.4, height: 1.05, aim: 0.74, shift: 0.17, fov: 30 },
 };
 /** Winter: how much snow the car still carries. Whoever chooses a paint wants to see it. */
-const CARRIES: Record<Pose, number> = { menu: 0.55, cars: 0.45, garage: 0.16, podium: 0.55 };
+const CARRIES: Record<Pose, number> = { menu: 0.55, cars: 0.45, tune: 0.16, garage: 0.16, podium: 0.55 };
 /**
  * On a phone the figures take half of the width: the car stands further off and more to the side. Alone in the garage it moves up,
  * out of the way of hats and paints: share of the height. Pixels of height as in styles.css.
@@ -212,13 +214,14 @@ export class GarageScene {
   }
 
   /** Swaps the car or its paint. Later calls win over slower earlier ones. Resolves when the car is there, before it has rolled in. */
-  async show(spec: VehicleSpec, paintHex: string): Promise<void> {
+  async show(spec: VehicleSpec, paintHex: string, looks: CarLooks = NEUTRAL): Promise<void> {
     const { modelPath } = spec;
     const snowed = this.winter !== null;
     const key = `${modelPath}${snowed ? ' snowed' : ''}`;
     const ticket = ++this.wanted;
     if (this.model && this.modelKey === key) {
       this.model.setPaint(paintHex);
+      this.model.setLooks(looks);
       this.forget();
       return;
     }
@@ -227,6 +230,7 @@ export class GarageScene {
       model.dispose();
       return;
     }
+    model.setLooks(looks);
     model.setHeadlights(false);
     this.forget();
     this.next = { model, spec, key };
@@ -582,7 +586,7 @@ outgoingLight *= 1.0 - shade;
     this.tall.update(extraHeight(dims), dt);
     const sway = Math.sin(this.time * 0.16) * 0.085;
     this.angle.update(p.angle + sway, dt);
-    const beside = this.phone && this.pose === 'cars';
+    const beside = this.phone && (this.pose === 'cars' || this.pose === 'tune');
     this.radius.update((p.radius + (beside ? PHONE.away : 0) + this.reach.value) * this.portrait, dt);
     this.height.update(p.height + Math.sin(this.time * 0.11) * 0.06, dt);
     this.aim.update(p.aim, dt);

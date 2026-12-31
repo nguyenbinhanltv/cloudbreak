@@ -55,7 +55,7 @@ interface Race {
 }
 
 const REWARDS: Record<RewardKind, SoundName> = {
-  drift: 'drift', cleanExit: 'cleanExit', overtake: 'overtake', nearMiss: 'nearMiss', landing: 'landing', cleanLine: 'cleanLine',
+  drift: 'drift', cleanExit: 'cleanExit', overtake: 'overtake', nearMiss: 'nearMiss', landing: 'landing', cleanLine: 'cleanLine', slipstream: 'cleanLine',
 };
 const GESTURES = ['pointerup', 'touchend', 'click'] as const;
 type UiSound = 'move' | 'select' | 'back' | 'start';
@@ -259,6 +259,11 @@ export class AudioManager {
     if (this.synths === 'missing') void this.fetchSynths();
     this.mixer?.setCalm(false);
     this.placeAir();
+  }
+
+  /** As after the finish: the race goes on softly behind a page. */
+  calmDown(): void {
+    this.calmAt = 0;
   }
 
   stopRace(): void {
@@ -533,6 +538,7 @@ export class AudioManager {
         break;
       }
       case 'zone':
+      case 'rain':
         this.cue('zone', -11, 1.5, 0.5);
         break;
       case 'position': {
@@ -588,8 +594,8 @@ export class AudioManager {
       case 'reward':
         if (mine) {
           const { kind } = payload as GameEventMap['reward'];
-          this.cue(REWARDS[kind], kind === 'cleanLine' ? -11 : -8, 3, 0.3);
-          if (kind === 'nearMiss' || kind === 'overtake') this.hit('pass', -10, null);
+          this.cue(REWARDS[kind], kind === 'cleanLine' || kind === 'slipstream' ? -11 : -8, 3, 0.3);
+          if (kind === 'nearMiss' || kind === 'overtake' || kind === 'slipstream') this.hit('pass', -10, null);
         }
         break;
       case 'collision':

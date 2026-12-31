@@ -193,9 +193,10 @@ export class PostProcessing {
     // Read by materials that are drawn straight to the screen.
     this.renderer.toneMappingExposure = exposure;
     const u = this.composite.uniforms;
-    (u.uGain.value as Vector4).set(...grade.gain, grade.contrast);
-    (u.uShade.value as Vector4).set(...grade.shadows, grade.saturation);
-    (u.uShine.value as Vector4).set(...grade.highlights, filmMid(grade.contrast));
+    const { gain, shadows, highlights } = grade;
+    (u.uGain.value as Vector4).set(gain[0], gain[1], gain[2], grade.contrast);
+    (u.uShade.value as Vector4).set(shadows[0], shadows[1], shadows[2], grade.saturation);
+    (u.uShine.value as Vector4).set(highlights[0], highlights[1], highlights[2], filmMid(grade.contrast));
     u.uVignette.value = image.vignette;
     u.uBloomAmount.value = image.bloom * 0.1;
   }

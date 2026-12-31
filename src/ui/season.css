@@ -48,6 +48,11 @@
 .season-next .track-subtitle { text-wrap: balance; }
 .season-about { font-size: var(--t-lead); font-weight: 520; line-height: 1.35; text-wrap: balance; }
 .season-next .rows { margin-top: calc(14 * var(--u)); }
+/* One line for the crew: the label is as wide as its words, and nothing rules it off. */
+.season-next .season-crew .row { padding: 0; border: 0; grid-template-columns: auto minmax(0, 1fr); column-gap: calc(34 * var(--u)); }
+.season-crew .row-note { margin-top: 0; }
+.season-crew + .season-note { margin-top: calc(14 * var(--u)); }
+.season-crew + .season-note > span { display: inline; margin-right: 0.3em; }
 .season-car { min-height: max(38px, calc(52 * var(--u))); display: flex; align-items: center; font-size: var(--t-body); font-weight: 600; }
 .season-best { min-height: 1.45em; margin-top: calc(12 * var(--u)); color: var(--soft); font-size: var(--t-small); }
 .season-rules { margin: calc(8 * var(--u)) 0 0; padding: 0; color: var(--faint); font-size: var(--t-tiny); line-height: 1.42; list-style: none; text-wrap: pretty; }
@@ -178,6 +183,11 @@
   .season-next .track-head h3 { font-size: calc(32 * var(--k)); }
   .season-next .facts { margin-top: calc(8 * var(--k)); gap: calc(3 * var(--k)) calc(20 * var(--k)); }
   .season-note { margin-top: calc(8 * var(--k)); line-height: 1.35; }
+  .season-next .season-crew { margin-top: calc(4 * var(--k)); white-space: nowrap; }
+  .season-next .season-crew .row { align-items: center; column-gap: calc(14 * var(--k)); }
+  .season-crew .options { flex-wrap: nowrap; margin: 0 calc(-7 * var(--k)); }
+  .vn .season-crew .option { padding: 0 calc(7 * var(--k)); font-size: var(--t-small); }
+  .season-crew .row-note, .season-crew + .season-note { display: none; }
   .season-about { display: none; }
   .season-next .rows { margin-top: 0; }
   .season-next .row { padding: calc(2 * var(--k)) 0; grid-template-columns: calc(82 * var(--k)) minmax(0, 1fr); }
@@ -231,10 +241,15 @@
   .points-rivals .pt-car { display: none; }
   .points-rivals li { grid-template-columns: minmax(0, 1fr) auto; }
   .season-next .fact:last-child { flex-basis: auto; }
+  /* The crew needs the line of the car, which stands behind the page anyway. */
+  .season-next:has(.season-crew) .fact:last-child { display: none; }
   /* The four levels stay on one line. */
   .season-next .row { grid-template-columns: calc(70 * var(--k)) minmax(0, 1fr); column-gap: 4px; }
   .vn .season-next .option { padding: 0 calc(6.5 * var(--k)); }
   .season-next .options { margin: 0 calc(-6.5 * var(--k)); }
+  .season-next .season-crew .row { column-gap: calc(10 * var(--k)); }
+  .season-next .season-crew .options { margin: 0 calc(-5 * var(--k)); }
+  .vn .season-crew .option { padding: 0 calc(5 * var(--k)); }
   /* "Race 3 of 6" says which mode it is; with its name the line would reach the table. */
   .page-results:has(.standings[data-points]) .result-facts > span:nth-child(2) { display: none; }
 }

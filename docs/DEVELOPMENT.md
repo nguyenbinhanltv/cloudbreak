@@ -15,6 +15,7 @@ src/vehicle    physics, drift, boost, suspension, car model
 src/racing     race rules, checkpoints, opponents, racing line
 src/camera     chase, cinematic and photo cameras
 src/effects    smoke, sparks, skid marks, post-processing
+src/features   added features, each with a switch in flags.ts
 src/audio      engine and sounds, synthesized entirely in code
 src/ui         menus, HUD, results
 src/i18n       English and Vietnamese texts

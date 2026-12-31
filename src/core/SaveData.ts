@@ -13,6 +13,8 @@ export const DEFAULT_SETTINGS: Settings = {
   camera: { distance: 1, height: 1, fov: 1, shake: 0.6 },
   reducedMotion: null,
   lessons: true,
+  racingLine: 'off',
+  telemetry: false,
   vibration: true,
   controls: { autoAccelerate: false, steerAssist: 0.35, touchOpacity: 0.55, touch: null },
 };
@@ -77,6 +79,7 @@ function sane(settings: Settings): Settings {
   controls.steerAssist = between(controls.steerAssist, 0, 1, fresh.controls.steerAssist);
   controls.touchOpacity = between(controls.touchOpacity, 0.2, 1, fresh.controls.touchOpacity);
   if (typeof controls.touch !== 'boolean') controls.touch = null;
+  if (!(['off', 'brake', 'full'] as const).includes(settings.racingLine)) settings.racingLine = fresh.racingLine;
   if (typeof settings.reducedMotion !== 'boolean') settings.reducedMotion = null;
   return settings;
 }
@@ -252,6 +255,11 @@ export class SaveData {
 
   store(): void {
     if (this.loose) this.save();
+  }
+
+  /** Something has changed that `store` is to write. */
+  later(): void {
+    this.loose = true;
   }
 
   /** Null: none. */

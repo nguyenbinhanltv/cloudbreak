@@ -1,4 +1,5 @@
 import type { Difficulty, DriverInput } from '../core/types';
+import type { Temper } from '../features/rivals/Temper';
 import type { Vehicle } from '../vehicle/Vehicle';
 import type { VehiclePhysics } from '../vehicle/VehiclePhysics';
 import { createRandom } from '../world/road/noise';
@@ -120,6 +121,8 @@ export class OpponentAI {
   private readonly path: RoadPath;
   private readonly line: RacingLine;
   private readonly skill: Skill;
+  /** Null for a driver whom nobody disturbs. */
+  private readonly temper: Temper | null;
   private readonly random: () => number;
   private readonly out: DriverInput = { throttle: 0, brake: 0, steer: 0, drift: false, nitro: false };
   private readonly limits: Float64Array;
@@ -144,6 +147,10 @@ export class OpponentAI {
   private goal = 0;
   /** Seconds for which the chosen side is kept if nothing speaks against it. */
   private decided = 0;
+  /** Share of the usual speed in a bend that the tires of the day allow. Set on the grid. */
+  tires = 1;
+  /** The same for the road, where a weather that changes during the race makes it wetter than the line was found for. */
+  road = 1;
   /** The part of the road that cars alongside leave free, as limits for the path. */
   private lo = -FREE;
   private hi = FREE;
@@ -177,7 +184,7 @@ export class OpponentAI {
   private lean = 0;
   private leg = 0;
 
-  constructor(o: { vehicle: Vehicle; path: RoadPath; line: RacingLine; personality: Personality; difficulty: Difficulty; seed: number; /** Form of the day: 0 the best of the field, 1 its last. */ form?: number }) {
+  constructor(o: { vehicle: Vehicle; path: RoadPath; line: RacingLine; personality: Personality; difficulty: Difficulty; seed: number; /** Form of the day: 0 the best of the field, 1 its last. */ form?: number; temper?: Temper | null }) {
     this.vehicle = o.vehicle;
     this.car = o.vehicle.physics;
     this.path = o.path;
@@ -185,6 +192,7 @@ export class OpponentAI {
     this.personality = o.personality;
     this.name = o.personality.name;
     this.skill = SKILL[o.difficulty];
+    this.temper = o.temper ?? null;
     this.random = createRandom(o.seed);
     this.phase = this.random() * 100;
     this.think = this.random() * PLAN_TIME;
@@ -213,6 +221,7 @@ export class OpponentAI {
     if (this.idle === 0) this.mark = car.s;
     this.jammed = this.idle > PATIENCE;
     if (this.jammed) cars = NOBODY;
+    this.temper?.update(dt, this.vehicle, cars);
     out.drift = out.nitro = false;
     if (this.recover(dt)) return out;
     this.giveRoom(dt, cars);
@@ -324,7 +333,8 @@ export class OpponentAI {
   /** The path at this moment: racing line, side step, and the small wandering of a human hand. */
   private aim(s: number): number {
     const u = s + this.phase * 40;
-    return this.line.offsetAt(s) + this.shift + this.trim(s) + this.skill.stray * (0.7 * Math.sin(u * 0.024) + 0.3 * Math.sin(u * 0.043 + this.phase));
+    const d = this.line.offsetAt(s) + this.shift + this.trim(s) + this.skill.stray * (0.7 * Math.sin(u * 0.024) + 0.3 * Math.sin(u * 0.043 + this.phase));
+    return this.temper && this.temper.aside !== 0 ? this.line.clampOffset(s, clamp(d + this.temper.aside, this.lo, this.hi), this.verge) : d;
   }
 
   /** Curvature that brings the car onto its path: the path's own, plus damped feedback. Positive = left. */
@@ -378,7 +388,7 @@ export class OpponentAI {
     const s = car.s + v * 0.05;
     const other = Math.min(this.follow, this.detour, this.wide, this.vehicle.nitro.level > 0 ? Infinity : nerve);
     // Past a standing car nobody drives at the limit of the tyres.
-    const care = this.hurdle ? 0.88 : 1;
+    const care = this.tires * this.road * (this.hurdle ? 0.88 : this.temper ? this.temper.pace : 1);
     const here = Math.min(line.read(limits, s) * care, other);
     const soon = Math.min(line.read(limits, s + v * 0.12) * care, other);
     const error = here - v;
