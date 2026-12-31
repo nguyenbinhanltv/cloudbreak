@@ -149,6 +149,8 @@ export interface SpeedFrame {
   rain: number;
   /** Snowflakes in the air, 0..1. It never rains at the same time. */
   snow: number;
+  /** 0..1 how hard it is blown. */
+  gale: number;
   canopy: number;
   reducedMotion: boolean;
 }
@@ -233,7 +235,8 @@ export class SpeedEffects {
     this.distance.value = (this.distance.value + speed * dt) % (TUNNEL * 512);
     const falling = Math.max(f.rain, f.snow);
     this.flakes.value = f.snow > 0 ? 1 : 0;
-    if (f.snow > 0) this.fall.set(this.windX * 1.1, -1.5, this.windZ * 1.1);
+    const blown = 1.1 + 2.7 * f.gale;
+    if (f.snow > 0) this.fall.set(this.windX * blown, -1.5, this.windZ * blown);
     else this.fall.set(this.windX * 1.6, -9.2, this.windZ * 1.6);
     for (let i = 0; i < 3; i++) {
       const fall = this.rainShift.getComponent(i) + this.fall.getComponent(i) * dt;

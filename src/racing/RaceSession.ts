@@ -88,7 +88,7 @@ export class RaceSession {
     this.scene.add(this.camera);
     this.effectsFrame = {
       camera: this.camera, vehicles: this.vehicles, player: null as unknown as VehicleTelemetry, exhausts: this.exhausts,
-      taillights: this.taillights, sunDirection: this.environment.weather.sunDirection, rain: 0, snow: 0, canopy: 0, reducedMotion: false, mirror: null,
+      taillights: this.taillights, sunDirection: this.environment.weather.sunDirection, rain: 0, snow: 0, gale: 0, canopy: 0, reducedMotion: false, mirror: null,
     };
     this.audioFrame = {
       camera: this.camera, player: null as unknown as VehicleTelemetry, opponents: this.opponents, ocean: 0, forest: 0, rain: 0, tunnel: 0,
@@ -162,7 +162,7 @@ export class RaceSession {
       const { level } = this.renderer.quality;
       this.snow = new SnowScene(this.scene, this.path, this.effects.shared, { heaps: level === 'low' ? 1 : 2 }, (x, z) => this.environment.groundAt(x, z));
     }
-    this.snow?.start(this.race.hunt);
+    this.snow?.start(this.race.hunt, this.bodies.get(this.race.player.id)!.model.roof);
     this.photographer = this.race.hunt && new Photographer(this.race.hunt, this.path);
     this.subject = null;
     this.glass = 0;
@@ -227,7 +227,7 @@ export class RaceSession {
     back();
     emptied();
     this.environment.landmarks.reset?.();
-    this.snow?.start(this.race.hunt);
+    this.snow?.start(this.race.hunt, this.bodies.get(this.race.player.id)!.model.roof);
     this.chase.snap();
   }
 
@@ -242,7 +242,13 @@ export class RaceSession {
     if (this.race) this.snow?.onEvent(name, payload, this.race.player.telemetry);
     this.photographer?.onEvent(name, payload);
     if (name === 'snow:pile' && (payload as GameEventMap['snow:pile']).kind === 'rock') this.chase.hit(9);
-    else if (name === 'snow:avalanche' && (payload as GameEventMap['snow:avalanche']).phase === 'buried') this.chase.hit(14);
+    else if (name === 'snow:avalanche') {
+      const { phase } = payload as GameEventMap['snow:avalanche'];
+      if (phase === 'buried') this.chase.hit(14);
+      // The wind of it pushes the car out of the picture's middle and lets go.
+      else if (phase !== 'start') this.chase.kick(phase === 'close' ? 2.6 : 1.6);
+    }
+    else if (name === 'snow:man' && (payload as GameEventMap['snow:man']).phase === 'hit') this.chase.hit(6);
     else if (name === 'snow:dig') this.chase.hit((payload as GameEventMap['snow:dig']).phase === 'free' ? 5 : 2.5);
     else if (name === 'snow:omen' && (payload as GameEventMap['snow:omen']).phase === 'crack') this.chase.hit(5);
     const me = this.race?.player.id;
@@ -337,6 +343,7 @@ export class RaceSession {
     e.canopy = canopy;
     e.rain = environment.weather.rain;
     e.snow = environment.weather.snowfall;
+    e.gale = environment.weather.gale;
     e.reducedMotion = reduced;
     e.mirror = this.glass > 0 && this.snow ? this.snow.backward : null;
     this.effects.update(dt, e);
@@ -401,7 +408,7 @@ export class RaceSession {
   audio(paused: boolean): AudioFrame {
     const f = this.audioFrame;
     f.rain = this.environment.weather.rain;
-    this.soundscape.listen(f);
+    this.soundscape.listen(f, this.environment.weather.gale);
     f.avalanche = this.race.hunt?.snapshot.gap == null ? null : this.race.hunt.snapshot.danger;
     f.train = this.environment.landmarks.trainPosition;
     f.paused = paused;

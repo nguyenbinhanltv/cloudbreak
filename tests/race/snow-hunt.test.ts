@@ -6,7 +6,9 @@ import { en } from '../../src/i18n/en';
 import { vi } from '../../src/i18n/vi';
 import { ALBUM, DAY_FINDS, daysUntil, findOfDay, FINDS } from '../../src/racing/finds';
 import { readDuel, writeDuel } from '../../src/racing/duel';
-import { AVALANCHE, DIG, dayOf, drawOfDay, HUNT_MEDALS, layOut, MOST, NARROW, OMEN, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
+import { HATS, hatOfDay } from '../../src/racing/hats';
+import { SNOW_KINDS } from '../../src/racing/snowKinds';
+import { AVALANCHE, DIG, dayOf, drawOfDay, HUNT_MEDALS, layOut, MEDALS, medalsFor, MOST, NARROW, OMEN, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SNOWMAN, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
 import { Vehicle } from '../../src/vehicle/Vehicle';
 import { RoadPath } from '../../src/world/RoadPath';
 import { DT, NEUTRAL, Recorder } from '../../tools/sim-kit';
@@ -193,10 +195,21 @@ describe('the rules', () => {
 
   it('let a fair driver escape from the avalanche, and bury whoever stands still, who then can go on', () => {
     const fast = run(7, 2400);
-    fast.drive(3500, () => -4.2, 36);
+    fast.drive(3436, () => -4.2, 36);
     expect(fast.hunt.results(100).avalanche).toBe('escaped');
     expect(fast.hunt.results(100).closest).toBeGreaterThan(5);
     expect(fast.hunt.snapshot).toMatchObject({ gap: null, danger: 0, buried: false });
+    // It is still seen for a moment: slower and slower, further and further away. Then it lies still.
+    let away = fast.hunt.snapshot.fled!;
+    expect(away).toBeGreaterThan(5);
+    for (const s of [3446, 3458, 3470, 3482]) {
+      fast.drive(s, () => -4.2, 36);
+      expect(fast.hunt.snapshot.fled).toBeGreaterThan(away + 1);
+      away = fast.hunt.snapshot.fled!;
+    }
+    fast.drive(3620, () => -4.2, 36);
+    expect(fast.hunt.snapshot.fled).toBeNull();
+    expect(fast.events.of('snow:avalanche').map((e) => e.data.phase)).toHaveLength(2);
 
     const slow = run(7, 2480);
     slow.drive(2560, () => 0, 30);
@@ -207,13 +220,61 @@ describe('the rules', () => {
     slow.hunt.snapshot.multiplier = 4;
     let deepest = 0;
     for (let i = 0; i < 60 && slow.hunt.avalanche.phase === 'chasing'; i++) slow.wait(0.25);
-    expect(slow.hunt.snapshot).toMatchObject({ buried: true, chain: 0, multiplier: 1 });
+    expect(slow.hunt.snapshot).toMatchObject({ buried: true, chain: 0, multiplier: 1, fled: null });
     deepest = slow.car.physics.mire;
     expect(deepest).toBe(1);
     slow.wait(40);
-    expect(slow.hunt.snapshot.buried).toBe(false);
+    expect(slow.hunt.snapshot).toMatchObject({ buried: false, fled: null });
     expect(slow.hunt.avalanche.phase).toBe('over');
     expect(slow.hunt.results(200)).toMatchObject({ avalanche: 'buried', timeBonus: 0 });
+  });
+
+  it('stand one snowman at the edge of the road, free of everything else, and not in the same place every day', () => {
+    const places = new Set<number>();
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const kind of SNOW_KINDS) {
+        const { man, piles, trails, slides } = layOut(path, seed, kind);
+        const where = `seed ${seed}, ${kind}, at ${man.s.toFixed(0)}`;
+        expect(man.hit).toBe(-1);
+        expect(man.s, where).toBeGreaterThanOrEqual(SNOWMAN.from);
+        expect(man.s, where).toBeLessThanOrEqual(SNOWMAN.to);
+        // On the road, and with room for whoever goes round him.
+        const edge = path.lookup(man.d < 0 ? path.halfLeft : path.halfRight, man.s);
+        expect(edge - Math.abs(man.d), where).toBeCloseTo(SNOWMAN.edge, 1);
+        for (const p of piles) expect(Math.hypot(p.s - man.s, p.d - man.d), where).toBeGreaterThan(2);
+        for (const t of trails) expect(man.s < t.from || man.s > t.to, where).toBe(true);
+        for (const l of slides) expect(Math.abs(l.s - man.s), where).toBeGreaterThan(SLIDE_HALF);
+        if (kind === 'first') places.add(Math.round(man.s / 50));
+      }
+    }
+    expect(places.size).toBeGreaterThan(8);
+  });
+
+  it('give points and a hat to whoever knocks the snowman over, once, and take nothing from the others', () => {
+    const at = layOut(path, 7).man.s;
+    const hit = run(7, at - 20);
+    hit.hunt.hat = 'pot';
+    hit.hunt.piles.forEach((p) => (p.burst = 0));
+    Object.assign(hit.hunt.snapshot, { chain: 5, multiplier: 2 });
+    hit.drive(at + 40, () => hit.hunt.man.d * 0.85, 30);
+    expect(hit.events.of('snow:man').map((e) => e.data)).toEqual([
+      { phase: 'hit', hat: 'pot', points: POINTS.man * 2, multiplier: 2 },
+      { phase: 'worn', hat: 'pot', points: 0, multiplier: 1 },
+    ]);
+    expect(hit.hunt.snapshot).toMatchObject({ chain: 6, multiplier: 2 });
+
+    const past = run(7, at - 20);
+    past.hunt.piles.forEach((p) => (p.burst = 0));
+    past.drive(at + 40, () => -past.hunt.man.d * 0.6, 30);
+    expect(past.events.of('snow:man')).toEqual([]);
+  });
+
+  it('put another hat on him every day of the week, the same for everybody', () => {
+    const week = Array.from({ length: 7 }, (_, i) => hatOfDay(`2027-01-${String(4 + i).padStart(2, '0')}`));
+    expect(new Set(week).size).toBe(HATS.length);
+    expect(hatOfDay('2027-01-11')).toBe(week[0]);
+    expect(Object.keys(en.snow.hats).sort()).toEqual([...HATS].sort());
+    expect(Object.keys(vi.snow.hats).sort()).toEqual([...HATS].sort());
   });
 
   it('dig the car out for whoever turns the wheel from side to side, and for the others after a while', () => {
@@ -358,6 +419,13 @@ describe('the rules', () => {
       expect(hunt.results(200).medal).not.toBe(medal);
     }
   });
+});
+
+it('the medal that comes next is known at every moment of the run', () => {
+  expect(MEDALS.map((medal) => HUNT_MEDALS[medal])).toEqual([...MEDALS.map((medal) => HUNT_MEDALS[medal])].sort((a, b) => a - b));
+  expect([0, 4999, 5000, 9999, 10000, 15999, 16000, 90000].map(medalsFor)).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
+  // On a low screen they are written as thousands.
+  for (const medal of MEDALS) expect(HUNT_MEDALS[medal] % 1000).toBe(0);
 });
 
 describe('the album', () => {

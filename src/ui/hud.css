@@ -137,6 +137,9 @@
 .snow-goal { display: flex; align-items: baseline; gap: calc(9 * var(--u)); font: 640 max(13px, calc(26 * var(--u))) / 1 var(--figures); }
 .snow-goal small { color: var(--soft); font: 560 max(11px, calc(19 * var(--u))) / 1 var(--display); }
 .snow-goal[data-past='1'] { color: var(--jade); }
+.snow-goal small:empty, .snow-goal i:not(.sun) { display: none; }
+.snow-goal .sun { align-self: center; }
+.snow-note .sun { width: max(26px, calc(52 * var(--u))); height: max(26px, calc(52 * var(--u))); }
 /* No room for both beside the notes and the mirror, and the lead says more. */
 .snow-lead:not([hidden]) ~ .snow-goal { display: none; }
 .snow-hooves { display: flex; gap: calc(7 * var(--u)); }

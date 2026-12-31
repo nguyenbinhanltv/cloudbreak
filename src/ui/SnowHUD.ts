@@ -1,9 +1,10 @@
 import type { GameEventMap, GameEventName, HuntSnapshot } from '../core/types';
 import { t } from '../i18n';
 import { DAY_FINDS } from '../racing/finds';
+import { HUNT_MEDALS, MEDALS, medalsFor } from '../racing/SnowHunt';
 import { fill, h, svg, type Child } from './dom';
 import { Digits } from './digits';
-import { EMBER, findPicture, HOOF, RIVAL } from './findIcons';
+import { EMBER, findPicture, HOOF, RIVAL, SNOWMAN } from './findIcons';
 import { taskText } from './TaskList';
 import { formatInt } from './format';
 import { mirrorBox } from './mirrorBox';
@@ -37,7 +38,8 @@ export class SnowHUD {
   private readonly leadEl = h('b', 'snow-lead', svg(RIVAL), this.lead);
   private readonly goal = document.createTextNode('');
   private readonly goalName = document.createTextNode('');
-  private readonly goalEl = h('b', 'snow-goal', h('small', null, this.goalName), this.goal);
+  private readonly sun = h('i', 'sun');
+  private readonly goalEl = h('b', 'snow-goal', this.sun, h('small', null, this.goalName), this.goal);
   private readonly metres = new Digits('000');
   private readonly bar: StyleSlot;
   private readonly label = document.createTextNode('');
@@ -52,8 +54,14 @@ export class SnowHUD {
   private shownTrails = -1;
   private shownLead: number | null = null;
   private shownGoal: number | null = null;
+  /** The medal that comes next, 3 when all are reached. */
+  private next = 0;
+  /** A low screen: the messages begin right behind the row below the points. */
+  private low = false;
   private past = false;
   private shownFrost = -1;
+  /** 0..1 of the snow on the lens. */
+  private breath = 0;
   private chased = false;
   private buried = false;
   /** Under the snow: which way to turn the wheel next, and how far the car is out. */
@@ -87,7 +95,7 @@ export class SnowHUD {
 
   relabel(): void {
     this.label.data = t.snow.behind;
-    this.goalName.data = t.snow.duel.goal;
+    if (this.goalName.data) this.goalName.data = t.snow.duel.goal;
   }
 
   /** `glass`: the renderer draws a picture into the frame. `known`: what the album holds already. */
@@ -107,15 +115,18 @@ export class SnowHUD {
     this.shownLead = null;
     this.leadEl.hidden = this.goalEl.hidden = true;
     this.shownGoal = null;
+    this.next = 0;
     this.past = false;
     this.goalEl.dataset.past = '';
     this.chased = this.buried = false;
+    this.breath = 0;
     this.mirror.dataset.on = this.white.dataset.on = this.digEl.dataset.on = '';
   }
 
   /** Puts the frame where the renderer puts the picture. */
   place(): void {
     const box = mirrorBox(window.innerWidth, window.innerHeight);
+    this.low = window.innerHeight <= 656;
     const { style } = this.front;
     style.setProperty('--mx', `${box.x}px`);
     style.setProperty('--my', `${box.y}px`);
@@ -150,10 +161,20 @@ export class SnowHUD {
         this.leadEl.dataset.trend = s.lead < 0 ? 'loss' : 'gain';
       }
     }
-    if (s.goal !== this.shownGoal) {
-      this.shownGoal = s.goal;
-      this.goalEl.hidden = s.goal === null;
-      this.goal.data = s.goal === null ? '' : formatInt(s.goal);
+    const reached = medalsFor(s.points);
+    if (reached !== this.next) {
+      this.next = reached;
+      const [medal, then] = [MEDALS[reached - 1], MEDALS[reached]];
+      if (medal) this.say(3, 'gold', h('i', `sun sun-${medal}`), t.medals[medal], then ? `${t.medalsShort[then]} ${formatInt(HUNT_MEDALS[then])}` : '');
+    }
+    // What a friend has comes before the medals.
+    const goal = s.goal ?? (reached < MEDALS.length ? HUNT_MEDALS[MEDALS[reached]] : null);
+    if (goal !== this.shownGoal) {
+      this.shownGoal = goal;
+      this.goalEl.hidden = goal === null;
+      this.goal.data = goal === null ? '' : s.goal === null && this.low ? `${goal / 1000}k` : formatInt(goal);
+      this.goalName.data = s.goal === null ? '' : t.snow.duel.goal;
+      this.sun.className = s.goal === null && goal !== null ? `sun sun-${MEDALS[reached]}` : '';
     }
     if (s.goal !== null && s.points > s.goal && !this.past) {
       this.past = true;
@@ -164,18 +185,22 @@ export class SnowHUD {
     const lost = s.trails + s.left < s.needed;
     if ((this.corner.dataset.lost === '1') !== lost) this.corner.dataset.lost = lost ? '1' : '';
 
-    const chased = s.gap !== null;
+    // It stays in the mirror until it lies still: the metres run away from it.
+    const gap = s.gap ?? s.fled;
+    const chased = gap !== null;
     if (chased !== this.chased) {
       this.chased = chased;
       this.mirror.dataset.on = chased ? '1' : '';
     }
-    if (s.gap !== null) {
-      this.metres.set(Math.round(s.gap));
-      this.bar.transform(reveal(1 - s.gap / 80));
-      const close = s.gap < 20 ? '1' : '';
+    if (gap !== null) {
+      this.metres.set(Math.round(gap));
+      this.bar.transform(reveal(1 - gap / 80));
+      const close = s.gap !== null && gap < 20 ? '1' : '';
       if (this.mirror.dataset.close !== close) this.mirror.dataset.close = close;
     }
-    const frost = Math.round(Math.max(0, s.danger - 0.35) * 1.5 * FROST);
+    // Its breath stays on the lens for a moment after it has gone.
+    this.breath = Math.max(s.danger, this.breath - dt / 0.9);
+    const frost = Math.round(Math.max(0, this.breath - 0.35) * 1.5 * FROST);
     if (frost !== this.shownFrost) {
       this.shownFrost = frost;
       this.frost.style.opacity = String(Math.min(1, frost / FROST));
@@ -227,6 +252,12 @@ export class SnowHUD {
           this.say(fresh ? 1 : 0, e.kind === 'gold' ? 'gold' : 'good', findPicture(e.find), t.finds[e.find].name, [word, worth].filter(Boolean).join('  '), e.points);
         } else if (e.kind === 'boost') this.say(0, 'good', svg(EMBER), snow.piles.boost, worth, e.points);
         else if (e.kind === 'ice' || e.kind === 'rock') this.say(1, 'bad', null, snow.piles[e.kind], this.cost);
+        break;
+      }
+      case 'snow:man': {
+        const e = payload as GameEventMap['snow:man'];
+        if (e.phase === 'hit') this.say(3, 'gold', svg(SNOWMAN), snow.man, e.multiplier > 1 ? `×${e.multiplier}` : '', e.points);
+        else this.say(3, 'gold', svg(SNOWMAN), snow.worn(snow.hats[e.hat]), '');
         break;
       }
       case 'snow:trail': {

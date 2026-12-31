@@ -126,6 +126,16 @@ export class WeatherSystem {
     return this.flakes;
   }
 
+  /** 0..1 how hard the snow is blown. */
+  get gale(): number {
+    return this.preset.snow?.gale ?? 0;
+  }
+
+  /** Metres after which there is nothing but white. */
+  get sight(): number {
+    return this.gale > 0 ? 200 : Infinity;
+  }
+
   /** 0..1 how much of the sun the camera sees past the mountains. */
   get sunSeen(): number {
     return 1 - this.hidden;

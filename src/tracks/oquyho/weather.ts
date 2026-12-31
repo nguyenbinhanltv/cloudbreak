@@ -108,6 +108,18 @@ export const weather: WeatherPlan = {
       snow: { cover: { high: 1, low: 0.62, from: 215, to: 285 } },
       along: { headlights: [[1430, 1], [1460, 0.6]], haze: [[1330, 1], [1560, 1.5], [2350, 1.5], [2600, 1.1]], ...snowed },
     },
+    // Snow in the air from the start to the finish. It thins out a little at the notch and above the last walls.
+    'snow-storm': {
+      air: { clouds: null, fog: { clear: 26, tint: [1.3, 1.33, 1.36] } },
+      snow: { cover: { high: 1, low: 0.8, from: 215, to: 285 } },
+      along: {
+        ...snowed,
+        mist: [[-140, 0.86], [700, 0.95], [1300, 1], [1480, 0.88], [2300, 0.92], [2600, 1], [3400, 0.94], [3900, 0.84]],
+        snowfall: [[-140, 1]],
+        lamps: [[-140, 1]],
+        banks: [],
+      },
+    },
     'golden-hour': { sun: { azimuth: 250 } },
     'tropical-noon': { air: { clouds: { wisps: 0.8, density: 0.035 } } },
     // The moon stands over the bowl and lights the five fingers. From the north they threw a black cone on their own slope.

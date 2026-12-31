@@ -99,6 +99,14 @@ function trainHorn(fs: number, noise: Noise): Float32Array[] {
   return [left, right];
 }
 
+/** Bends a sound into a ring: what is longer than `length` fades out over its beginning. */
+function round(long: Float32Array, length: number): Float32Array {
+  const over = long.length - length;
+  const out = long.slice(0, length);
+  for (let i = 0; i < over; i++) out[i] = long[i] * Math.sqrt(i / over) + long[length + i] * Math.sqrt(1 - i / over);
+  return out;
+}
+
 /** Snow that comes down a mountain: a deep push, a roar that grows and thins out, and lumps rolling in it. */
 function snowfall(fs: number, noise: Noise, seconds: number, weight: number, rise: number): Float32Array {
   const out = sketch(fs, seconds);
@@ -272,6 +280,33 @@ export const SOUNDS = {
     for (let k = 0; k < 12; k++) air(out, fs, n, 0.08 + 0.5 * n.unit() ** 1.5, 0.02, 0.5 * n.range(0.3, 1), () => n.range(700, 2600), 1, (x) => (1 - x) ** 2);
     return [out];
   },
+  /** A village drum, struck in the middle: the skin bends down in pitch, and the stick is what small speakers have of it. */
+  drum: (fs, n) => {
+    const out = sketch(fs, 0.7);
+    ring(out, fs, 0, 98, 0.13, 0.75, { to: 76, glide: 0.05, attack: 0.002 });
+    for (const [ratio, level, life] of [[1.59, 0.7, 0.1], [2.14, 0.65, 0.085], [2.65, 0.6, 0.075], [3.6, 0.55, 0.06], [5.1, 0.45, 0.045], [7.4, 0.3, 0.03]] as const) ring(out, fs, 0, 98 * ratio, life, level, { to: 88 * ratio, glide: 0.03, attack: 0.001 });
+    air(out, fs, n, 0, 0.03, 1.3, () => 1250, 0.8, (x) => (1 - x) ** 3);
+    warm(out, 1.5);
+    return [out];
+  },
+  /** The same drum on its wooden rim. */
+  drumRim: (fs, n) => {
+    const out = sketch(fs, 0.16);
+    ring(out, fs, 0, 870, 0.022, 0.8, { attack: 0.0008 });
+    ring(out, fs, 0, 1390, 0.016, 0.6, { attack: 0.0008 });
+    ring(out, fs, 0, 2460, 0.008, 0.3, { attack: 0.0006 });
+    air(out, fs, n, 0, 0.01, 0.5, () => 3100, 0.8, (x) => (1 - x) ** 3);
+    return [out];
+  },
+  /** The hat of the snowman lands on the roof: a cork, then the sheet metal under it. */
+  plop: (fs, n) => {
+    const out = sketch(fs, 0.5);
+    ring(out, fs, 0, 210, 0.05, 1, { to: 720, glide: 0.05, attack: 0.004 });
+    air(out, fs, n, 0.05, 0.03, 0.7, () => 1700, 0.8, (x) => (1 - x) ** 2);
+    ring(out, fs, 0.055, 318, 0.09, 0.55, { attack: 0.001 });
+    ring(out, fs, 0.055, 871, 0.05, 0.28, { attack: 0.001 });
+    return [out];
+  },
   gift: (fs, n) => {
     const out = sketch(fs, 0.95);
     for (const [t, k, g] of [[0, 13, 0.7], [0.07, 15, 0.85], [0.14, 18, 0.7]] as const) {
@@ -380,11 +415,22 @@ export const SOUNDS = {
       const hz = n.range(38, 95);
       ring(long, fs, 4.6 * n.unit(), hz, n.range(0.04, 0.12), 0.5 * n.range(0.3, 1), { to: hz * 0.75, glide: 0.06, attack: 0.01 });
     }
-    const length = Math.round(4.4 * fs);
-    const over = long.length - length;
-    const out = long.slice(0, length);
-    for (let i = 0; i < over; i++) out[i] = long[i] * Math.sqrt(i / over) + long[length + i] * Math.sqrt(1 - i / over);
-    return [out];
+    return [round(long, Math.round(4.4 * fs))];
+  },
+  /** What else is in it when it is near: snow that grinds, wood that breaks. All that a small speaker has of an avalanche. */
+  crush: (fs, n) => {
+    const long = sketch(fs, 4.3);
+    // It churns: never still, never even.
+    const churn = (from: number) => (x: number): number => 0.5 + 0.28 * Math.sin(x * 61 + from) + 0.22 * Math.sin(x * 149 + 2 * from);
+    air(long, fs, n, 0, 4.3, 1.1, (x) => 780 + 260 * Math.sin(x * 23), 0.7, churn(0));
+    air(long, fs, n, 0, 4.3, 0.75, (x) => 1900 + 700 * Math.sin(x * 31 + 1), 0.6, churn(2));
+    for (let k = 0; k < 46; k++) {
+      const at = 4.1 * n.unit();
+      const loud = n.range(0.3, 1);
+      air(long, fs, n, at, n.range(0.012, 0.04), 1.5 * loud, () => 2400, 0.8, (x) => (1 - x) ** 3);
+      ring(long, fs, at, n.range(620, 1700), n.range(0.008, 0.03), 0.7 * loud, { attack: 0.0008 });
+    }
+    return [round(long, Math.round(3.7 * fs))];
   },
 
   horn: trainHorn,
@@ -408,7 +454,7 @@ export type SoundName = keyof typeof SOUNDS;
 export const SOUND_NAMES = Object.keys(SOUNDS) as SoundName[];
 
 /** Sounds that go round and round: their end meets their beginning instead of silence. */
-export const LOOPS: ReadonlySet<SoundName> = new Set(['rumble']);
+export const LOOPS: ReadonlySet<SoundName> = new Set(['rumble', 'crush']);
 
 /** Builds one sound: no offset, starts and ends at zero, peak at 0.9. The seed follows from the name. */
 export function buildSound(name: SoundName, fs: number): Float32Array[] {

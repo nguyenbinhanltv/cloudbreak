@@ -11,6 +11,7 @@ import type { Quaternion, Vector3 } from 'three';
 import type { VehicleSpec } from '../config/VehicleConfig';
 import type { Language, LocalText } from '../i18n';
 import type { DayTask } from '../racing/dayTasks';
+import type { HatId } from '../racing/hats';
 import type { SnowKind } from '../racing/snowKinds';
 
 export type VehicleId = number;
@@ -127,6 +128,8 @@ export interface GameEventMap {
   /** Snow mode: the car went through a heap. `points` already holds the multiplier. */
   'snow:pile': { vehicle: VehicleId; kind: PileKind; find: string | null; points: number; multiplier: number; s: number; d: number };
   /** The end of a trail of hoofprints, followed or lost. */
+  /** The snowman was knocked over, and a little later his hat sits on the car. */
+  'snow:man': { phase: 'hit' | 'worn'; hat: HatId; points: number; multiplier: number };
   'snow:trail': { vehicle: VehicleId; trail: number; found: boolean; points: number; multiplier: number; trails: number; needed: number };
   /** `gap`: metres behind the car, or how close it came. */
   'snow:avalanche': { phase: 'start' | 'escaped' | 'close' | 'buried'; gap: number; points: number };
@@ -208,7 +211,9 @@ export interface HuntSnapshot {
   left: number;
   /** Metres between the avalanche and the car, null while none is coming. */
   gap: number | null;
-  /** 0..1 how close that is. */
+  /** Metres to an avalanche that the car has got away from, until it lies still. Null otherwise. */
+  fled: number | null;
+  /** 0..1 how close the one that comes is. */
   danger: number;
   /** The car is under the snow, and 0..1 how far it is out again. */
   buried: boolean;

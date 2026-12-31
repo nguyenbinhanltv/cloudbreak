@@ -1,5 +1,6 @@
 import type { Postcard } from '../core/types';
 import type { TaskId } from '../racing/dayTasks';
+import type { HatId } from '../racing/hats';
 
 /**
  * English, the default language. The shape of this object is the contract: every other language has to fill all of it,
@@ -69,6 +70,7 @@ export const en = {
     'first-snow': 'First Snow',
     'snow-night': 'Snowy Night',
     'snow-dusk': 'Snowy Dusk',
+    'snow-storm': 'Snowstorm',
   } as Record<string, string>,
 
   boost: { label: 'BOOST', levels: ['', 'BREAKAWAY', 'WINDRUNNER', 'LIMIT BREAK'] as readonly string[] },
@@ -92,6 +94,7 @@ export const en = {
       trails: { name: 'Saola Trails', about: 'Hoofprints nearly everywhere. Perhaps you meet it today.' },
       night: { name: 'Moonlit Night', about: 'The hoofprints glow brighter in the dark.' },
       dusk: { name: 'Last Light', about: 'Pink snow, and the day is almost over.' },
+      storm: { name: 'Snowstorm', about: 'You see little. Read the road, and listen.' },
     },
     tomorrow: 'Tomorrow: ',
     tasksRow: 'For today',
@@ -190,6 +193,9 @@ export const en = {
     close: (metres: string): string => `By ${metres} m!`,
     buried: 'Buried!',
     buriedAbout: 'Steer left, right, left!',
+    man: 'Sorry, snowman!',
+    worn: (hat: string): string => `Nice ${hat}!`,
+    hats: { beanie: 'bobble hat', pot: 'cooking pot', cone: 'traffic cone', 'top-hat': 'top hat', party: 'party hat', 'non-la': 'leaf hat', helmet: 'helmet' } as Record<HatId, string>,
     free: 'Shaken off!',
     kept: (times: number): string => `×${times} saved`,
     dodged: 'Past the slide',

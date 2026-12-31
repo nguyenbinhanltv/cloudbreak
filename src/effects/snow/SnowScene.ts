@@ -1,4 +1,4 @@
-import { Group, PerspectiveCamera, Vector3, type Scene } from 'three';
+import { Group, PerspectiveCamera, Vector3, type Object3D, type Scene } from 'three';
 import type { GameEventMap, GameEventName, VehicleTelemetry } from '../../core/types';
 import { MOST_SLIDES, SAOLA, type SnowHunt } from '../../racing/SnowHunt';
 import type { RoadPath } from '../../world/RoadPath';
@@ -8,6 +8,7 @@ import { Omen } from './Omen';
 import { Prints } from './Prints';
 import { Saola } from './Saola';
 import { Slides } from './Slides';
+import { Snowman } from './Snowman';
 import type { SnowStage } from './stage';
 
 /** Slides are numbered; this many can lie on the road. */
@@ -20,6 +21,7 @@ export class SnowScene {
   private readonly prints: Prints;
   private readonly front: Front;
   private readonly omen: Omen;
+  private readonly man: Snowman;
   private readonly saola = new Saola();
   private hunt: SnowHunt | null = null;
   private readonly spot = new Vector3();
@@ -37,16 +39,17 @@ export class SnowScene {
   ) {
     this.group.name = 'snow-secrets';
     this.heaps = new Heaps(path, stage, detail.heaps);
+    this.man = new Snowman(path, this.heaps);
     this.slides = new Slides(path, stage, MOST_SLIDES);
     this.prints = new Prints(path, stage.uniforms);
     this.front = new Front(path, stage);
     this.omen = new Omen(path, stage, Math.round(22 + 26 * stage.amount), heightAt);
-    this.group.add(this.heaps.group, this.slides.group, this.prints.group, this.front.mesh, this.omen.mesh, this.saola.root);
+    this.group.add(this.heaps.group, this.slides.group, this.prints.group, this.front.mesh, this.omen.mesh, this.man.root, this.saola.root);
     scene.add(this.group);
   }
 
-  /** The snow of a new run, or nothing at all in the other modes. */
-  start(hunt: SnowHunt | null): void {
+  /** The snow of a new run, or nothing at all in the other modes. `roof`: where a hat goes on the player's car. */
+  start(hunt: SnowHunt | null, roof: Object3D | null = null): void {
     this.hunt = hunt;
     this.group.visible = hunt !== null;
     this.saola.hide();
@@ -56,6 +59,7 @@ export class SnowScene {
     this.slides.start(hunt?.slides ?? []);
     this.prints.start(hunt?.trails ?? [], hunt?.kind === 'night' ? 1.7 : 1);
     this.front.start();
+    this.man.start(hunt, roof);
     this.omen.start(hunt?.kind === 'night');
   }
 
@@ -66,9 +70,14 @@ export class SnowScene {
       const pile = this.hunt.piles.find((p) => p.s === event.payload.s && p.d === event.payload.d);
       if (pile) this.heaps.burst(pile, player.velocity.x, player.velocity.z);
     } else if (event.name === 'snow:saola') this.stand(event.payload.phase === 'met' ? SAOLA.meets : SAOLA.glimpse, event.payload.phase === 'met');
+    else if (event.name === 'snow:man') event.payload.phase === 'hit' ? this.man.burst(player) : this.man.wear();
     else if (event.name === 'snow:dig') this.front.shake(player, event.payload.side, event.payload.phase === 'free');
     else if (event.name === 'snow:omen') this.omen[event.payload.phase === 'birds' ? 'rouse' : 'crack']();
-    else if (event.name === 'snow:avalanche' && event.payload.phase === 'buried') this.front.bury(player.position.x, player.position.y, player.position.z);
+    else if (event.name === 'snow:avalanche') {
+      const { phase } = event.payload;
+      if (phase === 'buried') this.front.bury(player.position.x, player.position.y, player.position.z);
+      else if (phase !== 'start') this.front.release(player, phase === 'close');
+    }
   }
 
   /** Beside the road: close by when it has come to meet the car, further up when it only looks. */
@@ -93,8 +102,9 @@ export class SnowScene {
     this.slides.update(dt, s);
     this.prints.update(s, this.met ? this.saola.root.position : null, this.time);
     const seen = path.nearest(eye.x, eye.z, 60, player.position.y)?.s ?? s;
-    this.front.update(dt, hunt.avalanche, seen, hunt.snapshot.danger, player);
+    this.front.update(dt, hunt.avalanche, seen, hunt.snapshot.danger, hunt.snapshot.fled !== null, player);
     this.omen.update(dt);
+    this.man.update(dt, player);
     this.saola.update(dt, player.position);
   }
 
@@ -106,7 +116,7 @@ export class SnowScene {
   /** Points the mirror's camera at the road behind the car. False when there is nothing to see in it. */
   lookBack(player: VehicleTelemetry, aspect: number): boolean {
     const { hunt, path, backward, spot } = this;
-    if (hunt?.avalanche.phase !== 'chasing') return false;
+    if (!hunt || (hunt.snapshot.gap === null && hunt.snapshot.fled === null)) return false;
     path.toWorld(player.s - 2.5, player.d * 0.7, spot);
     backward.position.set(spot.x, spot.y + 2.1, spot.z);
     path.toWorld(Math.max(path.sMin, player.s - 40), 0, spot);
@@ -123,12 +133,12 @@ export class SnowScene {
   /** Everything once in front of the camera, so that no shader is made and no buffer sent for the first time during the run. */
   showAll(at: Vector3): void {
     if (!this.hunt) return;
-    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen]) part.showAll(at);
+    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man]) part.showAll(at);
     this.saola.place(at.x, at.y, at.z, 0);
   }
 
   dispose(): void {
-    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.saola]) part.dispose();
+    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.saola]) part.dispose();
     this.group.removeFromParent();
   }
 }

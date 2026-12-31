@@ -337,7 +337,7 @@ export class VegetationSystem implements WorldSystem {
     // Gusts wander: the wind freshens and dies down over half a minute.
     const wind = uniforms.uWind.value;
     wind.w = (wind.w + Math.min(dt, 0.1)) % 3600;
-    wind.z = 0.42 + 0.2 * Math.sin(wind.w * 0.21) + 0.12 * Math.sin(wind.w * 0.53 + 1.3);
+    wind.z = 0.42 + 0.2 * Math.sin(wind.w * 0.21) + 0.12 * Math.sin(wind.w * 0.53 + 1.3) + 0.55 * (view.gale ?? 0);
     const speed = Math.min(1.3, Math.abs(view.playerSpeed) / 75);
     uniforms.uGust.value.set(view.playerPosition.x, view.playerPosition.y, view.playerPosition.z, 0.95 * speed * speed);
     const heading = ctx.path.lookup(ctx.path.heading, view.playerS);
