@@ -211,6 +211,18 @@ export const SCENARIOS: Record<string, Scenario> = {
       player.drive(dt, 0.7);
     },
   },
+  /** The avalanche comes from far behind up to the bumper, a crash in between, and falls back. */
+  avalanche: {
+    seconds: 22,
+    run: ({ player, frame, emit, cue }, t, dt) => {
+      if (t < 0.02) player.roll(33);
+      frame.avalanche = t < 2 || t > 19 ? null : t < 13 ? (t - 2) / 11.6 : Math.max(0.2, 0.95 - (t - 13) * 0.16);
+      if (cue(t, 2)) emit('snow:avalanche', { phase: 'start', gap: 80, points: 0 });
+      if (cue(t, 9.6)) emit('collision', { vehicle: 0, other: null, kind: 'barrier', impact: 9, point: player.position, normal: FRONT });
+      if (cue(t, 19)) emit('snow:avalanche', { phase: 'escaped', gap: 14, points: 500 });
+      player.drive(dt, player.speed > 35 ? 0.3 : 0.7);
+    },
+  },
   /** The voices of single places one after the other, the car stands: 8 s each. */
   places: {
     seconds: 72,
