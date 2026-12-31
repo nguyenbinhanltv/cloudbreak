@@ -15,6 +15,7 @@ import type { Renderer } from '../core/Renderer';
 import { showUnseen } from '../core/unseen';
 import type { DayRun, GameEventMap, GameEventName, HuntResults, Postcard, RaceConfig, RawInput, Settings, TrackRecord, VehicleId, VehicleTelemetry } from '../core/types';
 import { EffectsSystem, type EffectsFrame } from '../effects/EffectsSystem';
+import type { RunRecorder } from '../features/ghost/RunRecorder';
 import { SessionFeatures } from '../features/SessionFeatures';
 import { RoofHat } from '../effects/snow/RoofHat';
 import { SnowScene } from '../effects/snow/SnowScene';
@@ -57,7 +58,7 @@ export class RaceSession {
   private readonly taillights = new Map<VehicleId, Pair>();
   /** Time trial and the snow of a day: the best run drives along, and this run is written down. */
   private ghost: GhostCar | null = null;
-  private recorder: GhostRecorder | null = null;
+  private recorder: Pick<RunRecorder, 'sample' | 'encode'> | null = null;
   /** Snow mode only: heaps, avalanche and saola. */
   private snow: SnowScene | null = null;
   /** What the player has chosen in the garage for the roof. */
@@ -164,14 +165,14 @@ export class RaceSession {
       }),
     );
     const daily = config.mode === 'snow' && config.daily !== undefined;
-    await this.prepareGhost(config.mode === 'timeTrial' || daily, daily ? rival : best);
+    const run = await this.prepareGhost(config.mode === 'timeTrial' || daily, daily ? rival : best);
     if (this.race.hunt) this.race.hunt.rival = config.duel ? config.duel.marks : rival?.marks ?? null;
     if (this.race.hunt && !this.snow) {
       const { level } = this.renderer.quality;
       this.snow = new SnowScene(this.scene, this.path, this.effects.shared, { heaps: level === 'low' ? 1 : 2 }, (x, z) => this.environment.groundAt(x, z));
     }
     this.dress();
-    this.features.start(this.race, soak);
+    this.features.start(this.race, soak, run);
     this.photographer = this.race.hunt && new Photographer(this.race.hunt, this.path);
     this.subject = null;
     this.glass = 0;
@@ -287,8 +288,8 @@ export class RaceSession {
     const { race, recorder } = this;
     race.fixed(dt, raw);
     if (!recorder || race.time < 0) return;
-    const { position, quaternion } = race.player.telemetry;
-    recorder.sample(race.time, position, quaternion);
+    const { telemetry } = race.player;
+    recorder.sample(race.time, telemetry.position, telemetry.quaternion, telemetry);
   }
 
   /** The run just driven, for the record. Null where nobody drives against it. */
@@ -296,8 +297,9 @@ export class RaceSession {
     return this.recorder?.encode() ?? null;
   }
 
-  private async prepareGhost(solo: boolean, best: { ghost?: string; vehicleId: string } | null): Promise<void> {
-    this.recorder = solo ? new GhostRecorder() : null;
+  private async prepareGhost(solo: boolean, best: { ghost?: string; vehicleId: string } | null): Promise<GhostRun | null> {
+    // The snow of the day keeps to the plain recording.
+    this.recorder = solo ? (this.race.hunt ? null : this.features.trial?.recorder()) ?? new GhostRecorder() : null;
     const run = solo ? GhostRun.decode(best?.ghost) : null;
     // The record may have been driven in another car than the one before it.
     if (run && this.ghost?.vehicleId !== best!.vehicleId) {
@@ -306,6 +308,7 @@ export class RaceSession {
       this.scene.add(this.ghost.root);
     }
     this.ghost?.start(run, this.race.hunt !== null);
+    return run;
   }
 
   openPhoto(): void {
@@ -353,6 +356,7 @@ export class RaceSession {
     }
     // The clock stands at the end of the last step, the picture `1 - alpha` of a step before it.
     this.ghost?.update(dt, race.time - (1 - alpha) * GameLoop.STEP, camera, me.position);
+    if (this.features.trial) this.ghost?.shine(this.effects.shared.glints);
     const { environment } = this;
     // Shots beside the car stand on the road like the chase camera: with legs one below the other, what the mountain hides stays out.
     const free = this.photo !== null || aloft || (scripted && this.world.legs === 'apart');

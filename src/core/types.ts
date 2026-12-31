@@ -314,6 +314,8 @@ export interface RaceSnapshot {
   hunt: HuntSnapshot | null;
   /** Null where these rules do not count. */
   condition: CarCondition | null;
+  /** Time trial: seconds behind the best run at this place of the road, negative when ahead. Null while there is nothing to compare with. */
+  delta: number | null;
   wrongWay: boolean;
 }
 

@@ -3,6 +3,7 @@ import { VEHICLES, type VehicleSpec } from '../src/config/VehicleConfig';
 import { soakOf } from '../src/config/WeatherPresets';
 import type { Difficulty, DriverInput, EventSink, GameEventMap, GameEventName, RawInput } from '../src/core/types';
 import { RaceRules } from '../src/features/RaceRules';
+import { Temper } from '../src/features/rivals/Temper';
 import { OpponentAI, PERSONALITIES } from '../src/racing/OpponentAI';
 import { OvertakeSystem } from '../src/racing/OvertakeSystem';
 import { RacingLine } from '../src/racing/RacingLine';
@@ -302,7 +303,7 @@ export class HeadlessRace {
     };
     drivers.forEach((p, i) => {
       const car = make(i + 1, i, cars[i] ?? VEHICLES[0]);
-      const ai = new OpponentAI({ vehicle: car, path, line: lineOf(car.spec), personality: PERSONALITIES[p], difficulty, seed: 1000 + i * 77 + seed * 7919 });
+      const ai = new OpponentAI({ vehicle: car, path, line: lineOf(car.spec), personality: PERSONALITIES[p], difficulty, seed: 1000 + i * 77 + seed * 7919, temper: Temper.of(PERSONALITIES[p], difficulty, path, 1000 + i * 77 + seed * 7919) });
       add(ai.name, car, (dt) => ai.update(dt, this.cars));
     });
     if (human) {

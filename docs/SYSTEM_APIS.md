@@ -84,7 +84,8 @@ export class VehicleModel {
 
 ```ts
 export class GhostRecorder {}        // sample(...) during the run (10 Hz, 20 bytes a pose), encode() -> text for the save
-export class GhostRun {}             // decode(text), at(time), duration
+export class RunRecorder {}          // src/features/ghost: the same in about 4 bytes a pose, with steering, brakes, boost and drift
+export class GhostRun {}             // decode(text) of either kind, at(time), doings(time), duration
 export class GhostCar {}             // the best run as a car of light; fades out within 5 to 16 m of the player
 ```
 
@@ -134,6 +135,12 @@ no rule of it counts; with all of them off, a race ends to the last digit as it 
 - **Slipstream:** up to 17 % less drag right behind another car, fading out at 26 m between the bumpers, and up to 14 energy for the boost, a store that refills slowly.
 - **Tires and damage:** a tire that slides or brakes for long gets hot (above 0.55 it loses up to 8 % of its grip, cool again within seconds) and wears
   (up to 3.5 % by the end). A hard hit costs up to 8 % more drag until the finish, and one against a wall pulls the steering for some seconds.
+- **Rivals** (`rivals/Temper.ts`): with somebody close behind for some seconds a driver now and then brakes too late for a bend and runs wide, one to four
+  times a race in the whole field, the aggressive ones most often. Drivers who attack brake later where they can pass. Both only change how much of the
+  tires is used, and the balance of the levels stayed where it was. `rivals/Band.ts` is a rubber band for quick races. It breaks the rule above that nobody's
+  speed is changed in a race, so its switch is off.
+- **Time trial** (`ghost/`): runs are packed with an arithmetic coder into a seventh of the room, and the ghost shows its brakes and its boost. Old
+  recordings are still read. The gap to the best run stands in the corner all the time, compared at the same place of the road.
 - **Racing line:** the same `RacingLine` the rivals drive by, for the car of the player and the weather of the day, painted on the road ahead. Off until
   the player wants it (L, up on the D-pad, or the settings).
 

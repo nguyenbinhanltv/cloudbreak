@@ -9,6 +9,12 @@ export const FEATURE_FLAGS = {
   F02_TYRES_DAMAGE: true,
   /** The quick line on the road ahead, coloured by how the speed fits what comes. */
   F03_RACING_LINE: true,
+  /** Rivals make mistakes under pressure and brake later to pass. */
+  F04_RIVALS: true,
+  /** Off, because it breaks a rule of this game: that nobody's speed is changed in a race. Rivals far ahead of the player take it a little easier. Needs F04. */
+  F04B_RUBBER_BAND: false,
+  /** Time trial: the gap to the best run at any moment, and a ghost that steers, brakes and boosts. */
+  F05_GHOST: true,
 };
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS;
@@ -16,7 +22,7 @@ export type FeatureFlag = keyof typeof FEATURE_FLAGS;
 /** For one visit the address can set them: `?f01=0&f03=1`. Nothing of it is stored. */
 export function readFlags(query: URLSearchParams, flags: Record<FeatureFlag, boolean> = FEATURE_FLAGS): void {
   for (const flag of Object.keys(flags) as FeatureFlag[]) {
-    const value = query.get(flag.slice(0, 3).toLowerCase());
+    const value = query.get(flag.split('_')[0].toLowerCase());
     if (value === '0' || value === '1') flags[flag] = value === '1';
   }
 }

@@ -20,6 +20,8 @@ const STOPS = [0, 0.5, 0.84, 1] as const;
 
 /** Seconds that things stay on screen. */
 const NOTICE = 2.6;
+/** Between two figures of the gap to the best run: hundredths that change with every picture cannot be read. */
+const DELTA = 0.1;
 const ZONE = 3.4;
 const LINE = 1.9;
 const MOVE = 1.6;
@@ -122,6 +124,9 @@ export class RaceHUD {
   private drifting = false;
   private lastTime = 0;
   private noticeLeft = 0;
+  private deltaLeft = 0;
+  /** The gap to the best run is known all the time. */
+  private live = false;
   private zoneLeft = 0;
   private moveLeft = 0;
   private driftLeft = 0;
@@ -216,7 +221,8 @@ export class RaceHUD {
   private begin(): void {
     this.stale = true;
     this.lastTime = 0;
-    this.noticeLeft = this.zoneLeft = this.moveLeft = this.driftLeft = 0;
+    this.noticeLeft = this.zoneLeft = this.moveLeft = this.driftLeft = this.deltaLeft = 0;
+    this.live = false;
     this.drifting = false;
     this.splitText.data = '';
     this.splitEl.dataset.trend = '';
@@ -297,13 +303,14 @@ export class RaceHUD {
 
     this.updateDrift(s, dt);
     this.condition.update(s.condition, dt);
+    if (s.delta !== null) this.writeDelta(s.delta, dt);
     if (s.wrongWay !== this.shownWrong) this.setWrong(s.wrongWay);
     if (this.player) this.map.draw(this.player, racers, length, s.speedKmh, dt);
 
     if (this.noticeLeft > 0 && (this.noticeLeft -= dt) <= 0) {
       this.notice.dataset.on = '';
       // From the middle of the view into the corner, where it stays until the next checkpoint.
-      this.splitEl.dataset.trend = this.notice.dataset.trend;
+      if (!this.live) this.splitEl.dataset.trend = this.notice.dataset.trend;
     }
     if (this.zoneLeft > 0 && (this.zoneLeft -= dt) <= 0) this.zone.dataset.on = '';
     if (this.moveLeft > 0 && (this.moveLeft -= dt) <= 0) this.placeMove.dataset.on = '';
@@ -413,8 +420,20 @@ export class RaceHUD {
     this.notice.dataset.trend = trend;
     this.notice.dataset.on = '1';
     this.noticeLeft = NOTICE;
+    if (this.live) return;
     this.splitText.data = e.delta === null ? '' : formatDelta(e.delta);
     this.splitEl.dataset.trend = '';
+  }
+
+  /** The gap to the best run, in the corner where otherwise the one of the last checkpoint stands. */
+  private writeDelta(delta: number, dt: number): void {
+    this.live = true;
+    if ((this.deltaLeft -= dt) > 0) return;
+    this.deltaLeft = DELTA;
+    const text = formatDelta(delta);
+    if (text === this.splitText.data) return;
+    this.splitText.data = text;
+    this.splitEl.dataset.trend = delta <= 0 ? 'gain' : 'loss';
   }
 
   private changePlace(e: GameEventMap['position']): void {

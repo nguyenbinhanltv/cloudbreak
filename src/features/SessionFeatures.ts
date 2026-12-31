@@ -2,9 +2,11 @@ import type { PerspectiveCamera, Scene } from 'three';
 import type { ChaseCamera } from '../camera/ChaseCamera';
 import type { Settings } from '../core/types';
 import type { EffectsSystem } from '../effects/EffectsSystem';
+import type { GhostRun } from '../racing/Ghost';
 import type { RaceManager } from '../racing/RaceManager';
 import type { RoadPath } from '../world/RoadPath';
 import { FEATURE_FLAGS } from './flags';
+import { TimeTrial } from './ghost/TimeTrial';
 import { LineRibbon } from './racing-line/LineRibbon';
 import { TowLook } from './slipstream/TowLook';
 import { TyreSmoke } from './tyres/TyreSmoke';
@@ -20,8 +22,8 @@ export interface Place {
 
 /** The part of a feature that is seen. It is built once with the track and stays for all races on it. */
 export interface SessionFeature {
-  /** A fresh race is on the grid. `soak`: how wet the day is, see soakOf(). */
-  start(race: RaceManager, soak: number): void;
+  /** A fresh race is on the grid. `soak`: how wet the day is, see soakOf(). `run`: what the player drives against, if anything. */
+  start(race: RaceManager, soak: number, run: GhostRun | null): void;
   /**
    * Every frame, after everything else has moved. `dt` is 0 while paused; `aside`: the camera shows something else than the
    * drive, a scripted shot or a photo. Nothing may be allocated in here.
@@ -34,17 +36,20 @@ export interface SessionFeature {
 /** Runs the features of one session. One that fails is taken out, and the race goes on without it. */
 export class SessionFeatures {
   private readonly list: SessionFeature[] = [];
+  /** Null when it is switched off, or has failed. */
+  trial: TimeTrial | null = null;
 
   constructor(place: Place, settings: Settings) {
     if (FEATURE_FLAGS.F01_SLIPSTREAM) this.add(() => new TowLook(place));
     if (FEATURE_FLAGS.F02_TYRES_DAMAGE) this.add(() => new TyreSmoke(place));
     if (FEATURE_FLAGS.F03_RACING_LINE) this.add(() => new LineRibbon(place, settings));
+    if (FEATURE_FLAGS.F05_GHOST) this.add(() => (this.trial = new TimeTrial(place)));
   }
 
-  start(race: RaceManager, soak: number): void {
+  start(race: RaceManager, soak: number, run: GhostRun | null): void {
     for (let i = this.list.length - 1; i >= 0; i--) {
       try {
-        this.list[i].start(race, soak);
+        this.list[i].start(race, soak, run);
       } catch (error) {
         this.drop(i, error);
       }
@@ -80,6 +85,7 @@ export class SessionFeatures {
 
   private drop(index: number, error: unknown): void {
     const [feature] = this.list.splice(index, 1);
+    if (feature === this.trial) this.trial = null;
     console.error('A feature is off until the track is loaded again', error);
     try {
       feature.dispose();

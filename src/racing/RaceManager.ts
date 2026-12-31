@@ -16,7 +16,10 @@ import type {
   Settings,
   TrackRecord,
 } from '../core/types';
+import { FEATURE_FLAGS } from '../features/flags';
 import { RaceRules } from '../features/RaceRules';
+import { Band } from '../features/rivals/Band';
+import { Temper } from '../features/rivals/Temper';
 import { overlaps, resolveVehicleCollisions, Vehicle } from '../vehicle/Vehicle';
 import { VehicleController } from '../vehicle/VehicleController';
 import type { RoadPath } from '../world/RoadPath';
@@ -86,6 +89,7 @@ export class RaceManager {
   readonly hunt: SnowHunt | null;
   /** What src/features adds to the driving, null where nobody else drives. */
   readonly rules: RaceRules | null;
+  private readonly band: Band | null;
 
   private readonly gate: Gate;
   private readonly controller: VehicleController;
@@ -132,14 +136,17 @@ export class RaceManager {
     const free = PAINTS.filter((p) => p.id !== playerPaint.id);
     const drivers = mixField(shuffled(PERSONALITIES, random), spec);
     const forms = shuffled([...Array(rivals).keys()], random);
+    const tempers: { vehicle: Vehicle; temper: Temper }[] = [];
     for (let i = 0; i < rivals; i++) {
       const rival = known?.[i];
       const personality = PERSONALITIES.find((p) => p.id === rival?.driver) ?? drivers[i];
       // Everybody drives what suits him.
       const rivalSpec = (rival && VEHICLES.find((v) => v.id === rival.vehicleId)) ?? carFor(personality.id);
       const vehicle = make(i + 1, false, rivalSpec);
+      const temper = Temper.of(personality, config.difficulty, path, draw + i * 77);
+      if (temper) tempers.push({ vehicle, temper });
       const ai = new OpponentAI({
-        vehicle, path, line: lineOf(path, rivalSpec, soak), difficulty: config.difficulty, seed: draw + i * 77,
+        vehicle, path, line: lineOf(path, rivalSpec, soak), difficulty: config.difficulty, seed: draw + i * 77, temper,
         personality, form: forms[i] / Math.max(1, rivals - 1),
       });
       this.place(vehicle, i);
@@ -157,13 +164,14 @@ export class RaceManager {
     this.checkpoints = new CheckpointSystem(path, this.gate, reference);
     this.overtakes = new OvertakeSystem(this.gate);
     this.rules = RaceRules.of(this.gate, this.cars.length);
+    this.band = FEATURE_FLAGS.F04B_RUBBER_BAND && config.mode === 'quick' && tempers.length > 0 ? new Band(tempers, this.player, path.def.length) : null;
     this.hunt = config.mode === 'snow' ? new SnowHunt(path, this.gate, this.player, config.draw ?? 0, (s) => line.speedAt(s) * FAIR, Math.random, config.kind) : null;
     this.snapshot = {
       phase: 'intro', mode: config.mode, time: 0, bestTime: reference?.time ?? null, position: rivals + 1,
       racers: this.entries.map((e) => e.row), progress: 0, distance: 0, length: path.def.length, speedKmh: 0, gear: 1, rpm: 0,
       energy: START_ENERGY, boostLevel: 0, boostReady: 0, drifting: false, driftDistance: 0, driftAngle: 0, driftScore: 0,
       driftTarget: config.mode === 'drift' ? path.def.driftTarget : null, hunt: this.hunt?.snapshot ?? null,
-      condition: this.rules?.condition() ?? null, wrongWay: false,
+      condition: this.rules?.condition() ?? null, delta: null, wrongWay: false,
     };
     this.watch(events);
     this.rank(false);
@@ -246,6 +254,7 @@ export class RaceManager {
     resolveVehicleCollisions(this.colliding, this.gate);
     if (!racing) return;
     this.rules?.update(dt, this.cars, this.colliding, this.phase === 'racing');
+    this.band?.update(dt, this.phase === 'racing');
 
     const { length, checkpoints } = this.path.def;
     const sprint = checkpoints[checkpoints.length - 1] ?? 0;
