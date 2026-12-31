@@ -51,6 +51,11 @@ export class InputManager {
     this.on = on;
   }
 
+  /** The gamepad in the player's hands, null for those who play with keys or on a screen. */
+  get pad(): Gamepad | null {
+    return this.playedOn < 0 || this.touch?.active ? null : gamepads()[this.playedOn] ?? null;
+  }
+
   onAction(listener: (action: InputAction) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

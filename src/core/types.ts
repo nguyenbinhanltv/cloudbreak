@@ -355,6 +355,8 @@ export interface Settings {
   reducedMotion: boolean | null;
   /** Lines that explain something while driving, until it is known. */
   lessons: boolean;
+  /** Gamepads and phones shake with what happens. */
+  vibration: boolean;
   controls: {
     autoAccelerate: boolean;
     /** 0..1 steering help near the road edge; never takes over. */

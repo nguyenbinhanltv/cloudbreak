@@ -469,6 +469,8 @@ export const vi: Messages = {
     autoGas: 'Tự động lên ga',
     lessons: 'Chỉ dẫn khi lái',
     lessonsNote: 'Tắt rồi bật lại để xem lại từ đầu.',
+    vibration: 'Rung',
+    vibrationNote: 'Với tay cầm và điện thoại có hỗ trợ.',
     steerAssist: 'Hỗ trợ đánh lái',
     touch: 'Nút cảm ứng',
     touchAlways: 'Luôn hiện',

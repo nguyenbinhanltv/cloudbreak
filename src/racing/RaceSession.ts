@@ -364,7 +364,7 @@ export class RaceSession {
     this.effects.update(dt, e);
     this.snow?.update(dt, camera.position, me);
     if (this.hat?.mesh.parent) this.hat.update(dt, me);
-    if (race.hunt && dt > 0) this.chase.rumble(Math.max(race.hunt.snapshot.danger, 0.8 * race.hunt.tremor), dt);
+    if (race.hunt && dt > 0) this.chase.rumble(this.menace, dt);
 
     if (dt > 0 && !scripted && !this.photo) this.subject = this.photographer?.due(dt, me.s) ?? this.subject;
 
@@ -421,6 +421,12 @@ export class RaceSession {
   }
 
   /** What the ears get, from where the camera is. */
+  /** 0..1 how much the ground shakes: the avalanche behind the car, or a slide beside it. */
+  get menace(): number {
+    const { hunt } = this.race;
+    return hunt ? Math.max(hunt.snapshot.danger, 0.8 * hunt.tremor) : 0;
+  }
+
   audio(paused: boolean): AudioFrame {
     const f = this.audioFrame;
     f.rain = this.environment.weather.rain;

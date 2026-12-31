@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: Settings = {
   camera: { distance: 1, height: 1, fov: 1, shake: 0.6 },
   reducedMotion: null,
   lessons: true,
+  vibration: true,
   controls: { autoAccelerate: false, steerAssist: 0.35, touchOpacity: 0.55, touch: null },
 };
 
