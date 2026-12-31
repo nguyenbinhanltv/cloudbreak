@@ -169,8 +169,10 @@ export class SeasonScreen implements Screen {
     if (!crew) return null;
     const { wear, damage } = crew.car;
     const percent: Record<Job, number> = { tyres: Math.round(wear * 100), body: Math.round(damage * 100), boost: 0 };
+    // The last choice would reach the points table on the smallest phones.
+    const tight = window.matchMedia('(max-height: 656px) and (max-width: 660px)').matches ? 1 : 0;
     const row = new ChoiceRow({
-      label: t.season.crew, value: crew.skip, options: JOBS.map((value) => ({ value, label: t.season.jobs[value](percent[value]) })),
+      label: t.season.crew, value: crew.skip, options: JOBS.map((value) => ({ value, label: t.season.jobs[value](percent[value])[tight] })),
       note: t.season.crewNote, change: (job) => championship.leaveOut(job),
     });
     return h('div', 'rows season-crew', row.el);

@@ -442,10 +442,11 @@ export const en = {
     /** The crew between two races has time for two of three jobs. */
     crew: 'Crew skips',
     crewNote: 'There is time for two of three jobs.',
+    /** The second one is for the smallest phones. */
     jobs: {
-      tyres: (percent: number): string => `Tires ${percent}% worn`,
-      body: (percent: number): string => (percent ? `Body ${percent}% bent` : 'Body fine'),
-      boost: (): string => 'Boost',
+      tyres: (percent: number): readonly string[] => [`Tires ${percent}% worn`, `Tires ${percent}%`],
+      body: (percent: number): readonly string[] => (percent ? [`Body ${percent}% bent`, `Body ${percent}%`] : ['Body fine', 'Body fine']),
+      boost: (): readonly string[] => ['Boost', 'Boost'],
     },
     /** Beside the button for the next race, so it names the one it means. */
     repeat: (track: string): string => `Race ${track} again`,

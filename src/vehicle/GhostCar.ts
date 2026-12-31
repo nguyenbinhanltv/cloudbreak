@@ -82,6 +82,9 @@ export class GhostCar {
   /** To be driven against, on this ground. */
   start(run: GhostRun | null, snow: boolean): void {
     this.run = run;
+    // Not every recording knows what its car did, and the last one may have ended on the brakes.
+    this.doings.brake = this.doings.drifting = false;
+    this.doings.steerAngle = this.doings.boostLevel = this.telemetry.steerAngle = 0;
     const { color, body } = snow ? ON_SNOW : LIGHT;
     this.material.uniforms.uColor.value.copy(color);
     this.material.uniforms.uBody.value = body;

@@ -466,7 +466,10 @@ export class Game {
       await this.enter(this.seasonConfig(race));
       return;
     }
-    if (race) this.config = { ...this.seasonConfig(race), ...this.own(this.config.vehicleId) };
+    if (race) {
+      const config = this.seasonConfig(race);
+      this.config = { ...config, ...this.own(config.vehicleId) };
+    }
     // Snow that has been driven through hides nothing any more, unless it is the one of the day or of a friend.
     if (this.config.mode === 'snow' && !this.config.daily && this.config.duel === undefined) this.config = { ...this.config, draw: Math.floor(Math.random() * 1e9), kind: anyKind(this.config.kind) };
     const ticket = ++this.ticket;

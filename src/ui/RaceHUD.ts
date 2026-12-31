@@ -304,6 +304,11 @@ export class RaceHUD {
     this.updateDrift(s, dt);
     this.condition.update(s.condition, dt);
     if (s.delta !== null) this.writeDelta(s.delta, dt);
+    else if (this.live) {
+      // The recording has ended before the road has: the corner belongs to the checkpoints again.
+      this.live = false;
+      this.splitEl.dataset.trend = '';
+    }
     if (s.wrongWay !== this.shownWrong) this.setWrong(s.wrongWay);
     if (this.player) this.map.draw(this.player, racers, length, s.speedKmh, dt);
 

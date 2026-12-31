@@ -421,9 +421,9 @@ export const vi: Messages = {
     crew: 'Thợ bỏ qua',
     crewNote: 'Thợ chỉ kịp làm hai trong ba việc.',
     jobs: {
-      tyres: (percent) => `Lốp mòn ${percent}%`,
-      body: (percent) => (percent ? `Vỏ móp ${percent}%` : 'Vỏ lành'),
-      boost: () => 'Nạp Đà',
+      tyres: (percent) => [`Lốp mòn ${percent}%`, `Lốp ${percent}%`],
+      body: (percent) => (percent ? [`Vỏ móp ${percent}%`, `Vỏ ${percent}%`] : ['Vỏ lành', 'Vỏ lành']),
+      boost: () => ['Nạp Đà', 'Nạp Đà'],
     },
     repeat: (track) => `Đua lại ${track}`,
     changeCar: 'Đổi xe',

@@ -241,6 +241,8 @@
   .points-rivals .pt-car { display: none; }
   .points-rivals li { grid-template-columns: minmax(0, 1fr) auto; }
   .season-next .fact:last-child { flex-basis: auto; }
+  /* The crew needs the line of the car, which stands behind the page anyway. */
+  .season-next:has(.season-crew) .fact:last-child { display: none; }
   /* The four levels stay on one line. */
   .season-next .row { grid-template-columns: calc(70 * var(--k)) minmax(0, 1fr); column-gap: 4px; }
   .vn .season-next .option { padding: 0 calc(6.5 * var(--k)); }
