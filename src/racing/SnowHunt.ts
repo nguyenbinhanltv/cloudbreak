@@ -322,6 +322,8 @@ export class SnowHunt {
 
   /** Of the day, those not done yet. */
   tasks: readonly DayTask[] = [];
+  /** The week of Tết: more lucky envelopes, and blossom beside the road. */
+  tet = false;
   /** What only the snow of this day holds. */
   special: FindId | null = null;
 
@@ -498,7 +500,7 @@ export class SnowHunt {
     switch (pile.kind) {
       case 'gift':
       case 'gold': {
-        const list = FINDS.filter((f) => f.rare === (pile.kind === 'gold'));
+        const list = FINDS.filter((f) => f.rare === (pile.kind === 'gold')).flatMap((f) => Array<typeof f>(this.tet && 'tet' in f ? f.tet : 1).fill(f));
         find = list[Math.min(list.length - 1, Math.floor(this.luck() * list.length))].id;
         if (pile.kind === 'gold' && this.treasures === 0 && this.special) find = this.special;
         this.finds.push(find);

@@ -17,6 +17,7 @@ import type { Screen, Shell } from './screen';
 import { MODES } from './text';
 import { streakText, taskList } from './TaskList';
 import { medalTimes } from './TrackSelect';
+import { dayName } from './today';
 
 function stat(label: string, value: string, unit = ''): HTMLElement {
   return h('div', 'figure', h('dt', null, label), h('dd', null, value, unit && h('small', null, ` ${unit}`)));
@@ -200,7 +201,7 @@ export class ResultsScreen implements Screen {
     const { duel } = hunt;
     const against = duel === undefined ? '' : points > duel ? t.snow.duel.won(formatInt(points - duel), formatInt(duel)) : points < duel ? t.snow.duel.lost(formatInt(duel - points), formatInt(duel)) : t.snow.duel.even;
     fill(this.left,
-      h('p', 'result-facts', h('span', null, t.modes.snow.name), h('span', null, t.snow.kinds[hunt.kind].name), today ? h('span', null, t.snow.today) : named('span', null, titleCase(r.trackName))),
+      h('p', 'result-facts', h('span', null, t.modes.snow.name), h('span', null, t.snow.kinds[hunt.kind].name), today ? h('span', null, dayName(today.day)) : named('span', null, titleCase(r.trackName))),
       h('p', 'hero hero-score', formatInt(points), h('small', null, t.pointsUnit)),
       h('p', 'result-time', formatTime(r.time), hunt.timeBonus > 0 && h('small', null, `${text.time} +${formatInt(hunt.timeBonus)}`)),
       (record || tomorrow) && h('p', 'result-best', record && h('span', null, record), tomorrow && h('span', null, t.snow.tomorrow, h('b', null, tomorrow))),

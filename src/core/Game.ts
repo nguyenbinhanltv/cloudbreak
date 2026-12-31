@@ -12,6 +12,7 @@ import type { RaceSession } from '../racing/RaceSession';
 import { taskDone, taskKey, tasksOfDay } from '../racing/dayTasks';
 import { readDuel } from '../racing/duel';
 import { dayOf, drawOfDay } from '../racing/SnowHunt';
+import { tetOf } from '../racing/tet';
 import { anyKind, kindOfDay, weatherOfKind } from '../racing/snowKinds';
 import { hasWorld, loadWorld } from '../tracks/worlds';
 import { readKeyboard } from '../ui/keys';
@@ -328,7 +329,7 @@ export class Game {
 
   private async enter(request: RaceConfig): Promise<void> {
     // Every race draws its rivals anew; driving the same one again (restart) keeps them.
-    const config = (this.config = { ...request, hat: this.save.hat, draw: request.draw ?? (request.daily ? drawOfDay(request.daily) : Math.floor(Math.random() * 1e9)) });
+    const config = (this.config = { ...request, hat: this.save.hat, tet: request.mode === 'snow' ? tetOf(request.daily ?? dayOf(new Date())) : null, draw: request.draw ?? (request.daily ? drawOfDay(request.daily) : Math.floor(Math.random() * 1e9)) });
     const ticket = ++this.ticket;
     this.stage = 'loading';
     this.setPaused(false);

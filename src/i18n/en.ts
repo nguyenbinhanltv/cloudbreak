@@ -86,6 +86,8 @@ export const en = {
   snow: {
     row: 'Snow',
     today: 'Today’s snow',
+    /** The week of the lunar new year, by days since its first one. */
+    tet: (since: number): string => (since < 0 ? `${-since} ${since === -1 ? 'day' : 'days'} to Tet` : `${['First', 'Second', 'Third', 'Fourth'][since]} day of Tet`),
     fresh: 'New snow',
     kinds: {
       first: { name: 'Clear Morning', about: 'Fresh snow and a pale sun.' },

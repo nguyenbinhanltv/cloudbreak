@@ -2,6 +2,7 @@ import { Group, PerspectiveCamera, Vector3, type Object3D, type Scene } from 'th
 import type { GameEventMap, GameEventName, VehicleTelemetry } from '../../core/types';
 import { MOST_SLIDES, SAOLA, type SnowHunt } from '../../racing/SnowHunt';
 import type { RoadPath } from '../../world/RoadPath';
+import { Blossom } from './Blossom';
 import { Coat } from './Coat';
 import { Front } from './Front';
 import { Heaps } from './Heaps';
@@ -23,6 +24,8 @@ export class SnowScene {
   private readonly man: Snowman;
   private readonly coat: Coat;
   private readonly saola = new Saola();
+  /** Only made in the week of Tết. */
+  private blossom: Blossom | null = null;
   private hunt: SnowHunt | null = null;
   private readonly spot = new Vector3();
   private time = 0;
@@ -33,8 +36,8 @@ export class SnowScene {
   constructor(
     scene: Scene,
     private readonly path: RoadPath,
-    stage: SnowStage,
-    detail: { heaps: number },
+    private readonly stage: SnowStage,
+    private readonly detail: { heaps: number },
     private readonly heightAt: (x: number, z: number) => number,
   ) {
     this.group.name = 'snow-secrets';
@@ -63,6 +66,8 @@ export class SnowScene {
     this.man.start(hunt, car?.roof ?? null);
     this.coat.start(hunt && car ? car.snow : null);
     this.omen.start(hunt?.kind === 'night');
+    if (hunt?.tet && !this.blossom) this.group.add((this.blossom = new Blossom(this.path, this.stage, this.detail.heaps, this.heightAt)).group);
+    if (this.blossom) this.blossom.group.visible = !!hunt?.tet;
   }
 
   onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K], player: VehicleTelemetry): void {
@@ -110,6 +115,7 @@ export class SnowScene {
     const seen = path.nearest(eye.x, eye.z, 60, player.position.y)?.s ?? s;
     this.front.update(dt, hunt.avalanche, seen, hunt.snapshot.danger, hunt.snapshot.fled !== null, player);
     this.omen.update(dt);
+    if (hunt.tet) this.blossom?.update(s);
     this.man.update(dt, player);
     this.coat.update(dt, player);
     this.saola.update(dt, player.position);
@@ -141,11 +147,13 @@ export class SnowScene {
   showAll(at: Vector3): void {
     if (!this.hunt) return;
     for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man]) part.showAll(at);
+    this.blossom?.showAll(at);
     this.saola.place(at.x, at.y, at.z, 0);
   }
 
   dispose(): void {
     for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.saola]) part.dispose();
+    this.blossom?.dispose();
     this.group.removeFromParent();
   }
 }
