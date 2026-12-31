@@ -58,7 +58,8 @@ export class GamepadRumble {
   /** Every frame. `car` is null while nobody drives: before and after the race, and while it is paused. */
   update(dt: number, car: VehicleTelemetry | null): void {
     if (!car || !this.on) {
-      this.blowLeft = 0;
+      // What struck before a pause is over after it.
+      this.blowLeft = -APART;
       if (this.shaking) this.stop();
       return;
     }

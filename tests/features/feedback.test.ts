@@ -84,6 +84,17 @@ describe('the gamepad', () => {
     expect(sent.length).toBeLessThan(8);
   });
 
+  it('does not give a blow from before a pause once more', () => {
+    const { sent, rumble } = setup();
+    const car = moving();
+    rumble.onEvent('land', { vehicle: 0, impact: 8, airTime: 1 } as never, 0);
+    rumble.update(1 / 60, car);
+    expect(sent.length).toBe(1);
+    rumble.update(1 / 60, null);
+    for (let i = 0; i < 10; i++) rumble.update(1 / 60, car);
+    expect(sent.length).toBe(1);
+  });
+
   it('rests while nobody drives, when it is switched off, and without a pad', () => {
     const { sent, reset, rumble } = setup();
     const car = moving({ scraping: 1 });
