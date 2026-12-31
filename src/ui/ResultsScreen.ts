@@ -1,7 +1,7 @@
 import type { HuntResults, PaintCard, RaceResults, TrackCard } from '../core/types';
 import { say, t } from '../i18n';
 import { findOfDay, meetings, SAOLA_PAGE } from '../racing/finds';
-import { dayOf, HUNT_MEDALS, secondsToNewSnow } from '../racing/SnowHunt';
+import { HUNT_MEDALS, secondsToNewSnow } from '../racing/SnowHunt';
 import { kindOfDay } from '../racing/snowKinds';
 import { pointsOf } from '../racing/Championship';
 import { button } from './controls';
@@ -17,7 +17,7 @@ import type { Screen, Shell } from './screen';
 import { MODES } from './text';
 import { streakText, taskList } from './TaskList';
 import { medalTimes } from './TrackSelect';
-import { dayName } from './today';
+import { dayAfter, dayName, ticking, timeTo } from './today';
 
 function stat(label: string, value: string, unit = ''): HTMLElement {
   return h('div', 'figure', h('dt', null, label), h('dd', null, value, unit && h('small', null, ` ${unit}`)));
@@ -193,8 +193,8 @@ export class ResultsScreen implements Screen {
     const { points, medal, today } = hunt;
     const next = medal === 'gold' ? null : medal === 'silver' ? 'gold' : medal === 'bronze' ? 'silver' : 'bronze';
     // Something to come back for.
-    const coming = today && kindOfDay(dayOf(new Date(Date.parse(today.day) + 864e5)));
-    const tomorrow = coming && coming !== hunt.kind && t.snow.kinds[coming].name;
+    const after = today && dayAfter(today.day);
+    const coming = after && kindOfDay(after) !== hunt.kind && t.snow.kinds[kindOfDay(after)].name;
     // The snow of the day is compared with itself, any other with the best run in this car.
     const best = today ? today.best : r.previousPoints;
     const record = best === null ? '' : points > best ? t.results.betterScore(formatInt(points - best)) : today ? t.snow.todayBest(formatInt(best)) : t.results.record(formatInt(best));
@@ -204,7 +204,7 @@ export class ResultsScreen implements Screen {
       h('p', 'result-facts', h('span', null, t.modes.snow.name), h('span', null, t.snow.kinds[hunt.kind].name), today ? h('span', null, dayName(today.day)) : named('span', null, titleCase(r.trackName))),
       h('p', 'hero hero-score', formatInt(points), h('small', null, t.pointsUnit)),
       h('p', 'result-time', formatTime(r.time), hunt.timeBonus > 0 && h('small', null, `${text.time} +${formatInt(hunt.timeBonus)}`)),
-      (record || tomorrow) && h('p', 'result-best', record && h('span', null, record), tomorrow && h('span', null, t.snow.tomorrow, h('b', null, tomorrow))),
+      (record || coming) && h('p', 'result-best', record && h('span', null, record), coming && h('span', null, ticking('span', null, () => { const time = timeTo(after!); return time === null ? t.snow.here : t.snow.coming(time); }), h('b', null, coming))),
       against ? h('p', { class: 'verdict', 'data-good': points > duel! }, against, h('i', 'ray')) : h('p', { class: 'verdict', 'data-good': medal !== null }, next ? text.toMedal[next](formatInt(HUNT_MEDALS[next] - points)) : text.top, h('i', 'ray')),
       h('div', 'award', medal && h('p', 'award-medal', h('i', `sun sun-${medal}`), t.medals[medal]), huntMedals(points)));
     fill(this.right);
