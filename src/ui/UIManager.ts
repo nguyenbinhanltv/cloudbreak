@@ -766,7 +766,10 @@ export class UIManager {
     this.writeTurn();
     if (narrow && this.hudOn && this.stack.length === 0) this.actions.pause();
     if (narrow === this.pages.inert) return;
-    if (narrow) this.covered = document.activeElement;
+    if (narrow) {
+      this.covered = document.activeElement;
+      this.top()?.covered?.();
+    }
     this.pages.inert = narrow;
     const screen = this.top();
     if (narrow || !screen) return;

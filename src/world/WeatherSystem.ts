@@ -301,11 +301,13 @@ export class WeatherSystem {
     one.lerpVectors(a.sun, b.sun, mix);
     this.sunPower = Math.max(one.x, one.y, one.z);
     if (this.sunPower > 0) sun.color.setRGB(one.x / this.sunPower, one.y / this.sunPower, one.z / this.sunPower);
-    one.lerpVectors(a.fill, b.fill, mix);
+    // Colour and strength stay apart: smoke and spray add what the surroundings give to the strength.
+    const strength = a.preset.light.fill + (b.preset.light.fill - a.preset.light.fill) * mix;
+    one.lerpVectors(a.fill, b.fill, mix).divideScalar(strength);
     fill.color.setRGB(one.x, one.y, one.z);
-    one.lerpVectors(a.ground, b.ground, mix);
+    one.lerpVectors(a.ground, b.ground, mix).divideScalar(strength);
     fill.groundColor.setRGB(one.x, one.y, one.z);
-    fill.intensity = 1;
+    fill.intensity = strength;
     this.hazeDensity = a.density + (b.density - a.density) * mix;
     // The lists along the road, where there are any, write their own share into it in update().
     this.air.haze = this.hazeDensity;

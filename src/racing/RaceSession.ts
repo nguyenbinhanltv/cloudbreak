@@ -338,7 +338,10 @@ export class RaceSession {
         this.onEvent(name, payload);
         hear(name, payload);
       },
-      leap: () => this.effects.reset(),
+      leap: () => {
+        this.effects.reset();
+        this.sky?.leap();
+      },
     });
     return this.replay;
   }
@@ -347,6 +350,7 @@ export class RaceSession {
     if (!this.replay) return;
     this.replay = null;
     this.effects.reset();
+    this.sky?.leap();
     this.race.frame(1);
     this.chase.snap();
     this.cinematic.playOrbit();

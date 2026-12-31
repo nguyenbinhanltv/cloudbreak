@@ -18,6 +18,11 @@ export class SkyClock {
     return forecast && new SkyClock(forecast);
   }
 
+  /** Somebody pulls a replay to another moment: the sky is there at once. */
+  leap(): void {
+    this.shown = NaN;
+  }
+
   /** `real`: seconds since the last picture. */
   at(time: number, real: number): Forecast {
     const ahead = time - this.shown;

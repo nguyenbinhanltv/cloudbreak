@@ -22,6 +22,8 @@ export interface Screen {
   start?(): void;
   opened?(): void;
   closed?(): void;
+  /** The notice to turn the phone lies over everything: nothing may run on behind it. */
+  covered?(): void;
   /** Photo mode: every key except Escape, Enter and F belongs to the camera. */
   readonly sharesKeys?: boolean;
 }

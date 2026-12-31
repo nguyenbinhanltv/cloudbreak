@@ -51,6 +51,8 @@ export class Paragliders implements Mover {
   private readonly lines: Lines;
   private time = 0;
   private grounded = false;
+  /** Who has left the sky before rain or night. */
+  private readonly gone = CIRCLES.map(() => false);
   /** Seconds since the last glider came into sight; negative: nobody is there. */
   private approach = -BEFORE;
   /** Points of the way in, metres flown at each, all of it, and the frame of the wing in the grass. */
@@ -101,20 +103,23 @@ export class Paragliders implements Mover {
   }
 
   update(dt: number, view: WorldView): void {
-    // Nobody takes off in the rain or in the dark.
-    if (view.night || (view.rain ?? 0) > 0.2) {
+    // Nobody takes off in the rain or in the dark. When either comes up during a race, they go one by one.
+    const foul = view.night || (view.rain ?? 0) > 0.2;
+    if (foul && (this.grounded || this.time === 0)) {
       if (!this.grounded) this.hide();
       return;
     }
+    if (!foul && this.gone.includes(true)) this.takeOff();
     this.time += dt;
     const { p } = this.route;
     // Nobody vanishes from the field or appears in the sky while the camera looks there.
     const packed = this.approach > PACKED;
     const next = this.approach + dt;
-    if (packed && next >= ROUND && !inPicture(view.camera, p[0])) this.approach = 0;
+    if (packed && next >= ROUND && !foul && !inPicture(view.camera, p[0])) this.approach = 0;
     else if (!packed && next > PACKED && inPicture(view.camera, p[p.length - 1])) this.approach = PACKED;
     else this.approach = next;
     this.pose();
+    if (foul) this.leave(view);
     this.lines.update(view);
   }
 
@@ -122,14 +127,45 @@ export class Paragliders implements Mover {
     this.lines.dispose();
   }
 
+  /** Each is taken out of the sky while the camera looks elsewhere; the last one lands as it would have. */
+  private leave(view: WorldView): void {
+    let here = this.approach >= 0 && this.approach <= PACKED ? 1 : 0;
+    for (let i = 0; i < CIRCLES.length; i++) {
+      if (this.gone[i]) continue;
+      this.circle(i, CIRCLES[i]);
+      if (inPicture(view.camera, this.at)) here++;
+      else this.vanish(i);
+    }
+    if (here === 0) this.hide();
+  }
+
+  private vanish(i: number): void {
+    this.gone[i] = true;
+    this.batch.show(this.wings[i], false);
+    this.batch.show(this.crews[i], false);
+    this.lines.hide(i);
+  }
+
+  /** The next race begins under the first sky. */
+  private takeOff(): void {
+    this.grounded = false;
+    this.gone.fill(false);
+    for (let i = 0; i < CIRCLES.length; i++) {
+      this.batch.show(this.wings[i], true);
+      this.batch.show(this.crews[i], true);
+    }
+    this.lines.mesh.visible = true;
+  }
+
   private hide(): void {
     this.grounded = true;
+    this.gone.fill(true);
     for (const i of [...this.wings, ...this.crews, this.spread]) this.batch.show(i, false);
     this.lines.mesh.visible = false;
   }
 
   private pose(): void {
-    for (let i = 0; i < CIRCLES.length; i++) this.circle(i, CIRCLES[i]);
+    for (let i = 0; i < CIRCLES.length; i++) if (!this.gone[i]) this.circle(i, CIRCLES[i]);
     this.land(CIRCLES.length);
   }
 

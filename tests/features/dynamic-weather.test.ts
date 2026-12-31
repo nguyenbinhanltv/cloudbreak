@@ -133,6 +133,11 @@ describe('a weather that changes', () => {
     for (let i = 0; i < 60 * 25; i++) mix = clock.at(80, 1 / 60).mix;
     expect(mix).toBe(1);
     expect(SkyClock.of(config({ weatherId: 'golden-hour' }))).toBeNull();
+    // In a replay somebody pulls the time.
+    const pulled = SkyClock.of(config({}))!;
+    pulled.at(6, 1 / 60);
+    pulled.leap();
+    expect(pulled.at(70, 1 / 60).mix).toBe(1);
   });
 });
 

@@ -163,6 +163,20 @@ describe('the recording of a race', () => {
     expect(steps.length).toBeGreaterThan(0);
     expect(recording.moments.some((m) => m.name === 'respawn')).toBe(true);
   });
+
+  it('says so only when the car is seen in its new place, whichever step it was', () => {
+    for (let step = 0; step < 4; step++) {
+      const { recording, race, cars } = drive('khaupha', 9, 7 + step * STEP);
+      const { time } = recording.moments.find((m) => m.name === 'respawn')!;
+      const { position } = race.player.telemetry;
+      recording.show(time, cars);
+      const there = position.clone();
+      recording.show(time + APART, cars);
+      expect(position.distanceTo(there)).toBeLessThan(1);
+      recording.show(time - APART, cars);
+      expect(position.distanceTo(there)).toBeGreaterThan(1);
+    }
+  });
 });
 
 describe('a replay', () => {

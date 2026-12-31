@@ -79,6 +79,10 @@ export class ReplayScreen implements Screen {
     this.shell.actions.closeReplay();
   }
 
+  covered(): void {
+    if (this.replay?.playing) this.replay.toggle();
+  }
+
   back(): void {
     this.shell.back();
   }

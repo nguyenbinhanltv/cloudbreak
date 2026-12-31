@@ -60,7 +60,9 @@ export class Recording {
   note<K extends GameEventName>(time: number, name: K, payload: GameEventMap[K]): void {
     if (!this.open || time < 0 || !KEPT.includes(name) || this.moments.length >= MOST_EVENTS) return;
     if (name === 'respawn') this.moved |= 1 << (payload as GameEventMap['respawn']).vehicle;
-    this.moments.push({ time, name, payload });
+    // A car leaps half-way between two pictures, and the cameras have to cut right after that.
+    const leap = name === 'respawn' && this.rows > 0;
+    this.moments.push({ time: leap ? this.begun + (this.rows - 0.49) * APART : time, name, payload });
   }
 
   /** The race leaps from here on, or is over. */
