@@ -7,7 +7,7 @@ import { DEFAULT_SELECTION, DEFAULT_SETTINGS } from '../../src/core/SaveData';
 import type { RawInput, VehicleTelemetry } from '../../src/core/types';
 import type { EffectsFrame } from '../../src/effects/EffectsSystem';
 import { BackfireFlames } from '../../src/features/feedback/BackfireFlames';
-import { GamepadRumble, shakeOf } from '../../src/features/feedback/GamepadRumble';
+import { CarFeel, shakeOf } from '../../src/features/feedback/CarFeel';
 import { RoadFeel } from '../../src/features/feedback/RoadFeel';
 import type { Place } from '../../src/features/SessionFeatures';
 import { RaceManager } from '../../src/racing/RaceManager';
@@ -47,84 +47,24 @@ describe('what the hands feel', () => {
 });
 
 describe('the gamepad', () => {
-  const setup = () => {
-    const sent: { strongMagnitude: number; weakMagnitude: number }[] = [];
-    const reset = vi.fn(async () => 'complete');
-    const pad = { vibrationActuator: { playEffect: vi.fn(async (_: string, m: { strongMagnitude: number; weakMagnitude: number }) => (sent.push({ ...m }), 'complete')), reset } };
-    return { sent, reset, rumble: new GamepadRumble(() => pad as never) };
-  };
-
-  it('gets at most sixteen messages a second, and none for a quiet drive', () => {
-    const { sent, reset, rumble } = setup();
-    const car = moving();
-    for (let i = 0; i < 60; i++) rumble.update(1 / 60, car);
-    expect(sent.length).toBe(0);
-    car.scraping = 1;
-    for (let i = 0; i < 60; i++) rumble.update(1 / 60, car);
-    expect(sent.length).toBeGreaterThan(10);
-    expect(sent.length).toBeLessThanOrEqual(17);
-    car.scraping = 0;
-    for (let i = 0; i < 60; i++) rumble.update(1 / 60, car);
-    expect(reset).toHaveBeenCalledTimes(1);
+  it('feels the gears and the boost of its own car', () => {
+    const strike = vi.fn();
+    const feel = new CarFeel({ strike });
+    feel.onEvent('gear', { vehicle: 3, gear: 3, up: true }, 0);
+    feel.onEvent('gear', { vehicle: 0, gear: 2, up: false }, 0);
+    feel.onEvent('snow:task', { task: {} } as never, 0);
+    expect(strike).not.toHaveBeenCalled();
+    feel.onEvent('gear', { vehicle: 0, gear: 3, up: true }, 0);
+    feel.onEvent('boost:start', { vehicle: 0, level: 1 } as never, 0);
+    expect(strike).toHaveBeenCalledTimes(2);
   });
 
-  it('feels a blow of its own car at once and only for a moment', () => {
-    const { sent, rumble } = setup();
-    const car = moving();
-    rumble.update(1 / 60, car);
-    rumble.onEvent('collision', { vehicle: 3, other: null, kind: 'barrier', impact: 20, point: new Vector3(), normal: new Vector3() }, 0);
-    rumble.update(1 / 60, car);
-    expect(sent.length).toBe(0);
-    rumble.onEvent('collision', { vehicle: 0, other: null, kind: 'barrier', impact: 20, point: new Vector3(), normal: new Vector3() }, 0);
-    // A gear change in the same moment does not take its place.
-    rumble.onEvent('gear', { vehicle: 0, gear: 3, up: true }, 0);
-    rumble.update(1 / 60, car);
-    expect(sent[0]).toMatchObject({ strongMagnitude: 1 });
-    for (let i = 0; i < 60; i++) rumble.update(1 / 60, car);
-    expect(sent.length).toBeLessThan(8);
-  });
-
-  it('feels rocks and the avalanche in the snow', () => {
-    const { sent, rumble } = setup();
-    rumble.onEvent('snow:pile', { vehicle: 0, kind: 'rock' } as never, 0);
-    rumble.update(1 / 60, moving());
-    expect(sent[0]).toMatchObject({ strongMagnitude: 1 });
-    rumble.update(1 / 60, null);
-    rumble.onEvent('snow:avalanche', { phase: 'close' } as never, 0);
-    for (let i = 0; i < 10; i++) rumble.update(1 / 60, moving());
-    expect(sent.length).toBe(1);
-    rumble.onEvent('snow:avalanche', { phase: 'buried' } as never, 0);
-    rumble.update(1 / 60, moving());
-    expect(sent.length).toBe(2);
-  });
-
-  it('does not give a blow from before a pause once more', () => {
-    const { sent, rumble } = setup();
-    const car = moving();
-    rumble.onEvent('land', { vehicle: 0, impact: 8, airTime: 1 } as never, 0);
-    rumble.update(1 / 60, car);
-    expect(sent.length).toBe(1);
-    rumble.update(1 / 60, null);
-    for (let i = 0; i < 10; i++) rumble.update(1 / 60, car);
-    expect(sent.length).toBe(1);
-  });
-
-  it('rests while nobody drives, when it is switched off, and without a pad', () => {
-    const { sent, reset, rumble } = setup();
-    const car = moving({ scraping: 1 });
-    rumble.update(1 / 60, car);
-    expect(sent.length).toBe(1);
-    rumble.update(1 / 60, null);
-    rumble.update(1 / 60, null);
-    expect(reset).toHaveBeenCalledTimes(1);
-    rumble.on = false;
-    for (let i = 0; i < 30; i++) rumble.update(1 / 60, car);
-    expect(sent.length).toBe(1);
-    for (const pad of [null, {}, { vibrationActuator: null }, { vibrationActuator: { playEffect: () => Promise.reject(new Error('no')) } }, { vibrationActuator: { playEffect: () => { throw new Error('no'); } } }]) {
-      const other = new GamepadRumble(() => pad as never);
-      for (let i = 0; i < 30; i++) other.update(1 / 60, car);
-      other.stop();
-    }
+  it('feels the road only while there is a race on it', () => {
+    const feel = new CarFeel({ strike: vi.fn() });
+    const race = { phase: 'racing', player: { telemetry: moving({ scraping: 1 }) } };
+    expect(feel.of(race).strong).toBeGreaterThan(0.2);
+    race.phase = 'countdown';
+    expect(feel.of(race)).toEqual({ strong: 0, weak: 0 });
   });
 });
 

@@ -1,8 +1,4 @@
-import { FEATURE_FLAGS } from '../features/flags';
 import type { Host, Touch } from './Host';
-
-/** Milliseconds for which a phone shakes. */
-const BUZZ: Record<Touch, number> = { light: 15, medium: 30, heavy: 60, success: 40 };
 
 /** Phones have a sheet for it, and some computers. */
 const sends = (): boolean => {
@@ -46,6 +42,14 @@ async function copy(text: string): Promise<void> {
   }
 }
 
+/** Milliseconds of shaking, and of rest between. */
+const KNOCKS: Record<Touch, number | number[]> = { light: 14, medium: 34, heavy: 75, success: [18, 60, 30] };
+
+/** Phones with Android. A computer would say yes and do nothing; before the first tap a browser says no and complains. */
+function shake(pattern: number | number[]): void {
+  if (matchMedia('(pointer: coarse)').matches && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(pattern);
+}
+
 /** A page of its own on the open web: the browser has everything the game needs. */
 const host: Host = {
   open: () => Promise.resolve(),
@@ -75,10 +79,8 @@ const host: Host = {
   first: 'quick',
   framed: false,
   watch: () => undefined,
-  // Android only: other phones have no such thing, and a computer does not answer.
-  buzz: (touch) => {
-    if (FEATURE_FLAGS.F10_FEEDBACK && matchMedia('(pointer: coarse)').matches) navigator.vibrate?.(BUZZ[touch]);
-  },
+  buzz: (touch) => shake(KNOCKS[touch]),
+  hush: () => shake(0),
   note: () => undefined,
 };
 

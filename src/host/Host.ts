@@ -39,6 +39,8 @@ export interface Host {
   watch(on: { away: (covered: boolean) => void; back: () => boolean }): void;
   /** Lets the phone in the player's hand feel it. */
   buzz(touch: Touch): void;
+  /** Ends that at once. */
+  hush(): void;
   /** For the statistics of the place, where there are any. Nothing about the player. */
   note(what: string, facts?: Readonly<Record<string, string | number>>): void;
 }

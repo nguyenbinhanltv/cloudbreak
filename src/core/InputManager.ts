@@ -27,9 +27,6 @@ export class InputManager {
   private readonly pads = new Map<number, boolean[]>();
   /** The gamepad that was used last, -1 after a key. */
   private playedOn = -1;
-  /** The gamepad in the player's hands, null while the keys or the glass are used. */
-  readonly pad = (): Gamepad | null => (this.playedOn < 0 ? null : (gamepads()[this.playedOn] ?? null));
-
   /** Called when the gamepad the player drives with is gone: switched off, unplugged, battery empty. */
   onPadLost: (() => void) | null = null;
 
@@ -52,6 +49,11 @@ export class InputManager {
     // The button that closed a menu is still down: it must not count as pressed again in the race.
     if (on && !this.on) for (const pad of gamepads()) if (pad) this.pads.set(pad.index, pad.buttons.map((b) => b.pressed));
     this.on = on;
+  }
+
+  /** The gamepad in the player's hands, null for those who play with keys or on a screen. */
+  get pad(): Gamepad | null {
+    return this.playedOn < 0 || this.touch?.active ? null : gamepads()[this.playedOn] ?? null;
   }
 
   onAction(listener: (action: InputAction) => void): () => void {

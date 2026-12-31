@@ -523,7 +523,7 @@ export const vi: Messages = {
     telemetry: 'Thông số lái',
     telemetryNote: 'Ga, phanh, vô lăng, vòng tua, lực G và thời gian từng chặng khi đang đua. Khi lái bằng nút cảm ứng thì ẩn đi.',
     vibration: 'Rung',
-    vibrationNote: 'Tay cầm và điện thoại Android, khi trình duyệt cho phép.',
+    vibrationNote: 'Với tay cầm và điện thoại có hỗ trợ.',
     steerAssist: 'Hỗ trợ đánh lái',
     touch: 'Nút cảm ứng',
     touchAlways: 'Luôn hiện',

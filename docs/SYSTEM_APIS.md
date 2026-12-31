@@ -165,9 +165,10 @@ no rule of it counts; with all of them off, a race ends to the last digit as it 
   happened goes straight to them and never over the `EventBus`, where it would count again. `findPost` looks for a place beside the road that sees the car
   for the longest stretch: the line of sight has to stay over the road, where no rock stands. Such a camera is on the road like any other, so the tables
   of `ChunkManager` hold for it. No replay of the snow, whose heaps no recording of cars brings back, nor of a free drive, which has no end.
-- **Feedback** (`feedback/`): `GamepadRumble` sends the pad that was used last at most sixteen short messages a second and none on a clean road.
+- **Feedback** (`feedback/`): `CarFeel` adds road, tyres, gears and boost to `src/core/Rumble.ts`, for gamepads only. That one is the single way to the
+  hands: `knock` for what everybody feels, a phone as well, `strike` for a blow with motors, `update` for what lasts, eleven times a second at most.
   `RoadFeel` gives the view a twitch where a wheel hits an edge. `BackfireFlames` borrows the flames of the boost for a gear change and for the gas
-  let go, in `SessionFeature.light`, which runs just before the effects are drawn. Phones buzz through `Host.buzz`.
+  let go, in `SessionFeature.light`, which runs just before the effects are drawn.
 - **Racing line:** the same `RacingLine` the rivals drive by, for the car of the player and the weather of the day, painted on the road ahead. Off until
   the player wants it (L, up on the D-pad, or the settings).
 

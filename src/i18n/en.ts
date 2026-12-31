@@ -551,7 +551,7 @@ export const en = {
     telemetry: 'Driving data',
     telemetryNote: 'Pedals, wheel, revs, G-force and the time of each sector while you race. Hidden while you steer with touch buttons.',
     vibration: 'Vibration',
-    vibrationNote: 'Gamepads and Android phones, where the browser allows it.',
+    vibrationNote: 'With gamepads and phones that can do it.',
     steerAssist: 'Steering assist',
     touch: 'Touch buttons',
     touchAlways: 'Always show',

@@ -1,10 +1,10 @@
 import host from 'virtual:host';
 import { AudioManager } from '../audio/AudioManager';
-import type { BoardPage } from '../host/Host';
+import type { BoardPage, Touch } from '../host/Host';
 import { BOARD_ROWS, DIFFICULTIES, FLOW, PLAYABLE_MODES, SNOW_PLACE, TRACKS, buildCatalog, pathOf } from '../config/GameConfig';
 import type { GraphicsPreset } from '../config/GraphicsConfig';
 import { PAINTS, VEHICLES } from '../config/VehicleConfig';
-import { GamepadRumble } from '../features/feedback/GamepadRumble';
+import { CarFeel } from '../features/feedback/CarFeel';
 import { FEATURE_FLAGS } from '../features/flags';
 import type { ReplayControls } from '../features/replay/Replay';
 import { SetupStore } from '../features/setup/SetupStore';
@@ -32,6 +32,7 @@ import { within } from './patience';
 import { InputManager, createRawInput, type InputAction } from './InputManager';
 import { textureLimits } from './ktx2/limits';
 import { Renderer } from './Renderer';
+import { Rumble } from './Rumble';
 import { DEFAULT_SELECTION, type SaveData } from './SaveData';
 import type { DayRun, GameCatalog, GameEventMap, GameEventName, GameMode, HuntResults, QualityLevel, RaceConfig, SeasonEntry, Settings, TrackCard, TrackRecord, VehicleId } from './types';
 
@@ -62,7 +63,9 @@ export class Game {
   readonly loop: GameLoop;
   readonly events = new EventBus();
   readonly input = new InputManager();
-  private readonly rumble = FEATURE_FLAGS.F10_FEEDBACK ? new GamepadRumble(this.input.pad) : null;
+  readonly rumble = new Rumble(host, () => this.input.pad);
+  /** Only what a gamepad feels of the road and of the car. */
+  private readonly carFeel = FEATURE_FLAGS.F10_FEEDBACK ? new CarFeel(this.rumble) : null;
   readonly championship: Championship;
 
   private readonly assets = new AssetManager();
@@ -107,6 +110,7 @@ export class Game {
     // Before any material is compiled: every shader gets the same air.
     installAtmosphere();
     this.renderer = new Renderer(canvas, this.save.settings.quality);
+    this.rumble.on = save.settings.vibration;
     this.limitTextures();
     this.catalog = buildCatalog(unfinished ? hasWorld : undefined);
     for (const [track, id] of Object.entries(save.weathers)) if (!this.hasWeather(id, track)) delete save.weathers[track];
@@ -118,10 +122,11 @@ export class Game {
       this.ui.onEvent(name, payload);
       this.audio.onEvent(name, payload);
       this.session?.onEvent(name, payload);
-      if (FEATURE_FLAGS.F10_FEEDBACK && !this.save.settings.vibration) return;
+      if (this.stage !== 'race' || this.paused) return;
       const me = this.session?.race.player.id;
-      feel(name, payload, me);
-      this.rumble?.onEvent(name, payload, me);
+      const touch = touchOf(name, payload, me);
+      if (touch) this.rumble.knock(touch);
+      this.carFeel?.onEvent(name, payload, me);
     });
     this.events.on('snow:man', ({ phase, hat }) => phase === 'worn' && save.keepHat(hat));
     this.events.on('snow:saola', ({ phase }) => {
@@ -567,12 +572,14 @@ export class Game {
 
   private setPaused(on: boolean): void {
     this.paused = on;
+    if (on) this.rumble.stop();
     this.loop.timeScale = on ? 0 : 1;
   }
 
   private onFinish(): void {
     const session = this.session!;
     this.stage = 'finish';
+    this.rumble.stop();
     this.finishClock = 0;
     this.hudHidden = false;
     this.input.enabled = false;
@@ -680,9 +687,19 @@ export class Game {
     Object.assign(this.save.settings, structuredClone(settings));
     this.save.save();
     this.audio.setVolumes(settings.volume);
+    this.felt();
     this.session?.setSettings(this.save.settings);
     // Resolution and post effects change now, on the road without a standstill; shadows, plants and terrain detail with the next race.
     this.renderer.setQuality(settings.quality, this.session && this.stage !== 'menu' && this.stage !== 'loading' ? this.session : undefined);
+  }
+
+  /** Whoever turns it on feels at once what it is. */
+  private felt(): void {
+    const { rumble, save } = this;
+    if (rumble.on === save.settings.vibration) return;
+    rumble.on = save.settings.vibration;
+    if (rumble.on) rumble.knock('medium');
+    else rumble.stop();
   }
 
   private setPhoto(on: boolean): void {
@@ -736,13 +753,10 @@ export class Game {
     if (this.stage === 'race' && !this.paused) {
       this.watchPace(dt);
       this.marvel(dt);
+      this.rumble.update(dt, session.menace, this.carFeel?.of(session.race));
     }
     if (this.stage === 'race' || this.stage === 'finish') this.ui.updateHUD(session.race.snapshot, dt, session.race.dash);
     this.audio.update(dt, session.audio(this.paused || pace === 0));
-    if (this.rumble) {
-      this.rumble.on = this.save.settings.vibration;
-      this.rumble.update(dt, this.stage === 'race' && !this.paused && session.race.phase === 'racing' ? session.race.player.telemetry : null);
-    }
     session.render(dt, this.paused);
     renderer.endFrame(dt, !this.paused);
   }
@@ -784,21 +798,22 @@ function nextFrames(n: number): Promise<void> {
   });
 }
 
-/** What a hand on the phone feels, where the frame can make it feel anything. */
-function feel<K extends GameEventName>(name: K, payload: GameEventMap[K], me: VehicleId | undefined): void {
-  if (name === 'snow:pile') host.buzz((payload as GameEventMap['snow:pile']).kind === 'rock' ? 'heavy' : 'light');
-  else if (name === 'snow:avalanche' && (payload as GameEventMap['snow:avalanche']).phase !== 'close') host.buzz('heavy');
-  else if (name === 'snow:man') host.buzz((payload as GameEventMap['snow:man']).phase === 'hit' ? 'medium' : 'light');
-  else if (name === 'snow:dig') host.buzz((payload as GameEventMap['snow:dig']).phase === 'free' ? 'medium' : 'light');
-  else if (name === 'snow:omen' && (payload as GameEventMap['snow:omen']).phase === 'crack') host.buzz('medium');
-  else if (name === 'snow:task') host.buzz('success');
-  else if (name === 'snow:saola' && (payload as GameEventMap['snow:saola']).phase === 'met') host.buzz('success');
-  else if (name === 'collision') {
-    const { vehicle, impact } = payload as GameEventMap['collision'];
-    if (vehicle === me && impact > 4) host.buzz(impact > 9 ? 'heavy' : 'medium');
-  } else if (name === 'land' && FEATURE_FLAGS.F10_FEEDBACK) {
-    const { vehicle, impact } = payload as GameEventMap['land'];
-    if (vehicle === me && impact > 3) host.buzz('light');
+/** What the hands feel of an event, null for nothing. */
+function touchOf<K extends GameEventName>(name: K, payload: GameEventMap[K], me: VehicleId | undefined): Touch | null {
+  const event = { name, payload } as { [N in GameEventName]: { name: N; payload: GameEventMap[N] } }[GameEventName];
+  switch (event.name) {
+    case 'snow:pile': return event.payload.kind === 'rock' ? 'heavy' : event.payload.kind === 'ice' ? 'medium' : 'light';
+    case 'snow:avalanche': return event.payload.phase === 'escaped' || event.payload.phase === 'close' ? 'success' : 'heavy';
+    case 'snow:man': return event.payload.phase === 'hit' ? 'medium' : 'light';
+    case 'snow:dig': return event.payload.phase === 'free' ? 'medium' : 'light';
+    case 'snow:omen': return event.payload.phase === 'crack' ? 'medium' : null;
+    case 'snow:slide': return event.payload.phase === 'hit' ? 'medium' : null;
+    case 'snow:bird': return event.payload.phase === 'feather' ? 'light' : event.payload.phase === 'followed' ? 'success' : null;
+    case 'snow:task': return 'success';
+    case 'snow:saola': return event.payload.phase === 'met' ? 'success' : null;
+    case 'collision': return event.payload.vehicle === me && event.payload.impact > 4 ? (event.payload.impact > 9 ? 'heavy' : 'medium') : null;
+    case 'land': return FEATURE_FLAGS.F10_FEEDBACK && event.payload.vehicle === me && event.payload.impact > 3 ? (event.payload.impact > 7 ? 'heavy' : 'medium') : null;
+    default: return null;
   }
 }
 

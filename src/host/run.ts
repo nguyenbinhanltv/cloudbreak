@@ -221,6 +221,8 @@ const host: Host = {
     });
   },
   buzz: (touch) => quietly(() => RundotGameAPI.triggerHapticAsync(touch)),
+  // These are single knocks, which end by themselves.
+  hush: () => undefined,
   note: (what, facts) => quietly(() => RundotGameAPI.analytics.recordCustomEvent(what, facts && { ...facts })),
 };
 

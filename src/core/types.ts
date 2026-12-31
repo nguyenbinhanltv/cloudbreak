@@ -388,7 +388,7 @@ export interface Settings {
   racingLine: RacingLineHelp;
   /** Pedals, wheel, revs and forces on the race display. */
   telemetry: boolean;
-  /** The gamepad and the phone may shake. */
+  /** Gamepads and phones shake with what happens. */
   vibration: boolean;
   controls: {
     autoAccelerate: boolean;
