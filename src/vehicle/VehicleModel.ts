@@ -20,14 +20,18 @@ import { fallbackCar } from './materials/fallback';
 import { createGlass } from './materials/glass';
 import { createLamps, lampGlow } from './materials/lamps';
 import { createPaint, mixPaint, type PaintMix } from './materials/paint';
+import { lookIndex } from './materials/looks';
 import { createParts } from './materials/parts';
 import { patternTexture, PLATE_TEXT } from './materials/patterns';
+import { settleSnow } from './materials/snow';
 
 export interface VehicleModelOptions {
   modelPath: string;
   paintHex: string;
   detail: 'player' | 'opponent' | 'showroom';
   quality: GraphicsPreset;
+  /** Snow settles on it, see `snow`. */
+  snowed?: boolean;
 }
 
 /** The player's headlights: a wide one that lights the road ahead and a narrow one for the bend. */
@@ -47,6 +51,9 @@ export const SWITCH_LOW = [11.5];
 const SHADOW_BACK = 0.14;
 /** A model is only exchanged when the car is this much beyond the limit, so that it never flickers between two. */
 const HYSTERESIS = 0.08;
+
+/** Parts that turn too fast or get too hot for snow. */
+const WHEELS = ['tyre', 'rim', 'disc', 'caliper', 'exhaust'];
 
 /** Static lean of the wheels, radians: the top towards the car. */
 const CAMBER = [0.016, 0.026];
@@ -164,6 +171,8 @@ function shadowOnly(geometry: InstancedBufferGeometry): Mesh {
 /** The visible car: follows the telemetry, turns wheels, glows. */
 export class VehicleModel {
   readonly root = new Group();
+  /** 0..1: how much snow lies on the car. */
+  readonly snow = { value: 0 };
 
   private readonly rigs: Rig[] = [];
   private readonly mix: PaintMix = { color: new Color(), metalness: 0, roughness: 0, flake: 0 };
@@ -224,6 +233,10 @@ export class VehicleModel {
     this.paint = createPaint(patterns, o.detail !== 'opponent' || fine);
     this.parts = createParts(patterns);
     this.glass = createGlass(this.parts.turn);
+    if (o.snowed) {
+      settleSnow(this.paint.material, this.snow);
+      settleSnow(this.parts.material, this.snow, WHEELS.map((name) => `look == ${lookIndex(name)}`).join(' || '));
+    }
     if (caster) this.root.add((this.shadow = shadowOnly((shared.shadow ??= shadowGeometry(caster)))));
     for (const g of geometry) this.rigs.push(this.build(g));
     this.rigs.forEach((rig, i) => {

@@ -2,6 +2,7 @@ import { Group, PerspectiveCamera, Vector3, type Object3D, type Scene } from 'th
 import type { GameEventMap, GameEventName, VehicleTelemetry } from '../../core/types';
 import { MOST_SLIDES, SAOLA, type SnowHunt } from '../../racing/SnowHunt';
 import type { RoadPath } from '../../world/RoadPath';
+import { Coat } from './Coat';
 import { Front } from './Front';
 import { Heaps } from './Heaps';
 import { Omen } from './Omen';
@@ -10,8 +11,6 @@ import { Saola } from './Saola';
 import { Slides } from './Slides';
 import { Snowman } from './Snowman';
 import type { SnowStage } from './stage';
-
-/** Slides are numbered; this many can lie on the road. */
 
 /** Everything of the snow mode that can be seen: heaps, hoofprints, slides, the avalanche and the saola. Follows the rules in SnowHunt. */
 export class SnowScene {
@@ -22,6 +21,7 @@ export class SnowScene {
   private readonly front: Front;
   private readonly omen: Omen;
   private readonly man: Snowman;
+  private readonly coat: Coat;
   private readonly saola = new Saola();
   private hunt: SnowHunt | null = null;
   private readonly spot = new Vector3();
@@ -40,6 +40,7 @@ export class SnowScene {
     this.group.name = 'snow-secrets';
     this.heaps = new Heaps(path, stage, detail.heaps);
     this.man = new Snowman(path, this.heaps);
+    this.coat = new Coat(stage);
     this.slides = new Slides(path, stage, MOST_SLIDES);
     this.prints = new Prints(path, stage.uniforms);
     this.front = new Front(path, stage);
@@ -48,8 +49,8 @@ export class SnowScene {
     scene.add(this.group);
   }
 
-  /** The snow of a new run, or nothing at all in the other modes. `roof`: where a hat goes on the player's car. */
-  start(hunt: SnowHunt | null, roof: Object3D | null = null): void {
+  /** The snow of a new run, or nothing at all in the other modes. `car`: the player's, where a hat goes on its roof and how much snow it carries. */
+  start(hunt: SnowHunt | null, car: { roof: Object3D; snow: { value: number } } | null = null): void {
     this.hunt = hunt;
     this.group.visible = hunt !== null;
     this.saola.hide();
@@ -59,7 +60,8 @@ export class SnowScene {
     this.slides.start(hunt?.slides ?? []);
     this.prints.start(hunt?.trails ?? [], hunt?.kind === 'night' ? 1.7 : 1);
     this.front.start();
-    this.man.start(hunt, roof);
+    this.man.start(hunt, car?.roof ?? null);
+    this.coat.start(hunt && car ? car.snow : null);
     this.omen.start(hunt?.kind === 'night');
   }
 
@@ -69,9 +71,13 @@ export class SnowScene {
     if (event.name === 'snow:pile') {
       const pile = this.hunt.piles.find((p) => p.s === event.payload.s && p.d === event.payload.d);
       if (pile) this.heaps.burst(pile, player.velocity.x, player.velocity.z);
+      if (event.payload.kind === 'rock') this.coat.knock(player);
     } else if (event.name === 'snow:saola') this.stand(event.payload.phase === 'met' ? SAOLA.meets : SAOLA.glimpse, event.payload.phase === 'met');
     else if (event.name === 'snow:man') event.payload.phase === 'hit' ? this.man.burst(player) : this.man.wear();
-    else if (event.name === 'snow:dig') this.front.shake(player, event.payload.side, event.payload.phase === 'free');
+    else if (event.name === 'snow:dig') {
+      this.front.shake(player, event.payload.side, event.payload.phase === 'free');
+      if (event.payload.phase === 'free') this.coat.dugOut();
+    }
     else if (event.name === 'snow:omen') this.omen[event.payload.phase === 'birds' ? 'rouse' : 'crack']();
     else if (event.name === 'snow:avalanche') {
       const { phase } = event.payload;
@@ -105,6 +111,7 @@ export class SnowScene {
     this.front.update(dt, hunt.avalanche, seen, hunt.snapshot.danger, hunt.snapshot.fled !== null, player);
     this.omen.update(dt);
     this.man.update(dt, player);
+    this.coat.update(dt, player);
     this.saola.update(dt, player.position);
   }
 
