@@ -27,6 +27,12 @@ uniform vec3 uDrift;        // km the high cloud has moved, angle the baked clou
 uniform vec4 uCirrus;       // light rgb, amount
 uniform vec4 uDisc;         // light rgb, sharpness
 uniform vec4 uStars;        // brightness, moon phase shading, free, free
+#ifdef CHANGING
+	// The sky of the weather to come, and how much of it is there.
+	uniform sampler2D uClear2;
+	uniform sampler2D uClouds2;
+	uniform float uMix;
+#endif
 #ifdef ENVIRONMENT
 	uniform vec3 uSlope;      // light from the slope beside the road, from the road, from what lies far below
 	uniform vec3 uGround;
@@ -44,7 +50,11 @@ vec3 clearSky( vec3 dir, float nu ) {
 	float u = acos( clamp( dot( level, normalize( airSun.xz ) ), - 1.0, 1.0 ) ) / PI;
 	vec2 size = vec2( textureSize( uClear, 0 ) );
 	vec2 at = vec2( u * ( size.x * 0.5 - 1.0 ) + 0.5, v * ( size.y - 1.0 ) + 0.5 ) / size;
-	return texture( uClear, at ).rgb + texture( uClear, at + vec2( 0.5, 0.0 ) ).rgb * phaseHG( nu, 0.74 );
+	vec3 clear = texture( uClear, at ).rgb + texture( uClear, at + vec2( 0.5, 0.0 ) ).rgb * phaseHG( nu, 0.74 );
+	#ifdef CHANGING
+		clear = mix( clear, texture( uClear2, at ).rgb + texture( uClear2, at + vec2( 0.5, 0.0 ) ).rgb * phaseHG( nu, 0.74 ), uMix );
+	#endif
+	return clear;
 }
 
 /** Catmull-Rom in five bilinear taps: keeps cloud edges crisp where the texture is magnified. */
@@ -75,7 +85,11 @@ vec4 clouds( vec3 dir ) {
 	// The bake is one picture of near and far clouds: turning it is the only drift that never bends them.
 	float u = ( atan( dir.z, dir.x ) + uDrift.z ) * 0.15915494;
 	float v = pow( asin( min( dir.y, 1.0 ) ) * 2.0 / PI, 1.0 / uPower );
-	return cloudTexel( vec2( u, v ) );
+	#ifdef CHANGING
+		return mix( cloudTexel( vec2( u, v ) ), texture( uClouds2, vec2( u, v ) ), uMix );
+	#else
+		return cloudTexel( vec2( u, v ) );
+	#endif
 }
 
 /** Ice clouds nine kilometres up: combed veils, broad first and fine second. */

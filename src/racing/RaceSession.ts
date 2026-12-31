@@ -15,6 +15,7 @@ import type { Renderer } from '../core/Renderer';
 import { showUnseen } from '../core/unseen';
 import type { DayRun, GameEventMap, GameEventName, HuntResults, Postcard, RaceConfig, RawInput, Settings, TrackRecord, VehicleId, VehicleTelemetry } from '../core/types';
 import { EffectsSystem, type EffectsFrame } from '../effects/EffectsSystem';
+import { SkyClock } from '../features/dynamic-weather/SkyClock';
 import type { RunRecorder } from '../features/ghost/RunRecorder';
 import { SessionFeatures } from '../features/SessionFeatures';
 import { NEUTRAL } from '../features/setup/setup';
@@ -54,6 +55,8 @@ export class RaceSession {
   private readonly effects: EffectsSystem;
   /** What src/features adds to the picture. */
   private readonly features: SessionFeatures;
+  /** Null while the weather stays as it is. */
+  private sky: SkyClock | null = null;
   private readonly bodies = new Map<VehicleId, Body>();
   private readonly exhausts = new Map<VehicleId, Pair>();
   private readonly taillights = new Map<VehicleId, Pair>();
@@ -130,6 +133,7 @@ export class RaceSession {
     this.closePhoto();
     this.effects.reset();
     const soak = soakOf(config.weatherId, this.world.weather);
+    this.sky = SkyClock.of(config);
     this.race = new RaceManager(this.path, this.events, config, this.settings, best, soak);
     const { entries } = this.race;
     const wanted = new Set(entries.map((e) => e.vehicle.id));
@@ -351,7 +355,7 @@ export class RaceSession {
     const { along } = weather.preset;
     for (const { vehicle } of race.entries) {
       const model = this.bodies.get(vehicle.id)!.model;
-      if (along?.headlights) model.dimHeadlights(weather.headlightsAt(vehicle.telemetry.s));
+      if (along?.headlights || weather.changing) model.dimHeadlights(weather.headlightsAt(vehicle.telemetry.s));
       model.update(dt, vehicle.telemetry, camera.position);
       model.getExhausts(this.exhausts.get(vehicle.id)!);
       model.getTaillights(this.taillights.get(vehicle.id)!);
@@ -362,9 +366,14 @@ export class RaceSession {
     const { environment } = this;
     // Shots beside the car stand on the road like the chase camera: with legs one below the other, what the mountain hides stays out.
     const free = this.photo !== null || aloft || (scripted && this.world.legs === 'apart');
+    if (this.sky) weather.follow(this.sky.at(race.time, real));
     environment.update(dt, camera, { position: focus, s, speed: me.speed, free, pixels: this.renderer.picture.y });
 
-    if (along) this.renderer.post.adapt(weather.exposure);
+    if (weather.changing) {
+      environment.road.setWetness(Math.max(0.15, weather.wetness));
+      this.renderer.post.setGrade(weather.preset);
+    }
+    if (along || weather.changing) this.renderer.post.adapt(weather.exposure);
 
     const canopy = this.path.lookup(this.path.canopy, s);
     const e = this.effectsFrame;

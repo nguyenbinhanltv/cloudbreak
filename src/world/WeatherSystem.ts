@@ -5,6 +5,7 @@ import {
   PCFShadowMap,
   Vector2,
   Vector3,
+  type Color,
   type Material,
   type PerspectiveCamera,
   type Scene,
@@ -14,6 +15,8 @@ import {
 import type { GraphicsPreset } from '../config/GraphicsConfig';
 import { WEATHERS, weatherOf, type WeatherPreset } from '../config/WeatherPresets';
 import { slimShadowMap } from '../core/shadowMap';
+import { changeOf, type Forecast } from '../features/dynamic-weather/changes';
+import { blend, firstOf, laterOf, throwBack, type Look } from '../features/dynamic-weather/looks';
 import { AIR_BANKS } from './shaders/air';
 import { Air, installAtmosphere, type StandingMist } from './atmosphere';
 import { CloudSea } from './CloudSea';
@@ -91,6 +94,11 @@ export class WeatherSystem {
   private dust = 1;
   private lamps: number | null = null;
   private flakes = 0;
+  /** A weather that turns into another one: both of them. Then the share of lamps in the streets and on the cars. */
+  private turning: { a: Look; b: Look } | null = null;
+  private dusk: number | null = null;
+  private beams = 1;
+  private readonly light = [new Vector3(), new Vector3()] as const;
 
   constructor(
     private readonly renderer: WebGLRenderer,
@@ -150,16 +158,55 @@ export class WeatherSystem {
 
   /** 0..1 light of street lamps and windows, or null while only the hour of the day decides. */
   get lampLight(): number | null {
-    return this.lamps;
+    return this.dusk === null ? this.lamps : Math.max(this.dusk, this.lamps ?? 0);
+  }
+
+  /** Whether it changes during the race, see follow(). */
+  get changing(): boolean {
+    return this.turning !== null;
   }
 
   /** Share of the headlights that a car at a station has on. */
   headlightsAt(s: number): number {
-    return alongAt(this.along.headlights, s, 1);
+    return alongAt(this.along.headlights, s, 1) * this.beams;
   }
 
   async load(presetId: string): Promise<void> {
-    const preset = weatherOf(presetId, this.plan);
+    const change = changeOf(presetId);
+    const now = weatherOf(presetId, this.plan);
+    const preset = change ? firstOf(change, now, this.plan) : now;
+    // The second weather first: sun, fill light and air are left as the last look set them.
+    const b = change && (await this.look(laterOf(change, now, this.plan), true));
+    const a = await this.look(preset, false);
+    // What is written during the race is the copy that everybody reads.
+    this.turning = b && { a: { ...a, preset: now }, b };
+    this.dusk = null;
+    this.beams = 1;
+    this.dome.show(a.sky, b?.sky);
+    this.scene.environment = this.dome.environment;
+    this.renderer.toneMappingExposure = preset.exposure;
+    this.preset = preset;
+    this.sunlight = a.sun.toArray();
+    this.hazeDensity = a.density;
+    this.along = preset.along ?? {};
+    this.eyes = this.dust = 1;
+    this.flakes = preset.snow?.fall ?? 0;
+    this.lamps = null;
+    const { banks } = this.along;
+    this.air.banks = Boolean(banks?.length);
+    this.air.sight = this.shade || preset.along ? 150 : Infinity;
+    this.air.setBanks([]);
+    this.mistBase = NaN;
+    this.time = 0;
+
+    // The basis three.js gives the shadow camera, needed to move it by whole texels.
+    this.right.set(0, 1, 0).cross(this.sunDirection).normalize();
+    this.up.copy(this.sunDirection).cross(this.right);
+    if (this.place) await this.settle(this.place.land, this.place.path);
+  }
+
+  /** Sets sun, fill light, air and clouds to a weather and bakes its sky. `later`: it comes during the race, over the clouds that are there. */
+  private async look(preset: WeatherPreset, later: boolean): Promise<Look> {
     const { sun, sky, air, light } = preset;
     const azimuth = sun.azimuth * RAD;
     const elevation = sun.elevation * RAD;
@@ -225,36 +272,49 @@ export class WeatherSystem {
     this.air.setGrade(preset.grade);
     // Their crests stand above the thickest haze, so the light that reaches them is a little whiter.
     const high = lit(model.sunHigh);
-    await this.loadClouds(preset, direct.map((v, i) => (0.65 * v + 0.35 * high[i]) * sun.disc) as RGB, irradiance);
+    const onClouds = direct.map((v, i) => (0.65 * v + 0.35 * high[i]) * sun.disc) as RGB;
+    if (!later) await this.loadClouds(preset, onClouds, irradiance);
 
-    await this.dome.load(preset, {
+    const baked = await this.dome.bake(preset, {
       model,
       glow,
       sunDirection: this.sunDirection,
       power,
       hazePerKm: tint.map((t) => t * density * 1000) as RGB,
       hazeHeightKm: air.height / 1000,
-    });
-    this.scene.environment = this.dome.environment;
-    this.renderer.toneMappingExposure = preset.exposure;
-    this.preset = preset;
-    this.sunlight = direct.map((v) => v * sun.disc * light.sun) as RGB;
-    this.hazeDensity = density;
-    this.along = preset.along ?? {};
-    this.eyes = this.dust = 1;
-    this.flakes = preset.snow?.fall ?? 0;
-    this.lamps = null;
-    const { banks } = this.along;
-    this.air.banks = Boolean(banks?.length);
-    this.air.sight = this.shade || preset.along ? 150 : Infinity;
-    this.air.setBanks([]);
-    this.mistBase = NaN;
-    this.time = 0;
+    }, later);
+    const { fill } = this;
+    const strength = ({ r, g, b }: Color): Vector3 => new Vector3(r, g, b).multiplyScalar(fill.intensity);
+    return {
+      preset, density, sky: baked, air: this.air.data.slice(), sun: new Vector3(...(direct.map((v) => v * sun.disc * light.sun) as RGB)),
+      fill: strength(fill.color), ground: strength(fill.groundColor), cloudSun: new Vector3(...onClouds), cloudSky: new Vector3(...irradiance),
+    };
+  }
 
-    // The basis three.js gives the shadow camera, needed to move it by whole texels.
-    this.right.set(0, 1, 0).cross(this.sunDirection).normalize();
-    this.up.copy(this.sunDirection).cross(this.right);
-    if (this.place) await this.settle(this.place.land, this.place.path);
+  /** Brings a weather that changes to where the forecast says. Everything is written in place, nothing is compiled or allocated. */
+  follow(forecast: Forecast): void {
+    if (!this.turning) return;
+    const { sun, fill, light: [one, two] } = this;
+    const { a, b } = this.turning;
+    const { mix } = forecast;
+    blend(this.preset, this.air.data, a, b, forecast);
+    one.lerpVectors(a.sun, b.sun, mix);
+    this.sunPower = Math.max(one.x, one.y, one.z);
+    if (this.sunPower > 0) sun.color.setRGB(one.x / this.sunPower, one.y / this.sunPower, one.z / this.sunPower);
+    one.lerpVectors(a.fill, b.fill, mix);
+    fill.color.setRGB(one.x, one.y, one.z);
+    one.lerpVectors(a.ground, b.ground, mix);
+    fill.groundColor.setRGB(one.x, one.y, one.z);
+    fill.intensity = 1;
+    this.hazeDensity = a.density + (b.density - a.density) * mix;
+    // The lists along the road, where there are any, write their own share into it in update().
+    this.air.haze = this.hazeDensity;
+    this.renderer.toneMappingExposure = this.exposure;
+    this.clouds?.setLight(one.lerpVectors(a.cloudSun, b.cloudSun, mix), two.lerpVectors(a.cloudSky, b.cloudSky, mix));
+    this.dome.blend(mix);
+    if (forecast.change.kind === 'dusk') this.dusk = forecast.lamps;
+    const { headlights } = a.preset;
+    this.beams = (headlights + (b.preset.headlights - headlights) * forecast.beams) / Math.max(this.preset.headlights, 1e-6);
   }
 
   /**
@@ -279,6 +339,7 @@ export class WeatherSystem {
     });
     if (!this.shade) return;
     await this.shade.cast(land, this.place.area, this.sunDirection, this.sunlight, this.preset.snow ? SNOW_BOUNCE : ((this.plan.horizon ?? COAST).bounce as RGB));
+    if (this.turning) throwBack(this.air.data, this.turning.a, this.turning.b);
     this.recompile();
   }
 

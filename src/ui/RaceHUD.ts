@@ -107,6 +107,7 @@ export class RaceHUD {
   private readonly zoneName = document.createTextNode('');
   /** What the sign and the zone name say, to say it again in another language. */
   private passed: GameEventMap['checkpoint'] | null = null;
+  private rained = false;
   private zoneText: LocalText | null = null;
   private readonly wrong: HTMLElement;
 
@@ -202,6 +203,7 @@ export class RaceHUD {
     this.setWrong(this.shownWrong);
     if (this.zoneText) this.zoneName.data = say(this.zoneText);
     if (this.passed) this.writeCheckpoint(this.passed);
+    else if (this.rained) this.writeRain();
     for (const line of this.lines) if (line.label.data) this.writeLine(line);
   }
 
@@ -384,6 +386,7 @@ export class RaceHUD {
         break;
       }
       case 'checkpoint': this.passCheckpoint(payload as GameEventMap['checkpoint']); break;
+      case 'rain': this.warnOfRain(); break;
       case 'zone': this.showZone((payload as GameEventMap['zone']).name); break;
       case 'position': this.changePlace(payload as GameEventMap['position']); break;
       default: if (this.mode === 'snow') this.snow.onEvent(name, payload);
@@ -428,6 +431,20 @@ export class RaceHUD {
     if (this.live) return;
     this.splitText.data = e.delta === null ? '' : formatDelta(e.delta);
     this.splitEl.dataset.trend = '';
+  }
+
+  private writeRain(): void {
+    this.noticeMain.data = t.race.rain;
+    this.noticeSub.data = t.race.rainMeans;
+  }
+
+  private warnOfRain(): void {
+    this.passed = null;
+    this.rained = true;
+    this.writeRain();
+    this.notice.dataset.trend = '';
+    this.notice.dataset.on = '1';
+    this.noticeLeft = NOTICE;
   }
 
   /** The gap to the best run, in the corner where otherwise the one of the last checkpoint stands. */

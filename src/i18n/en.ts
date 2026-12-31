@@ -67,6 +67,8 @@ export const en = {
     'rainy-road': 'Rainy Road',
     'wet-night': 'Wet Night',
     'above-clouds': 'Above the Clouds',
+    'coming-rain': 'Rain on the Way',
+    nightfall: 'Nightfall',
     'first-snow': 'First Snow',
     'snow-night': 'Snowy Night',
     'snow-dusk': 'Snowy Dusk',
@@ -374,6 +376,8 @@ export const en = {
     placeParts: (position: number, total: number): { before: string; after: string } => ({ before: '', after: `${ordinal(position)} of ${total}` }),
     finished: 'Finished',
     finalSector: 'Final sector: +1 point for the fastest',
+    rain: 'Rain',
+    rainMeans: 'The road is getting slippery: brake earlier',
     turn: 'Turn your device sideways to play',
     widen: 'Make the window wider to play',
     /** {key} is the key or button for it. */

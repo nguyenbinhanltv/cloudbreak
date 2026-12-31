@@ -175,7 +175,8 @@ export class LineRibbon implements SessionFeature {
     // A slide holds more than plain grip, and whoever slides has done his braking: no red then.
     this.cap += ((telemetry.drifting ? 0.5 : 1) - this.cap) * (1 - Math.exp(-6 * dt));
     const reach = Math.min(LONG, Math.max(SHORT, telemetry.speed * SECONDS));
-    car.set(telemetry.s + telemetry.spec.dims.length / 2, telemetry.speed, this.shown, reach);
+    // On a road that has got wet the speeds painted on it are too high: the car counts as that much faster.
+    car.set(telemetry.s + telemetry.spec.dims.length / 2, telemetry.speed / (race.weather?.paceOf(race.player) ?? 1), this.shown, reach);
     tone.set(help === 'brake' ? 1 : 0, this.cap);
     const first = Math.min(this.count - 2, Math.max(0, Math.floor((car.x + BEGINS - this.from) / STEP)));
     const last = Math.min(this.count - 1, first + Math.ceil(reach / STEP));

@@ -1,4 +1,5 @@
 import type { Difficulty, GameCatalog, GameMode, TrackCard } from '../core/types';
+import { changing } from '../features/dynamic-weather/changes';
 import { HaiVan } from '../tracks/HaiVan';
 import { KhauPha } from '../tracks/KhauPha';
 import { MaPiLeng } from '../tracks/MaPiLeng';
@@ -76,6 +77,6 @@ export function buildCatalog(open: (trackId: string) => boolean = () => false): 
     vehicles: VEHICLES,
     paints: PAINTS,
     tracks: TRACKS.map((t) => card(t, t.available || open(t.id))),
-    weathers: [...WEATHERS, ...RARE_WEATHERS].map(({ id, only }) => ({ id, only })),
+    weathers: [...WEATHERS.map(({ id }) => ({ id })), ...changing().map(({ id }) => ({ id })), ...RARE_WEATHERS.map(({ id, only }) => ({ id, only }))],
   };
 }

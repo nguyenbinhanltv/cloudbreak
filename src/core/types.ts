@@ -114,6 +114,8 @@ export interface GameEventMap {
   'race:start': { time: number };
   checkpoint: { index: number; total: number; time: number; /** Against the personal best, seconds. */ delta: number | null };
   zone: { id: string; name: LocalText };
+  /** The first drops of a rain that comes up during the race; `time` of the race clock. */
+  rain: { time: number };
   position: { position: number; previous: number };
   wrongWay: { active: boolean };
   finish: { vehicle: VehicleId; time: number; position: number };

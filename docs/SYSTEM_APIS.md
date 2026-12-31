@@ -149,6 +149,12 @@ no rule of it counts; with all of them off, a race ends to the last digit as it 
   than the choice of the car, so records keep one table. The field of rivals is drawn by the car as it left the works. On the snow, which is the same for
   everybody, only the looks count. The livery is drawn by the paint from where a point lies on the car, and rims are a row in the table of the parts: neither
   needs a picture, a draw call or a new program.
+- **Weather that changes** (`dynamic-weather/`): two more weathers with ids of their own, `coming-rain` and `nightfall`, each made of two of the common
+  ones (`changes.ts`). A `Forecast` knows only the race clock and the draw of the race, so everybody drives in the same rain and a restart begins under the
+  first sky. The world is loaded with both: `WeatherSystem.follow(forecast)` blends their numbers in place, the dome holds two skies, and `EnvironmentMix`
+  mixes the pictures of what is mirrored, one side of the cube a frame. Sun direction, clouds, banks, shade and the number of lights are those of the first
+  weather from start to end, because they are part of every shader: nothing is compiled in a race. `RoadWeather` makes the road wet for all cars alike,
+  and rivals slow down for it as much as it costs.
 - **Racing line:** the same `RacingLine` the rivals drive by, for the car of the player and the weather of the day, painted on the road ahead. Off until
   the player wants it (L, up on the D-pad, or the settings).
 

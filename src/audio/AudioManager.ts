@@ -533,6 +533,7 @@ export class AudioManager {
         break;
       }
       case 'zone':
+      case 'rain':
         this.cue('zone', -11, 1.5, 0.5);
         break;
       case 'position': {

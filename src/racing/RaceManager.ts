@@ -1,5 +1,6 @@
 import { PAINTS, VEHICLES, type VehicleSpec } from '../config/VehicleConfig';
 import { soakOf } from '../config/WeatherPresets';
+import { RoadWeather } from '../features/dynamic-weather/RoadWeather';
 import { createRandom } from '../world/road/noise';
 import type { EventBus } from '../core/EventBus';
 import type {
@@ -99,6 +100,8 @@ export class RaceManager {
   private readonly overtakes: OvertakeSystem;
   private readonly cars: Vehicle[];
   private readonly colliding: Vehicle[] = [];
+  /** Null while the road stays as wet as it is. */
+  readonly weather: RoadWeather | null;
   private readonly autopilot: OpponentAI;
   private readonly hold: DriverInput = { throttle: 0, brake: 1, steer: 0, drift: false, nitro: false };
   private readonly unsubscribe: (() => void)[] = [];
@@ -123,7 +126,10 @@ export class RaceManager {
     const solo = config.mode !== 'quick' && config.mode !== 'championship';
     const known = config.season?.field;
     const rivals = known?.length ?? (solo ? 0 : Math.max(0, Math.min(PERSONALITIES.length, config.opponents)));
-    const wetnessAt = (s: number): number => Math.min(1, path.lookup(path.wetness, s) * soak);
+    // The line and its speeds are found for the road as it is at the start.
+    this.weather = RoadWeather.of(config, path, soak);
+    const { weather } = this;
+    const wetnessAt = weather ? (s: number): number => weather.wetnessAt(s) : (s: number): number => Math.min(1, path.lookup(path.wetness, s) * soak);
     const make = (id: number, isPlayer: boolean, s: VehicleSpec): Vehicle =>
       new Vehicle({ id, isPlayer, spec: s, path, events: this.gate, wetnessAt });
 
@@ -245,6 +251,7 @@ export class RaceManager {
   fixed(dt: number, raw: RawInput): void {
     if (this.phase === 'countdown' || this.phase === 'racing' || this.phase === 'finished') this.time += dt;
     if (this.phase === 'countdown') this.countdown();
+    if (this.weather?.update(this.time, this.entries)) this.gate.emit('rain', { time: this.time });
     const racing = this.phase === 'racing' || this.phase === 'finished';
     const input = this.controller.update(dt, raw, this.settings.controls);
     this.colliding.length = 0;
