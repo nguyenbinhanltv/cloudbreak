@@ -35,7 +35,7 @@ export class Damage {
     const ease = Math.exp(-dt / PULL_LASTS);
     for (let c = 0; c < cars.length; c++) {
       const { id, physics: car } = cars[c];
-      const wall = (car.impact - SOLID) / WRECK;
+      const wall = (car.struck - SOLID) / WRECK;
       const hit = Math.min(1, Math.max(0, wall, (car.bump - BODY) / WRECK));
       pull[id] *= ease;
       spell[id] *= fade;

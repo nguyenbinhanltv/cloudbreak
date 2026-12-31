@@ -217,10 +217,10 @@ describe('the damage', () => {
     const { physics } = f.cars[0];
     // The road runs to the north: to the right is +x, and a wall on that side pushes to -x.
     for (let i = 0; i < steps; i++) {
-      Object.assign(physics, { impact, impactNx: nx, impactNz: 0 });
+      Object.assign(physics, { struck: impact, impactNx: nx, impactNz: 0 });
       f.rules.update(1 / 120, f.cars, f.cars);
     }
-    physics.impact = 0;
+    physics.struck = 0;
     return f;
   };
 
@@ -252,6 +252,18 @@ describe('the damage', () => {
     for (let t = 0; t < 30; t += 1 / 120) f.rules.update(1 / 120, f.cars, f.cars);
     expect(physics.pull).toBe(0);
     expect(physics.wind).toBeCloseTo(wind, 9);
+  });
+
+  it('is the same for a car that leans on another one while it hits the wall', () => {
+    const hit = (company: boolean): number => {
+      const f = field([{ s: 0, d: 0, speed: 60 }, company ? { s: 0, d: -2.05, speed: 60 } : { s: 400 }]);
+      const { physics } = f.cars[0];
+      // At 25 degrees into the wall on the right, the other one door to door.
+      f.run(1.2, (car) => ({ throttle: 1, steer: car === f.cars[0] || company ? 1 : 0 }));
+      return Math.max(f.rules.damage!.amount[0], physics.pull);
+    };
+    expect(hit(false)).toBeGreaterThan(0);
+    expect(hit(true)).toBeGreaterThan(0.6 * hit(false));
   });
 
   it('knows where the body touches the wall', () => {

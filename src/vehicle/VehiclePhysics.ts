@@ -174,6 +174,8 @@ export class VehiclePhysics {
   /** Where the car last rubbed along something solid, metres ahead of the reference point and to the right of it. */
   rubAhead = 0;
   rubRight = 0;
+  /** `impact` as the last step left it. Cars that are pushed apart afterwards lose theirs. */
+  struck = 0;
   /** Wheels: road height under the contact patch, its position, gap below the tyre, rolling angle, sliding 0..1. */
   readonly wheelX = new Float64Array(4);
   readonly wheelY = new Float64Array(4);
@@ -249,7 +251,7 @@ export class VehiclePhysics {
     this.longAccel = this.latAccel = this.heaveAccel = 0;
     this.steer = this.throttle = this.brake = this.wheelAngle = 0;
     this.slick = this.mire = this.shove = 0;
-    this.wind = this.worn = this.pull = this.rubAhead = this.rubRight = 0;
+    this.wind = this.worn = this.pull = this.rubAhead = this.rubRight = this.struck = 0;
     this.airTime = this.airDistance = this.touchdown = this.impact = this.bump = this.scraping = this.use = this.turnRate = this.stopped = this.peel = this.rubbing = this.shock = this.sideKept = 0;
     this.load = 1;
     this.driven = false;
@@ -302,6 +304,7 @@ export class VehiclePhysics {
     const k = lag(dt, 0.07);
     this.longAccel += (-ax * sin - az * cos - this.longAccel) * k;
     this.latAccel += (ax * cos - az * sin - this.latAccel) * k;
+    this.struck = this.impact;
     this.scraping = Math.max(0, this.scraping - dt / 0.12);
     if (this.contacts > 0) {
       this.scraping = clamp(this.speed / 25 + this.impact / 12, 0.15, 1);
