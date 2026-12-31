@@ -81,7 +81,7 @@ export const vi: Messages = {
     kinds: {
       first: { name: 'Sáng trong', about: 'Tuyết mới và chút nắng nhạt.' },
       gold: { name: 'Ngày vàng', about: 'Nhiều kho báu hơn, và nhiều đá canh giữ hơn.' },
-      restless: { name: 'Núi trở mình', about: 'Tuyết đổ xuống suốt dọc đường.' },
+      restless: { name: 'Núi trở mình', about: 'Tuyết đổ suốt dọc đường, và lở tới hai trận.' },
       trails: { name: 'Đường sao la', about: 'Dấu chân ở khắp nơi. Biết đâu hôm nay bạn gặp nó.' },
       night: { name: 'Đêm trăng', about: 'Trong đêm, dấu chân sáng rực hơn.' },
       dusk: { name: 'Chiều tà', about: 'Tuyết hồng lên trong chút nắng cuối ngày.' },
@@ -178,6 +178,7 @@ export const vi: Messages = {
     stirs: 'Núi trở mình!',
     stirsAbout: 'Né sang trái',
     avalanche: 'Lở tuyết!',
+    again: 'Lại lở nữa kìa!',
     avalancheAbout: 'Đừng để nó đuổi kịp',
     behind: 'Lở tuyết',
     escaped: 'Thoát rồi!',

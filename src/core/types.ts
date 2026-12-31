@@ -132,7 +132,7 @@ export interface GameEventMap {
   'snow:man': { phase: 'hit' | 'worn'; hat: HatId; points: number; multiplier: number };
   'snow:trail': { vehicle: VehicleId; trail: number; found: boolean; points: number; multiplier: number; trails: number; needed: number };
   /** `gap`: metres behind the car, or how close it came. */
-  'snow:avalanche': { phase: 'start' | 'escaped' | 'close' | 'buried'; gap: number; points: number };
+  'snow:avalanche': { phase: 'start' | 'escaped' | 'close' | 'buried'; gap: number; points: number; /** Not the first one of this run. */ again?: boolean };
   /** Under the avalanche: a swing of the wheel shook some snow off, or the car is free. `kept`: the multiplier saved by being quick. */
   'snow:dig': { phase: 'swing' | 'free'; side: number; kept: number };
   /** Before the avalanche: the birds leave, something breaks. */
@@ -245,6 +245,8 @@ export interface HuntResults {
   dodged: number;
   slides: number;
   avalanche: 'escaped' | 'buried' | 'none';
+  /** How many the car has got away from. */
+  escapes: number;
   /** Metres. */
   closest: number | null;
   saola: boolean;

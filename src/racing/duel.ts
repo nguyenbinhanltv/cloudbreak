@@ -5,9 +5,11 @@ import { kindOfDay, SNOW_KINDS, type SnowKind } from './snowKinds';
  * Number of the rules that lay out the snow and count the points. A link says which it was made with, because another
  * layout under the same number would be another snow. tests/race/duel.test.ts notices a change and asks for the next one.
  */
-export const RULES = 3;
+export const RULES = 4;
 /** The first number under which the heaps, prints and slides lie as they do now. Since 2 a snowman stands among them as well. */
 const SAME = 1;
+/** The same for restless days: since then a second avalanche comes, with slides of its own. */
+const SAME_RESTLESS = 4;
 /** More than anybody can reach. */
 const MOST = 100_000;
 const DAY = 864e5;
@@ -65,13 +67,16 @@ export function readDuel(code: string | null | undefined, now = new Date()): Due
   const marks = won ? unpack(won) : null;
   if (Number(rules) < SAME || Number(rules) > RULES) return { points, marks, snow: null };
   const n = parseInt(place.slice(1), 36);
+  const there = (kind: SnowKind): boolean => kind !== 'restless' || Number(rules) >= SAME_RESTLESS;
   if (place[0] === 'd') {
     const at = (EPOCH + n) * DAY;
     // A clock may be a little wrong; next week's snow nobody can have driven on.
-    return at < now.getTime() + 2 * DAY ? { points, marks, snow: { day: new Date(at).toISOString().slice(0, 10) } } : null;
+    if (at >= now.getTime() + 2 * DAY) return null;
+    const day = new Date(at).toISOString().slice(0, 10);
+    return { points, marks, snow: there(kindOfDay(day)) ? { day } : null };
   }
   const kind = SNOW_KINDS[Number(place[0])];
-  return kind && n < 2 ** 32 ? { points, marks, snow: { draw: n, kind } } : null;
+  return kind && n < 2 ** 32 ? { points, marks, snow: there(kind) ? { draw: n, kind } : null } : null;
 }
 
 /** What a race on that snow needs to know. On its own day it is the snow of the day, with everything that belongs to one. */

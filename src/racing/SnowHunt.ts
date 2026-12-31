@@ -65,8 +65,16 @@ export interface Avalanche {
   speed: number;
 }
 
+/** Stations between which an avalanche runs, metres behind the car at which it starts, and those it means to come to. */
+export interface Reach {
+  wakes: number;
+  ends: number;
+  head: number;
+  near: number;
+}
+
 /** What things are worth. */
-export const POINTS = { gift: 100, boost: 50, gold: 400, man: 300, trail: 150, dodge: 100, escape: 500, close: 250, saola: 1000 } as const;
+export const POINTS = { gift: 100, boost: 50, gold: 400, man: 300, trail: 150, dodge: 100, escape: 500, close: 250, again: 200, closeAgain: 100, saola: 1000 } as const;
 /** Medals of this mode. */
 export const HUNT_MEDALS = { gold: 16000, silver: 10000, bronze: 5000 } as const;
 export const MEDALS = ['bronze', 'silver', 'gold'] as const;
@@ -100,6 +108,8 @@ const LANES = [-0.74, -0.26, 0.26, 0.74];
 
 /** The mountain lets go once the car is round the hairpin, and rests where its walls get lower. */
 export const AVALANCHE = { wakes: 2500, ends: 3425, head: 80, near: 20 } as const;
+/** On a restless day the mountain has not done with it: a short, second one on the last slope before the finish. */
+export const SECOND: Reach = { wakes: 3572, ends: 3905, head: 46, near: 18 };
 /**
  * Under the avalanche. After `stuck` seconds it lets go by itself. Every swing of the wheel from one side to the other
  * shakes off `swing` seconds of that. Whoever is out `quick` seconds early keeps half of the multiplier.
@@ -120,6 +130,8 @@ export const DIES = 1.9;
 /** Metres between car and avalanche that count as a narrow escape. Without a mistake it never comes so close. */
 export const NARROW = 9;
 const SLIDES = [2606, 2712, 2806, 2896, 3034, 3140, 3240, 3344];
+/** Those of the second one. The prints between them stay free. */
+const MORE_SLIDES = [3770, 3868];
 /**
  * On the way up, below walls on the right, the mountain gives notice: at the first of these places in every run, some twelve
  * seconds after the start, and at one or both of the others. Metres each may be off its place.
@@ -128,7 +140,7 @@ const EARLY = [{ s: 352, off: 6 }, { s: 1030, off: 4 }, { s: 1453, off: 3.5 }] a
 /** And on a restless day everywhere below a wall, once more after the avalanche. */
 const RESTLESS = [352, 700, 806, 930, 1030, 1180, 1453, 3556] as const;
 /** How many slides there can be in one run. */
-export const MOST_SLIDES = SLIDES.length + RESTLESS.length;
+export const MOST_SLIDES = SLIDES.length + MORE_SLIDES.length + RESTLESS.length;
 /** More prints, on days that belong to the saola. They take the place of the heaps there. */
 const MORE_TRAILS: typeof TRAILS = [[1768, 1858], [1912, 2002], [3500, 3590]];
 /** Metres of road one slide covers, half of it, and seconds until it lies still. */
@@ -162,9 +174,9 @@ const NEAR_PRINT = 1.7;
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 
 /** Metres it wants to be behind the car: it closes in, breathes down its neck, and falls back a little before the end. */
-function threat(s: number): number {
-  const u = (s - AVALANCHE.wakes) / (AVALANCHE.ends - AVALANCHE.wakes);
-  return u < 0.45 ? AVALANCHE.head + (AVALANCHE.near - AVALANCHE.head) * (u / 0.45) : AVALANCHE.near + 8 * Math.sin((u - 0.45) * 14);
+function threat({ wakes, ends, head, near }: Reach, s: number): number {
+  const u = (s - wakes) / (ends - wakes);
+  return u < 0.45 ? head + (near - head) * (u / 0.45) : near + 8 * Math.sin((u - 0.45) * 14);
 }
 
 /** 0..1 of its way that a slide has come after `age` seconds: it shoots out and creeps to a halt. */
@@ -277,9 +289,10 @@ export function layOut(path: RoadPath, seed: number, kind: SnowKind = 'first'): 
     s: s + (random() * 2 - 1) * off, early: true, most: 0.4 + 0.13 * random(), lead: 3.1 + 0.5 * random(), age: -1, touched: false, passed: false,
   }));
   // Nothing lies below a slide or in the way of prints.
-  const free = ({ s }: Pile): boolean => !early.some((l) => Math.abs(l.s - s) < SLIDE_HALF + 1) && !trails.some((r) => s > r.from - 4 && s < r.to + 4);
+  const more = (kind === 'restless' ? MORE_SLIDES : []).map((s): Slide => ({ s, early: false, most: 0.6 + 0.1 * random(), lead: 2 + 0.3 * random(), age: -1, touched: false, passed: false }));
+  const free = ({ s }: Pile): boolean => ![...early, ...more].some((l) => Math.abs(l.s - s) < SLIDE_HALF + 1) && !trails.some((r) => s > r.from - 4 && s < r.to + 4);
   const heaps = piles.filter(free).sort((a, b) => a.s - b.s);
-  const all = [...early, ...slides];
+  const all = [...early, ...slides, ...more];
   return { piles: heaps, trails, slides: all, man: placeMan(path, seed, heaps, trails, all) };
 }
 
@@ -291,6 +304,9 @@ export class SnowHunt {
   /** What he wears. */
   hat: HatId = HATS[0];
   readonly avalanche: Avalanche = { phase: 'asleep', s: 0, speed: 0 };
+  /** Where they run, one after the other, and the one whose turn it is. */
+  private readonly runs: readonly Reach[];
+  private turn = 0;
   /** How many of its signs were given. */
   private omens = 0;
   /** What the presents were, in the order in which they were found. */
@@ -313,11 +329,13 @@ export class SnowHunt {
   private treasures = 0;
   private stones = 0;
   private dodged = 0;
-  private escaped = false;
+  private escapes = 0;
   /** Seconds since then. */
   private free = 0;
   private wasBuried = false;
   private closest = Infinity;
+  /** The same for the one that is coming. */
+  private near = Infinity;
   private bestMultiplier = 1;
   private time = 0;
   private before = -Infinity;
@@ -354,6 +372,7 @@ export class SnowHunt {
     this.piles = piles;
     this.trails = trails;
     this.slides = slides;
+    this.runs = kind === 'restless' ? [AVALANCHE, SECOND] : [AVALANCHE];
   }
 
   /** Seconds since the start signal. */
@@ -564,13 +583,21 @@ export class SnowHunt {
   }
 
   private wake(dt: number, s: number, speed: number): void {
-    const { avalanche: a, snapshot, car, events } = this;
+    const { avalanche: a, snapshot, car, events, runs } = this;
+    if (a.phase === 'over' && snapshot.fled === null && this.turn + 1 < runs.length) {
+      this.turn++;
+      a.phase = 'asleep';
+    }
+    const run = runs[this.turn];
     if (a.phase === 'asleep') {
-      if (s < AVALANCHE.wakes || s > AVALANCHE.ends) return;
+      if (s < run.wakes || s > run.ends) return;
       a.phase = 'chasing';
-      a.s = s - AVALANCHE.head;
-      a.speed = 18;
-      events.emit('snow:avalanche', { phase: 'start', gap: AVALANCHE.head, points: 0 });
+      a.s = s - run.head;
+      // The second one has no long way: it comes down at full pace.
+      a.speed = this.turn ? Math.max(18, 0.95 * speed) : 18;
+      this.near = Infinity;
+      this.lunge = this.free = 0;
+      events.emit('snow:avalanche', { phase: 'start', gap: run.head, points: 0, again: this.turn > 0 });
     }
     if (a.phase === 'over') {
       // Whoever got away sees it slow down and fall back.
@@ -586,21 +613,22 @@ export class SnowHunt {
       // a fair driver: only mistakes let it catch the car, by what they cost and by what it gains from them.
       const gap = s - car.physics.halfLength - a.s;
       this.lunge = Math.max(0, this.lunge - LUNGE.calms * dt);
-      const spare = gap - threat(s) + this.lunge;
+      const spare = gap - threat(run, s) + this.lunge;
       const want = Math.max(this.pace(s), spare > 0 ? speed + Math.min(4.5 + 0.4 * this.lunge, spare * 0.9) : 0);
       a.speed += (want - a.speed) * (1 - Math.exp(-dt / 0.6));
       a.s += a.speed * dt;
       const left = s - car.physics.halfLength - a.s;
+      this.near = Math.min(this.near, left);
       this.closest = Math.min(this.closest, left);
       snapshot.gap = Math.max(0, left);
       snapshot.danger = 1 - clamp((left - 6) / 60, 0, 1);
-      if (s >= AVALANCHE.ends) {
+      if (s >= run.ends) {
         a.phase = 'over';
-        this.escaped = true;
+        this.escapes++;
         snapshot.fled = left;
-        const close = this.closest < NARROW;
-        const points = this.earn(POINTS.escape + (close ? POINTS.close : 0));
-        events.emit('snow:avalanche', { phase: close ? 'close' : 'escaped', gap: this.closest, points });
+        const close = this.near < NARROW;
+        const points = this.earn(this.turn ? POINTS.again + (close ? POINTS.closeAgain : 0) : POINTS.escape + (close ? POINTS.close : 0));
+        events.emit('snow:avalanche', { phase: close ? 'close' : 'escaped', gap: this.near, points });
       } else if (left <= 0) {
         a.phase = 'buried';
         this.wasBuried = snapshot.buried = true;
@@ -617,11 +645,11 @@ export class SnowHunt {
     } else {
       // It rolls over the car and on to where it comes to rest.
       a.speed += (34 - a.speed) * (1 - Math.exp(-dt / 0.5));
-      a.s = Math.min(AVALANCHE.ends, a.s + a.speed * dt);
+      a.s = Math.min(run.ends, a.s + a.speed * dt);
       if (snapshot.buried) this.dig(dt);
-      if (a.s >= AVALANCHE.ends) a.phase = 'over';
+      if (a.s >= run.ends) a.phase = 'over';
     }
-    if (a.phase === 'over' && !this.escaped) snapshot.buried = false;
+    if (a.phase === 'over') snapshot.buried = false;
   }
 
   private dig(dt: number): void {
@@ -713,7 +741,7 @@ export class SnowHunt {
       kind: this.kind, points, timeBonus, medal: MEDALS[medalsFor(points) - 1] ?? null,
       opened: this.opened, heaps: this.piles.filter((p) => p.kind !== 'rock' && p.kind !== 'ice').length, stones: this.stones,
       treasures: this.treasures, trails: this.snapshot.trails, laid: this.trails.length, dodged: this.dodged, slides: this.slides.length,
-      avalanche: this.escaped ? 'escaped' : this.wasBuried ? 'buried' : 'none', closest: Number.isFinite(this.closest) ? Math.max(0, this.closest) : null,
+      avalanche: this.wasBuried ? 'buried' : this.escapes ? 'escaped' : 'none', escapes: this.escapes, closest: Number.isFinite(this.closest) ? Math.max(0, this.closest) : null,
       saola: this.saola === 'met', multiplier: this.bestMultiplier, finds: [...new Set(this.finds)], marks: [...this.marks],
     };
   }
