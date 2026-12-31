@@ -326,6 +326,7 @@ export const en = {
     slipstream: 'Tuck in right behind another car: the hole it leaves in the air makes you faster and fills your boost.',
     tyres: 'Long drifts and hard stops heat the tires. Once they are too hot they grip less, so give them a straight to cool down.',
     line: 'Want arrows on the road that show where to brake? Press {key}, up on the D-pad, or turn on Racing line in Settings.',
+    service: 'Between two races of a season the crew has time for two of three jobs: tires, body and boost. Drive cleanly, and nothing is missed.',
   },
   tips: [
     'Hold drift while you steer into a bend at speed. It fills your boost.',
@@ -413,6 +414,14 @@ export const en = {
     table: 'Points table',
     after: (n: number, total: number): string => `Points after ${n} of ${total} races`,
     next: 'Next race',
+    /** The crew between two races has time for two of three jobs. */
+    crew: 'Crew skips',
+    crewNote: 'There is time for two of three jobs.',
+    jobs: {
+      tyres: (percent: number): string => `Tires ${percent}% worn`,
+      body: (percent: number): string => (percent ? `Body ${percent}% bent` : 'Body fine'),
+      boost: (): string => 'Boost',
+    },
     /** Beside the button for the next race, so it names the one it means. */
     repeat: (track: string): string => `Race ${track} again`,
     changeCar: 'Change car',

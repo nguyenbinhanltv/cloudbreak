@@ -2,6 +2,7 @@ import { say, t, type LocalText } from '../i18n';
 import { keyName } from './keys';
 import type { Difficulty, GameMode, QualityLevel, RacingLineHelp } from '../core/types';
 import { FEATURE_FLAGS } from '../features/flags';
+import { serviced } from '../features/service/Service';
 
 /** Which modes exist and what they need; their names are in the language files. */
 export const MODES: Record<GameMode, { solo: boolean }> = {
@@ -41,6 +42,7 @@ export function drivingTip(own: readonly LocalText[], turn: number, beginner = f
   const { featureTips } = t;
   if (rivals && FEATURE_FLAGS.F01_SLIPSTREAM) list.push(featureTips.slipstream);
   if (rivals && FEATURE_FLAGS.F02_TYRES_DAMAGE) list.push(featureTips.tyres);
+  if (rivals && serviced()) list.push(featureTips.service);
   if (FEATURE_FLAGS.F03_RACING_LINE) list.push(featureTips.line.replace('{key}', keyName('L')));
   return list[turn % list.length];
 }

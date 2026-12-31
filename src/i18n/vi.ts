@@ -313,6 +313,7 @@ export const vi: Messages = {
     slipstream: 'Bám sát ngay sau xe khác: khoảng gió nó để lại giúp xe bạn chạy nhanh hơn và nạp thêm đà.',
     tyres: 'Drift dài và phanh gấp làm nóng lốp. Lốp quá nóng thì bám đường kém, hãy để nó nguội bớt trên đoạn thẳng.',
     line: 'Muốn thấy mũi tên trên đường chỉ chỗ cần phanh? Bấm {key}, phím chữ thập lên, hoặc bật Vạch lái trong Cài đặt.',
+    service: 'Giữa hai chặng của mùa giải, thợ chỉ kịp làm hai trong ba việc: lốp, vỏ xe và nạp đà. Chạy sạch thì không phải tiếc việc nào.',
   },
   tips: [
     'Giữ nút drift khi đánh lái vào cua ở tốc độ cao. Drift giúp nạp đà.',
@@ -396,6 +397,13 @@ export const vi: Messages = {
     table: 'Bảng điểm',
     after: (n, total) => `Bảng điểm sau ${n}/${total} chặng`,
     next: 'Chặng tiếp theo',
+    crew: 'Thợ bỏ qua',
+    crewNote: 'Thợ chỉ kịp làm hai trong ba việc.',
+    jobs: {
+      tyres: (percent) => `Lốp mòn ${percent}%`,
+      body: (percent) => (percent ? `Vỏ móp ${percent}%` : 'Vỏ lành'),
+      boost: () => 'Nạp Đà',
+    },
     repeat: (track) => `Đua lại ${track}`,
     changeCar: 'Đổi xe',
     giveUp: 'Bỏ mùa giải',

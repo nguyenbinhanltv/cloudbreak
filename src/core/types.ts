@@ -9,6 +9,7 @@
 import type { BoardPage } from '../host/Host';
 import type { Quaternion, Vector3 } from 'three';
 import type { VehicleSpec } from '../config/VehicleConfig';
+import type { CarStart, Worn } from '../features/service/Service';
 import type { Language, LocalText } from '../i18n';
 import type { DayTask } from '../racing/dayTasks';
 import type { HatId } from '../racing/hats';
@@ -185,6 +186,8 @@ export interface SeasonEntry {
   /** The rivals, pole position first; the player starts behind them. `driver` is the id of a personality. */
   field: readonly { driver: string; vehicleId: string; paintHex: string }[];
   seed: number;
+  /** How the cars come to the grid, by driver, 'player' among them. Missing: like new. */
+  cars?: Readonly<Record<string, CarStart>>;
 }
 
 export type RacePhase = 'intro' | 'countdown' | 'racing' | 'finished';
@@ -349,6 +352,8 @@ export interface RaceResults {
     /** Seconds from the last checkpoint to the finish line. */
     sprint: number | null;
     vehicleName: string;
+    /** What the race has done to the car, where that counts. */
+    worn?: Worn;
   }[];
 }
 

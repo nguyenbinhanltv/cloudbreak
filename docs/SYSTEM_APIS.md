@@ -139,6 +139,8 @@ no rule of it counts; with all of them off, a race ends to the last digit as it 
   times a race in the whole field, the aggressive ones most often. Drivers who attack brake later where they can pass. Both only change how much of the
   tires is used, and the balance of the levels stayed where it was. `rivals/Band.ts` is a rubber band for quick races. It breaks the rule above that nobody's
   speed is changed in a race, so its switch is off.
+- **Service** (`service/Service.ts`): between two races of a season the crew has time for two of three jobs (tires, body, boost charge). `Championship` keeps
+  the state of all cars with each race, so a race that is driven again starts with the same car. Nothing makes a car better than new: records stay comparable.
 - **Time trial** (`ghost/`): runs are packed with an arithmetic coder into a seventh of the room, and the ghost shows its brakes and its boost. Old
   recordings are still read. The gap to the best run stands in the corner all the time, compared at the same place of the road.
 - **Racing line:** the same `RacingLine` the rivals drive by, for the car of the player and the weather of the day, painted on the road ahead. Off until

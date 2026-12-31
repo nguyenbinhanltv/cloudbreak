@@ -1,6 +1,7 @@
 import type { CarCondition, EventSink } from '../core/types';
 import type { Vehicle } from '../vehicle/Vehicle';
 import { FEATURE_FLAGS } from './flags';
+import type { Worn } from './service/Service';
 import { Slipstream } from './slipstream/Slipstream';
 import { Damage } from './tyres/Damage';
 import { Tyres } from './tyres/Tyres';
@@ -46,6 +47,17 @@ export class RaceRules {
       for (const { physics } of cars) physics.wind = physics.worn = physics.pull = 0;
       console.error('The added rules are off for this race', error);
     }
+  }
+
+  /** Puts a car on the grid as the last race has left it. */
+  prepare(id: number, car: Worn): void {
+    this.tyres?.wear.fill(car.wear, id * 4, id * 4 + 4);
+    if (this.damage) this.damage.amount[id] = car.damage;
+  }
+
+  /** What the race has done to a car. */
+  wornOf(id: number): Worn {
+    return { wear: this.tyres?.wearOf(id) ?? 0, damage: this.damage?.amount[id] ?? 0 };
   }
 
   condition(): CarCondition {

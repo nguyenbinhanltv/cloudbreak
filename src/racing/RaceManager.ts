@@ -20,6 +20,8 @@ import { FEATURE_FLAGS } from '../features/flags';
 import { RaceRules } from '../features/RaceRules';
 import { Band } from '../features/rivals/Band';
 import { Temper } from '../features/rivals/Temper';
+import { FULL_START } from '../features/service/Service';
+import { paceOn } from '../features/tyres/Tyres';
 import { overlaps, resolveVehicleCollisions, Vehicle } from '../vehicle/Vehicle';
 import { VehicleController } from '../vehicle/VehicleController';
 import type { RoadPath } from '../world/RoadPath';
@@ -33,7 +35,6 @@ import { SnowHunt } from './SnowHunt';
 
 const COUNTDOWN = 3;
 const GRID_GAP = 7.5;
-const START_ENERGY = 30;
 /** Metres before the end of the run-off: where the winner stops, and where a free drive goes back to the start. */
 const STOP_BEFORE_END = 75;
 const TURN_BEFORE_END = 130;
@@ -164,12 +165,19 @@ export class RaceManager {
     this.checkpoints = new CheckpointSystem(path, this.gate, reference);
     this.overtakes = new OvertakeSystem(this.gate);
     this.rules = RaceRules.of(this.gate, this.cars.length);
+    for (const { vehicle, driver, ai } of this.entries) {
+      const car = config.season?.cars?.[driver];
+      if (!car) continue;
+      this.rules?.prepare(vehicle.id, car);
+      vehicle.setEnergy(car.energy);
+      if (ai) ai.tires = paceOn(car.wear);
+    }
     this.band = FEATURE_FLAGS.F04B_RUBBER_BAND && config.mode === 'quick' && tempers.length > 0 ? new Band(tempers, this.player, path.def.length) : null;
     this.hunt = config.mode === 'snow' ? new SnowHunt(path, this.gate, this.player, config.draw ?? 0, (s) => line.speedAt(s) * FAIR, Math.random, config.kind) : null;
     this.snapshot = {
       phase: 'intro', mode: config.mode, time: 0, bestTime: reference?.time ?? null, position: rivals + 1,
       racers: this.entries.map((e) => e.row), progress: 0, distance: 0, length: path.def.length, speedKmh: 0, gear: 1, rpm: 0,
-      energy: START_ENERGY, boostLevel: 0, boostReady: 0, drifting: false, driftDistance: 0, driftAngle: 0, driftScore: 0,
+      energy: this.player.nitro.energy, boostLevel: 0, boostReady: 0, drifting: false, driftDistance: 0, driftAngle: 0, driftScore: 0,
       driftTarget: config.mode === 'drift' ? path.def.driftTarget : null, hunt: this.hunt?.snapshot ?? null,
       condition: this.rules?.condition() ?? null, delta: null, wrongWay: false,
     };
@@ -178,7 +186,7 @@ export class RaceManager {
   }
 
   private entry(vehicle: Vehicle, name: string, paintHex: string, ai: OpponentAI | null): Entry {
-    vehicle.setEnergy(START_ENERGY);
+    vehicle.setEnergy(FULL_START);
     return {
       vehicle, driver: ai?.personality.id ?? 'player', name, paintHex, ai, finishTime: null, sprintFrom: null, position: 1, ghost: 0,
       row: { id: vehicle.id, name, isPlayer: vehicle.isPlayer, colorHex: paintHex, x: 0, z: 0, heading: 0, distance: 0, position: 1, finishTime: null },
@@ -420,6 +428,7 @@ export class RaceManager {
       standings: order.map((e) => ({
         driver: e.driver, name: e.name, isPlayer: e.vehicle.isPlayer, colorHex: e.paintHex, time: e.finishTime, vehicleName: e.vehicle.spec.name,
         sprint: e.finishTime === null || e.sprintFrom === null ? null : e.finishTime - e.sprintFrom,
+        ...(this.rules?.damage && { worn: this.rules.wornOf(e.vehicle.id) }),
       })),
     };
   }

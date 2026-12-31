@@ -147,6 +147,8 @@ export class OpponentAI {
   private goal = 0;
   /** Seconds for which the chosen side is kept if nothing speaks against it. */
   private decided = 0;
+  /** Share of the usual speed in a bend that the tires of the day allow. Set on the grid. */
+  tires = 1;
   /** The part of the road that cars alongside leave free, as limits for the path. */
   private lo = -FREE;
   private hi = FREE;
@@ -384,7 +386,7 @@ export class OpponentAI {
     const s = car.s + v * 0.05;
     const other = Math.min(this.follow, this.detour, this.wide, this.vehicle.nitro.level > 0 ? Infinity : nerve);
     // Past a standing car nobody drives at the limit of the tyres.
-    const care = this.hurdle ? 0.88 : this.temper ? this.temper.pace : 1;
+    const care = this.tires * (this.hurdle ? 0.88 : this.temper ? this.temper.pace : 1);
     const here = Math.min(line.read(limits, s) * care, other);
     const soon = Math.min(line.read(limits, s + v * 0.12) * care, other);
     const error = here - v;

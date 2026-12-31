@@ -19,6 +19,9 @@ const WORN_LOSS = 0.035;
 
 const CARS = 16;
 
+/** Share of the speed in a bend that a driver can still plan with on tyres this worn. */
+export const paceOn = (wear: number): number => Math.sqrt(1 - WORN_LOSS * wear);
+
 /** Heat and wear of the tyres. A slide or two costs nothing; whoever slides and brakes without a break has less grip. */
 export class Tyres {
   /** Four for each vehicle id, in the order of the wheels: FL, FR, RL, RR. 0..1 */

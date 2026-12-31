@@ -222,7 +222,8 @@ const actions = {
 };
 const saved = readChampionship(null);
 const championship = new Championship({ tracks: catalog.tracks, vehicles: catalog.vehicles, saved, save: log('save') });
-const ui = new UIManager(document.querySelector('#ui'), { catalog, actions, settings, selection, championship, weathers: {}, paints: {}, records: (id, mode) => (id === track.id ? records[mode] ?? null : null) });
+const ui = new UIManager(document.querySelector('#ui'), { catalog, actions, settings, selection, championship, weathers: {}, paints: {}, records: (id, mode) => (id === track.id ? records[mode] ?? null : null),
+  finds: {}, hats: [], hat: () => null, bestOfDay: () => null, logOfDay: (day) => ({ day, done: [], streak: 0 }) });
 // The game's own input, so that keys, gamepad and touch meet the interface exactly as they do in a race.
 const input = new InputManager();
 const raw = createRawInput();
@@ -389,6 +390,7 @@ function driveSeasonRace(place, record = false) {
   const standings = drivers.map((r, i) => ({
     driver: r?.id ?? PLAYER, name: r?.name ?? 'Player', isPlayer: !r, colorHex: r?.paintHex ?? catalog.paints[0].hex, time: 88.4 + i * 1.37 + entry.round,
     sprint: 8.9 - ((i * 5 + entry.round) % 8) * 0.11, vehicleName: catalog.vehicles.find((v) => v.id === (r ? championship.carOf(r.id) : selection.vehicleId)).name,
+    worn: r ? { wear: 0.1 + 0.02 * i, damage: 0 } : { wear: 0.38, damage: 0.21 },
   }));
   const results = {
     trackName: catalog.tracks.find((t) => t.id === trackId).name, topSpeedKmh: 261.4, driftMeters: 812, airTime: 2.36, overtakes: 5, collisions: 2, driftScore: 640, driftTarget: null,

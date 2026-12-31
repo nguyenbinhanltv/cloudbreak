@@ -15,6 +15,8 @@ export const FEATURE_FLAGS = {
   F04B_RUBBER_BAND: false,
   /** Time trial: the gap to the best run at any moment, and a ghost that steers, brakes and boosts. */
   F05_GHOST: true,
+  /** Championship: cars keep wear and damage from race to race, and the crew has time for two of three jobs. Needs F02. */
+  F06_SERVICE: true,
 };
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS;
