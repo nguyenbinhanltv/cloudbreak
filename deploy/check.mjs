@@ -6,7 +6,7 @@ import { extname, join } from 'node:path';
 
 const [address, dist, nth = '1'] = process.argv.slice(2);
 const base = address.replace(/\/$/, '');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.ktx2': 'image/ktx2', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.txt': 'text/plain' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ktx2': 'image/ktx2', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.txt': 'text/plain' };
 const wrong = [];
 const expect = (ok, what) => void (ok || wrong.push(what));
 const get = (path, options) => fetch(base + path, { redirect: 'manual', signal: AbortSignal.timeout(180_000), ...options });

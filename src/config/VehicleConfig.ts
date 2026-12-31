@@ -417,4 +417,6 @@ export const PAINTS: readonly PaintCard[] = [
   { id: 'bac-suong', name: { en: 'Mist Silver', vi: 'Bạc Sương' }, hex: '#B4BABF' },
   { id: 'cam-hoang-hon', name: { en: 'Sunset Orange', vi: 'Cam Hoàng Hôn' }, hex: '#E4641A' },
   { id: 'tim-hoa-sim', name: { en: 'Myrtle Purple', vi: 'Tím Hoa Sim' }, hex: '#6B3A86' },
+  // Earned in the snow. Nobody else on the road has it.
+  { id: 'suong-gia', name: { en: 'Hoarfrost', vi: 'Sương Giá' }, hex: '#8CC8E2', edge: '#7B4FD6', saola: 3 },
 ];

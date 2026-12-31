@@ -30,7 +30,8 @@ function forRun(): Plugin {
       handler(_, bundle) {
         const page = bundle['index.html'];
         if (page?.type !== 'asset') return;
-        page.source = String(page.source).replace(/<script>([\s\S]*?)<\/script>/, (_all, code: string) => {
+        // The card that a pasted link shows is that of the site. RUN makes its own.
+        page.source = String(page.source).replace(/\s*<!-- What a friend sees[^>]*-->|\s*<meta (?:property="og:|name="twitter:)[^>]*>/g, '').replace(/<script>([\s\S]*?)<\/script>/, (_all, code: string) => {
           this.emitFile({ type: 'asset', fileName: 'assets/first.js', source: code });
           return '<script src="./assets/first.js"></script>';
         });
@@ -43,6 +44,7 @@ function forRun(): Plugin {
         const cdn = join(OUT, 'cdn-assets');
         rmSync(cdn, { recursive: true, force: true });
         mkdirSync(cdn, { recursive: true });
+        rmSync(join(OUT, 'share.jpg'), { force: true });
         const inBundle = new Set(['assets', 'cdn-assets', 'index.html', 'icon.svg']);
         for (const name of readdirSync(OUT)) if (!inBundle.has(name)) renameSync(join(OUT, name), join(cdn, name));
         const uploaded = join(import.meta.dirname, 'public/cdn-assets');

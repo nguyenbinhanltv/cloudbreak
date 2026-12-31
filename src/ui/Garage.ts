@@ -1,9 +1,11 @@
-import type { VehicleCard } from '../core/types';
+import type { PaintCard, VehicleCard } from '../core/types';
 import { say, t } from '../i18n';
+import { meetings, paintOpen } from '../racing/finds';
 import { HATS, type HatId } from '../racing/hats';
 import { chooseCar, compare, STATS } from './cars';
 import { button, heading, optionButton, RadioGroup } from './controls';
-import { fill, h, named } from './dom';
+import { fill, h, named, svg } from './dom';
+import { HOOF } from './findIcons';
 import { titleCase } from './format';
 import { hatIcon } from './hatIcons';
 import { paintOf, vehicleOf } from './MainMenu';
@@ -63,20 +65,29 @@ class CarPicker {
 class PaintPicker {
   readonly el: HTMLElement;
   private readonly name = h('span', 'paint-name');
+  private readonly chips: HTMLButtonElement[];
   private readonly group: RadioGroup;
+  /** The car stands there in a paint that is still to be earned: to be looked at, not to be driven. */
+  private trying = false;
 
   constructor(private readonly shell: Shell) {
-    const chips = shell.catalog.paints.map((p) => {
-      const chip = h('button', { type: 'button', class: 'chip', 'aria-label': say(p.name), title: say(p.name), 'data-sound': 'none' });
-      chip.style.setProperty('--paint', p.hex);
+    this.chips = shell.catalog.paints.map((p) => {
+      const chip = h('button', { type: 'button', class: 'chip', 'data-sound': 'none' }, !!p.saola && svg(HOOF));
+      chip.style.setProperty('--paint', p.edge ? `linear-gradient(115deg, ${p.hex} 35%, ${p.edge})` : p.hex);
       return chip;
     });
-    const row = h('div', { class: 'chips', 'aria-label': t.cars.paint }, ...chips);
-    this.group = new RadioGroup(row, chips, 0, (i) => {
-      const { selection, paints, catalog, actions } = shell;
-      selection.paintId = paints[selection.vehicleId] = catalog.paints[i].id;
-      this.show();
-      actions.previewVehicle(selection.vehicleId, selection.paintId);
+    const row = h('div', { class: 'chips', 'aria-label': t.cars.paint }, ...this.chips);
+    this.group = new RadioGroup(row, this.chips, 0, (i) => {
+      const { selection, paints, catalog, actions, finds } = shell;
+      const paint = catalog.paints[i];
+      if (paintOpen(paint, finds)) {
+        selection.paintId = paints[selection.vehicleId] = paint.id;
+        this.show();
+      } else {
+        this.trying = true;
+        this.name.textContent = this.label(paint);
+      }
+      actions.previewVehicle(selection.vehicleId, paint.id);
     });
     this.el = h('div', 'paints', h('p', 'paint-label', t.cars.paint, this.name), row);
   }
@@ -86,9 +97,29 @@ class PaintPicker {
   }
 
   show(): void {
+    const { catalog, finds } = this.shell;
     const paint = paintOf(this.shell);
-    this.group.set(this.shell.catalog.paints.indexOf(paint));
+    this.trying = false;
+    this.chips.forEach((chip, i) => {
+      const label = this.label(catalog.paints[i]);
+      chip.setAttribute('aria-label', label);
+      chip.title = label;
+      chip.toggleAttribute('data-locked', !paintOpen(catalog.paints[i], finds));
+    });
+    this.group.set(catalog.paints.indexOf(paint));
     this.name.textContent = say(paint.name);
+  }
+
+  /** Nobody leaves in a paint that is not theirs. */
+  leave(): void {
+    const { selection, actions } = this.shell;
+    if (this.trying) actions.previewVehicle(selection.vehicleId, selection.paintId);
+    this.trying = false;
+  }
+
+  private label(paint: PaintCard): string {
+    const { finds } = this.shell;
+    return paintOpen(paint, finds) ? say(paint.name) : `${say(paint.name)}: ${t.cars.earn(meetings(finds), paint.saola!)}`;
   }
 }
 
@@ -187,6 +218,7 @@ export class VehiclesScreen implements Screen {
   }
 
   closed(): void {
+    this.paints.leave();
     this.shell.actions.setGarage('menu');
   }
 
@@ -240,6 +272,7 @@ export class GarageScreen implements Screen {
   }
 
   closed(): void {
+    this.paints.leave();
     this.shell.actions.setGarage('menu');
   }
 

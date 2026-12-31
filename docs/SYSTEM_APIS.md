@@ -61,7 +61,8 @@ flames, contacts and the drivers' distances read `spec.dims` (`VehicleTelemetry.
 - **Balance:** `npx tsx tools/balance.ts` drives every car over every road (32 s) and prints true numbers for the card. `tests/driving/cars.test.ts` holds the
   rules: best laps within a percent of each other on average, every car the quickest somewhere, and cards that tell the truth.
 - **Voice:** `voice` names an engine in `src/audio/dsp/engineProfiles.ts`, for the player and for rivals. All voices cost the same.
-- **Paint:** `paintId` is worn until the player chooses another one; every car remembers its own (`SaveData.paints`). Two-tone parts have the material `paint_dark`.
+- **Paint:** `paintId` is worn until the player chooses another one; every car remembers its own (`SaveData.paints`). One with `saola` has to be earned (`paintOpen` in `src/racing/finds.ts`): the garage shows the car in it, but does not choose it. `edge` makes it a pearl. Two-tone parts have the material `paint_dark`.
+- **Hat:** `SaveData.hats` holds those that snowmen have lost, `SaveData.hat` the one that is worn, on every car and road (`RaceConfig.hat`). `RoofHat` puts it on `VehicleModel.roof`, in the garage and in a race.
 - **Records:** one for each road, mode and car; see "Every car has records of its own" below.
 
 ## Car model — `src/vehicle/VehicleModel.ts`

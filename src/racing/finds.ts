@@ -1,8 +1,9 @@
-/** What the heaps of snow can hide, and the keepsake for whoever meets the saola. Names and pictures are in src/i18n/ and src/ui/findIcons.ts. */
+import type { PaintCard } from '../core/types';
+/** What the heaps of snow can hide, and the keepsake for whoever meets the saola. `tet`: how many times more often in the week of Tết. Names and pictures are in src/i18n/ and src/ui/findIcons.ts. */
 export const FINDS = [
-  { id: 'li-xi', rare: false },
-  { id: 'banh-chung', rare: false },
-  { id: 'canh-dao', rare: false },
+  { id: 'li-xi', rare: false, tet: 6 },
+  { id: 'banh-chung', rare: false, tet: 3 },
+  { id: 'canh-dao', rare: false, tet: 3 },
   { id: 'mut-gung', rare: false },
   { id: 'hat-de', rare: false },
   { id: 'tao-meo', rare: false },
@@ -12,7 +13,7 @@ export const FINDS = [
   { id: 'khen', rare: true },
   { id: 'vong-bac', rare: true },
   { id: 'la-ban', rare: true },
-] as const satisfies readonly { id: string; rare: boolean }[];
+] as const satisfies readonly { id: string; rare: boolean; tet?: number }[];
 
 /** One of these lies in today's snow, in the first treasure of a run. In the order of the days, over and over. Sources: docs/OQUYHO_REFERENCE.md. */
 export const DAY_FINDS = [
@@ -33,3 +34,7 @@ export type FindId = (typeof FINDS)[number]['id'] | DayFindId;
 export const SAOLA_PAGE = 'sao-la';
 export type AlbumId = FindId | typeof SAOLA_PAGE;
 export const ALBUM: readonly AlbumId[] = [...FINDS.map((f) => f.id), SAOLA_PAGE, ...DAY_FINDS];
+
+/** Some paints are earned by meeting the saola often enough. */
+export const meetings = (finds: Readonly<Record<string, number>>): number => finds[SAOLA_PAGE] ?? 0;
+export const paintOpen = ({ saola = 0 }: PaintCard, finds: Readonly<Record<string, number>>): boolean => meetings(finds) >= saola;

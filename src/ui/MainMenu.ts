@@ -12,6 +12,7 @@ import { streakText, taskMarks } from './TaskList';
 import { challenges, MODES } from './text';
 import { wordmark } from './wordmark';
 import type { GameMode } from '../core/types';
+import { dayName } from './today';
 
 export const trackOf = (shell: Shell, id = shell.selection.trackId) => shell.catalog.tracks.find((t) => t.id === id) ?? shell.catalog.tracks[0];
 export const vehicleOf = (shell: Shell) => shell.catalog.vehicles.find((v) => v.id === shell.selection.vehicleId) ?? shell.catalog.vehicles[0];
@@ -101,7 +102,7 @@ export class MainMenu implements Screen {
     const today = dayOf(new Date());
     const kind = kindOfDay(today);
     this.view.src = stillOf(SNOW_PLACE.trackId, weatherOfKind(kind))!;
-    this.event.textContent = `${t.snow.today}: ${t.snow.kinds[kind].name}`;
+    this.event.textContent = `${dayName(today)}: ${t.snow.kinds[kind].name}`;
     const log = this.shell.logOfDay(today);
     fill(this.marks, taskMarks(log), h('span', null, streakText(log)));
     this.shell.actions.setGarage('menu');

@@ -78,6 +78,7 @@ export const vi: Messages = {
   snow: {
     row: 'Lớp tuyết',
     today: 'Tuyết hôm nay',
+    tet: (since) => (since < 0 ? `Còn ${-since} ngày là Tết` : `Mùng ${['Một', 'Hai', 'Ba', 'Bốn'][since]} Tết`),
     fresh: 'Tuyết mới',
     kinds: {
       first: { name: 'Sáng trong', about: 'Tuyết mới và chút nắng nhạt.' },
@@ -206,6 +207,8 @@ export const vi: Messages = {
       saola: 'Sao la',
       met: 'Đã gặp',
       unseen: 'Chưa thấy',
+      forPaint: (met, needed) => `${met}/${needed} để có màu sơn`,
+      newPaint: (name) => `Sơn ${name}`,
       found: 'Tìm thấy trong tuyết',
       nothing: 'Lần này chỉ có tuyết',
       toMedal: { gold: (points) => `Còn ${points} điểm nữa là vàng`, silver: (points) => `Còn ${points} điểm nữa là bạc`, bronze: (points) => `Còn ${points} điểm nữa là đồng` },
@@ -265,6 +268,7 @@ export const vi: Messages = {
     garage: 'Gara',
     hat: 'Mũ',
     noHat: 'Không đội mũ',
+    earn: (met, needed) => `gặp sao la trong tuyết, ${met}/${needed}`,
   },
   tracks: {
     title: 'Chọn đường đua',

@@ -1,6 +1,6 @@
-import type { HuntResults, RaceResults, TrackCard } from '../core/types';
-import { t } from '../i18n';
-import { findOfDay, SAOLA_PAGE } from '../racing/finds';
+import type { HuntResults, PaintCard, RaceResults, TrackCard } from '../core/types';
+import { say, t } from '../i18n';
+import { findOfDay, meetings, SAOLA_PAGE } from '../racing/finds';
 import { dayOf, HUNT_MEDALS, secondsToNewSnow } from '../racing/SnowHunt';
 import { kindOfDay } from '../racing/snowKinds';
 import { pointsOf } from '../racing/Championship';
@@ -17,9 +17,17 @@ import type { Screen, Shell } from './screen';
 import { MODES } from './text';
 import { streakText, taskList } from './TaskList';
 import { medalTimes } from './TrackSelect';
+import { dayName } from './today';
 
 function stat(label: string, value: string, unit = ''): HTMLElement {
   return h('div', 'figure', h('dt', null, label), h('dd', null, value, unit && h('small', null, ` ${unit}`)));
+}
+
+/** A paint among what the snow gave: a drop of it. */
+function paintDrop({ hex, edge }: PaintCard): HTMLElement {
+  const drop = h('i', 'find paint-drop');
+  drop.style.background = `linear-gradient(115deg, ${hex} 35%, ${edge ?? hex})`;
+  return drop;
 }
 
 /** Scores of the medals of the snow mode, those that are reached lit. */
@@ -193,7 +201,7 @@ export class ResultsScreen implements Screen {
     const { duel } = hunt;
     const against = duel === undefined ? '' : points > duel ? t.snow.duel.won(formatInt(points - duel), formatInt(duel)) : points < duel ? t.snow.duel.lost(formatInt(duel - points), formatInt(duel)) : t.snow.duel.even;
     fill(this.left,
-      h('p', 'result-facts', h('span', null, t.modes.snow.name), h('span', null, t.snow.kinds[hunt.kind].name), today ? h('span', null, t.snow.today) : named('span', null, titleCase(r.trackName))),
+      h('p', 'result-facts', h('span', null, t.modes.snow.name), h('span', null, t.snow.kinds[hunt.kind].name), today ? h('span', null, dayName(today.day)) : named('span', null, titleCase(r.trackName))),
       h('p', 'hero hero-score', formatInt(points), h('small', null, t.pointsUnit)),
       h('p', 'result-time', formatTime(r.time), hunt.timeBonus > 0 && h('small', null, `${text.time} +${formatInt(hunt.timeBonus)}`)),
       (record || tomorrow) && h('p', 'result-best', record && h('span', null, record), tomorrow && h('span', null, t.snow.tomorrow, h('b', null, tomorrow))),
@@ -201,6 +209,9 @@ export class ResultsScreen implements Screen {
       h('div', 'award', medal && h('p', 'award-medal', h('i', `sun sun-${medal}`), t.medals[medal]), huntMedals(points)));
     fill(this.right);
     const fresh = new Set(hunt.fresh);
+    // Every meeting brings a paint of the garage nearer.
+    const paint = hunt.saola && this.shell.catalog.paints.find((p) => p.saola && p.saola >= meetings(this.shell.finds));
+    const met = meetings(this.shell.finds);
     const list = [...(hunt.saola ? [SAOLA_PAGE] : []), ...hunt.finds].sort((a, b) => Number(fresh.has(b)) - Number(fresh.has(a)));
     // What only this day holds still lies up there.
     const special = today && findOfDay(today.day);
@@ -208,7 +219,7 @@ export class ResultsScreen implements Screen {
     fill(this.found,
       today && h('div', 'found-tasks', h('p', 'found-title', t.snow.tasksRow, streakText(today.log) && h('b', null, streakText(today.log))), taskList(today.log, today.before)),
       h('p', 'found-title', list.length ? text.found : text.nothing),
-      h('div', 'found-list', ...list.map((id) => h('span', { class: 'found-item', 'data-fresh': fresh.has(id) },
+      h('div', 'found-list', paint && paint.saola === met && h('span', { class: 'found-item', 'data-fresh': true }, paintDrop(paint), h('span', null, t.snow.results.newPaint(say(paint.name))), h('b', null, t.snow.fresher)), ...list.map((id) => h('span', { class: 'found-item', 'data-fresh': fresh.has(id) },
         findPicture(id), h('span', null, t.finds[id].name), fresh.has(id) && h('b', null, t.snow.fresher))),
         left && h('span', { class: 'found-item', 'data-missing': true }, findPicture(special), h('span', null, t.snow.onlyToday))),
       this.board.el);
@@ -218,7 +229,7 @@ export class ResultsScreen implements Screen {
       stat(text.heaps, `${hunt.opened}/${hunt.heaps}`),
       stat(text.trails, `${hunt.trails}/${hunt.laid}`),
       stat(text.avalanche, hunt.avalanche === 'buried' ? text.buried : hunt.escapes > 1 ? `${text.escaped} ×${hunt.escapes}` : text.escaped, hunt.avalanche === 'escaped' && hunt.closest !== null ? `(${formatInt(hunt.closest)} m)` : ''),
-      stat(text.saola, hunt.saola ? text.met : text.unseen));
+      stat(text.saola, hunt.saola ? text.met : text.unseen, paint ? text.forPaint(met, paint.saola!) : ''));
     this.el.dataset.solo = '1';
     this.shell.card = hunt.card ? { card: hunt.card, hunt, code: duelOf(r, hunt) } : null;
     if (hunt.card) {

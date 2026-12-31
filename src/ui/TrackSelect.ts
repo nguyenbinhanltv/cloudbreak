@@ -14,6 +14,8 @@ import type { Screen, Shell } from './screen';
 import { Still } from './Still';
 import { streakText, taskList } from './TaskList';
 import { difficulties, MODES, RACE_MODES, type Medal } from './text';
+import { dayName } from './today';
+import { tetOf } from '../racing/tet';
 
 /** Medal times as three small suns. */
 export function medalTimes(medals: TrackCard['medals'], reached: number | null): HTMLElement {
@@ -221,6 +223,6 @@ export class SetupScreen implements Screen {
       h('p', 'row-note', t.snow.tasksNote));
     const best = this.shell.bestOfDay(today);
     const { name, about } = t.snow.kinds[kindOfDay(today)];
-    this.snow.setNote(`${name}. ${about} ${best !== null ? t.snow.todayBest(formatInt(best)) : t.snow.todayNote}`);
+    this.snow.setNote(`${tetOf(today) === null ? '' : `${dayName(today)}. `}${name}. ${about} ${best !== null ? t.snow.todayBest(formatInt(best)) : t.snow.todayNote}`);
   }
 }

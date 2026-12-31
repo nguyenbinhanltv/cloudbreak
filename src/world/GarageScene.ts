@@ -37,6 +37,7 @@ import type { GraphicsPreset } from '../config/GraphicsConfig';
 import { VEHICLES, type VehicleDims, type VehicleSpec } from '../config/VehicleConfig';
 import { WEATHERS, type WeatherPreset } from '../config/WeatherPresets';
 import type { AssetManager } from '../core/AssetManager';
+import { slimShadowMap } from '../core/shadowMap';
 import type { Renderer } from '../core/Renderer';
 import type { RoofHat } from '../effects/snow/RoofHat';
 import type { HatId } from '../racing/hats';
@@ -500,6 +501,7 @@ outgoingLight *= 1.0 - shade;
     sun.target.position.set(0.5, 0, 0.6);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
+    slimShadowMap(sun.shadow, 'door');
     sun.shadow.camera.near = 12;
     sun.shadow.camera.far = 46;
     sun.shadow.bias = -0.0004;
@@ -587,7 +589,7 @@ outgoingLight *= 1.0 - shade;
     view.render(this.scene, this.camera, dt, this.fx);
   }
 
-  /** While a race is on: gives back what the next look into the garage makes anew (35 MB of shadow map and mirror). */
+  /** While a race is on: gives back what the next look into the garage makes anew (22 MB of shadow map and mirror). */
   rest(): void {
     void this.settle();
     this.mirror.dispose();
@@ -595,7 +597,8 @@ outgoingLight *= 1.0 - shade;
       if (!(light instanceof SpotLight) || !light.shadow.map) continue;
       light.shadow.map.depthTexture?.dispose();
       light.shadow.map.dispose();
-      light.shadow.map = null;
+      // Not left to three.js, which would make the next one with colours. It weighs nothing until it is drawn into.
+      slimShadowMap(light.shadow, 'door');
     }
   }
 

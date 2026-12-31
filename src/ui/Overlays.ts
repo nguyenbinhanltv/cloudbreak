@@ -4,6 +4,16 @@ import { h, named, type Child } from './dom';
 import { formatDistance, formatTime, titleCase } from './format';
 import { play } from './motion';
 import { MODES } from './text';
+import { dayName } from './today';
+
+/** What kind of race this is, in a few words. A run in the snow goes by the name of its day, as on every other screen, and not by its sky. */
+export function raceFacts({ mode, season, opponents, difficulty, weatherId, kind, daily }: RaceConfig): string[] {
+  const facts = [t.modes[mode].name];
+  if (!MODES[mode].solo) facts.push(season ? t.season.round(season.round, season.rounds) : t.opponents(opponents), t.difficulty[difficulty]);
+  if (mode === 'snow' && kind) facts.push(t.snow.kinds[kind].name, ...(daily ? [dayName(daily)] : []));
+  else facts.push(t.weathers[weatherId] ?? '');
+  return facts;
+}
 
 /** Full-screen moments between the menus and the driving: the introduction, the countdown and the finish line. */
 export class Overlays {
@@ -23,16 +33,12 @@ export class Overlays {
 
   intro(track: TrackCard, config: RaceConfig): void {
     this.clear();
-    const { season } = config;
-    const facts = [t.modes[config.mode].name];
-    if (!MODES[config.mode].solo) facts.push(season ? t.season.round(season.round, season.rounds) : t.opponents(config.opponents), t.difficulty[config.difficulty]);
-    facts.push(t.weathers[config.weatherId] ?? '');
     this.showLower('lower-intro',
       h('p', { class: 'lower-region', lang: 'vi' }, track.region, h('span', null, formatDistance(track.length))),
       named('h1', null, titleCase(track.name)),
       h('i', 'ray'),
       h('p', 'lower-subtitle', say(track.subtitle)),
-      h('p', 'lower-facts', ...facts.map((fact) => h('span', null, fact))),
+      h('p', 'lower-facts', ...raceFacts(config).map((fact) => h('span', null, fact))),
     );
     // The game itself listens for the key, the button and the tap; this only says so.
     this.el.append(h('p', 'skip', h('kbd', 'only-keys', 'Enter'), h('kbd', 'only-pad', 'A'), h('span', 'only-touch', t.intro.skipTouch), h('span', 'not-touch', t.intro.skip)));

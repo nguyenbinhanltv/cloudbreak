@@ -134,7 +134,7 @@ export class RaceManager {
     // The player starts at the back of the grid: the race is about coming through.
     this.player = make(0, true, spec);
     const playerPaint = PAINTS.find((p) => p.id === config.paintId) ?? PAINTS[0];
-    const free = PAINTS.filter((p) => p.id !== playerPaint.id);
+    const free = PAINTS.filter((p) => p.id !== playerPaint.id && !p.saola);
     const drivers = mixField(shuffled(PERSONALITIES, random), spec);
     const forms = shuffled([...Array(rivals).keys()], random);
     const tempers: { vehicle: Vehicle; temper: Temper }[] = [];
@@ -174,6 +174,7 @@ export class RaceManager {
     }
     this.band = FEATURE_FLAGS.F04B_RUBBER_BAND && config.mode === 'quick' && tempers.length > 0 ? new Band(tempers, this.player, path.def.length) : null;
     this.hunt = config.mode === 'snow' ? new SnowHunt(path, this.gate, this.player, config.draw ?? 0, (s) => line.speedAt(s) * FAIR, Math.random, config.kind) : null;
+    if (this.hunt) this.hunt.tet = typeof config.tet === 'number';
     this.snapshot = {
       phase: 'intro', mode: config.mode, time: 0, bestTime: reference?.time ?? null, position: rivals + 1,
       racers: this.entries.map((e) => e.row), progress: 0, distance: 0, length: path.def.length, speedKmh: 0, gear: 1, rpm: 0,
