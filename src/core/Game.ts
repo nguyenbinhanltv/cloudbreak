@@ -122,8 +122,7 @@ export class Game {
   async start(): Promise<void> {
     const { renderer, assets, save } = this;
     this.garage = new GarageScene(renderer.gl, assets, renderer.quality);
-    await this.garage.load();
-    await this.showInGarage(this.config.vehicleId, this.config.paintId);
+    await Promise.all([this.garage.load(), this.showInGarage(this.config.vehicleId, this.config.paintId)]);
     renderer.onResize((w, h) => this.garage.resize(w, h));
     // Before the menu exists: its keys never reach a listener that was added later, and sound may only start from one.
     const unlock = (): void => void this.audio.unlock();
@@ -217,7 +216,11 @@ export class Game {
     });
     this.loop.start();
     // Fetched while the player looks at the menu. If that fails, the race asks again and says so.
-    setTimeout(() => void raceCode().catch(() => undefined), 1500);
+    setTimeout(() => {
+      const code = raceCode();
+      void code.then(({ bakeFxAhead }) => bakeFxAhead()).catch(() => undefined);
+      void code.catch(() => undefined).then(() => this.garage.settle());
+    }, 1500);
   }
 
   /** Buttons of a gamepad send no event that could start the sound. Whether they are allowed to is up to the browser. */

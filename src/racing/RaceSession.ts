@@ -27,6 +27,8 @@ import { GhostRecorder, GhostRun } from './Ghost';
 import { Photographer } from './Photographer';
 import { RaceManager } from './RaceManager';
 
+export { bakeFxAhead } from '../effects/fx-atlas';
+
 type Pair = [Vector3, Vector3];
 interface Body {
   key: string;

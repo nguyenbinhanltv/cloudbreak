@@ -82,6 +82,15 @@ export async function loadSurface(assets: AssetManager, name: SurfaceName, world
   return { albedo: albedo ?? plain.albedo, normal: normal ?? plain.normal, orm: orm ?? plain.orm };
 }
 
+/** The three pictures of loadSurface sooner and for a short time, see AssetManager.early. Null when loadSurface is the way to go. */
+export async function earlySurface(assets: AssetManager, name: SurfaceName): Promise<AsphaltTextures | null> {
+  const maps = ['albedo', 'normal', 'orm'].map((map) => assets.early(`textures/surfaces/${name}_${map}.webp`, { srgb: map === 'albedo' }));
+  const [albedo, normal, orm] = await Promise.all(maps);
+  if (albedo && normal && orm) return { albedo, normal, orm };
+  for (const t of [albedo, normal, orm]) t?.dispose();
+  return null;
+}
+
 function createPlainSurface(name: SurfaceName): { albedo: DataTexture; normal: DataTexture; orm: DataTexture } {
   const size = 256;
   const random = createRandom(name.length * 977);

@@ -24,7 +24,7 @@ import { CheckpointSystem } from './CheckpointSystem';
 import { OpponentAI, PERSONALITIES } from './OpponentAI';
 import { carFor, mixField } from './field';
 import { OvertakeSystem } from './OvertakeSystem';
-import { RacingLine } from './RacingLine';
+import { lineOf } from './RacingLine';
 import { SnowHunt } from './SnowHunt';
 
 const COUNTDOWN = 3;
@@ -122,8 +122,7 @@ export class RaceManager {
     // the same drivers faster.
     const draw = config.season?.seed ?? [...path.def.id].reduce((n, c) => Math.imul(n, 31) + c.charCodeAt(0), config.draw ?? 0) >>> 0;
     const random = createRandom(draw);
-    const line = new RacingLine(path, spec, soak);
-    const lines = new Map([[spec, line]]);
+    const line = lineOf(path, spec, soak);
     // The player starts at the back of the grid: the race is about coming through.
     this.player = make(0, true, spec);
     const playerPaint = PAINTS.find((p) => p.id === config.paintId) ?? PAINTS[0];
@@ -136,10 +135,8 @@ export class RaceManager {
       // Everybody drives what suits him.
       const rivalSpec = (rival && VEHICLES.find((v) => v.id === rival.vehicleId)) ?? carFor(personality.id);
       const vehicle = make(i + 1, false, rivalSpec);
-      let itsLine = lines.get(rivalSpec);
-      if (!itsLine) lines.set(rivalSpec, (itsLine = new RacingLine(path, rivalSpec, soak)));
       const ai = new OpponentAI({
-        vehicle, path, line: itsLine, difficulty: config.difficulty, seed: draw + i * 77,
+        vehicle, path, line: lineOf(path, rivalSpec, soak), difficulty: config.difficulty, seed: draw + i * 77,
         personality, form: forms[i] / Math.max(1, rivals - 1),
       });
       this.place(vehicle, i);

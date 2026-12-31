@@ -173,6 +173,20 @@ export class AssetManager {
     return copy ? this.compressed(copy, options) : this.finish(new Texture(await this.picture(path, options.flipY ?? false)), options);
   }
 
+  /**
+   * The WebP of a picture for which texture() would fetch a compressed copy: far fewer bytes and nothing to unpack, for whoever has
+   * to show something at once. It takes more memory on the graphics card, so nobody keeps it: the caller closes and disposes of it as
+   * soon as texture() has come. Null when there is no copy to wait for.
+   */
+  async early(path: string, options: TextureOptions = {}): Promise<Texture | null> {
+    if (!this.has(path) || !this.copyOf(path.replace(/\.\w+$/, ''))) return null;
+    try {
+      return this.finish(new Texture(await this.picture(path, false)), options);
+    } catch (error) {
+      return this.note(path, error);
+    }
+  }
+
   private compressed(copy: Unpacked, options: TextureOptions): Texture {
     return this.finish(new CompressedTexture(copy.levels, copy.levels[0].width, copy.levels[0].height, copy.format), options);
   }
