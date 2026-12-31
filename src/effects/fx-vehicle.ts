@@ -2,6 +2,7 @@ import { Vector3, Vector4 } from 'three';
 import type { VehicleDims, VehicleSpec } from '../config/VehicleConfig';
 import type { VehicleTelemetry } from '../core/types';
 import type { RoadPath } from '../world/RoadPath';
+import { FEATURE_FLAGS } from '../features/flags';
 import { AMBER, GOLD, Pulse, approach, clamp, mix, smoothstep } from './fx-common';
 import type { DebrisSystem } from './fx-debris';
 import type { FlameSystem } from './fx-flames';
@@ -391,16 +392,18 @@ export class VehicleEffects {
   private scrape(dt: number, car: VehicleTelemetry): void {
     const { fx } = this;
     const { halfWidth } = this.size;
-    const side = car.d > 0 ? 1 : -1;
+    // The body itself knows where it touches. Without that the nearer edge of the road has to do.
+    const exact = FEATURE_FLAGS.F02_TYRES_DAMAGE && car.rubRight !== 0;
+    const side = (exact ? car.rubRight : car.d) > 0 ? 1 : -1;
     const v = this.velocity;
     const force = clamp(car.scraping, 0, 1) * smoothstep(3, 14, car.speed);
     if (force < 0.02) return;
     this.scrapePulse.start((60 + 270 * force) * this.detail * fx.amount, dt);
     // The spot that touches wanders along the flank.
-    const contact = Math.sin(fx.time * 5.3 + this.seed) * 0.9 + Math.sin(fx.time * 12.7) * 0.35;
+    const contact = exact ? -car.rubAhead + Math.sin(fx.time * 12.7 + this.seed) * 0.12 : Math.sin(fx.time * 5.3 + this.seed) * 0.9 + Math.sin(fx.time * 12.7) * 0.35;
     for (let f = this.scrapePulse.next(); f >= 0; f = this.scrapePulse.next()) {
       const age = (1 - f) * dt;
-      const along = contact + rnd(-0.35, 0.35);
+      const along = contact + (exact ? rnd(-0.15, 0.15) : rnd(-0.35, 0.35));
       const x = car.position.x + right.x * side * halfWidth + back.x * along - v.x * age;
       const z = car.position.z + right.z * side * halfWidth + back.z * along - v.z * age;
       const share = rnd(0.5, 1);

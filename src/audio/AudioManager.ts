@@ -55,7 +55,7 @@ interface Race {
 }
 
 const REWARDS: Record<RewardKind, SoundName> = {
-  drift: 'drift', cleanExit: 'cleanExit', overtake: 'overtake', nearMiss: 'nearMiss', landing: 'landing', cleanLine: 'cleanLine',
+  drift: 'drift', cleanExit: 'cleanExit', overtake: 'overtake', nearMiss: 'nearMiss', landing: 'landing', cleanLine: 'cleanLine', slipstream: 'cleanLine',
 };
 const GESTURES = ['pointerup', 'touchend', 'click'] as const;
 type UiSound = 'move' | 'select' | 'back' | 'start';
@@ -588,8 +588,8 @@ export class AudioManager {
       case 'reward':
         if (mine) {
           const { kind } = payload as GameEventMap['reward'];
-          this.cue(REWARDS[kind], kind === 'cleanLine' ? -11 : -8, 3, 0.3);
-          if (kind === 'nearMiss' || kind === 'overtake') this.hit('pass', -10, null);
+          this.cue(REWARDS[kind], kind === 'cleanLine' || kind === 'slipstream' ? -11 : -8, 3, 0.3);
+          if (kind === 'nearMiss' || kind === 'overtake' || kind === 'slipstream') this.hit('pass', -10, null);
         }
         break;
       case 'collision':

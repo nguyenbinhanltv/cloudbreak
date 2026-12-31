@@ -4,6 +4,7 @@ import type { BoardPage } from '../host/Host';
 import { BOARD_ROWS, DIFFICULTIES, FLOW, PLAYABLE_MODES, SNOW_PLACE, TRACKS, buildCatalog, pathOf } from '../config/GameConfig';
 import type { GraphicsPreset } from '../config/GraphicsConfig';
 import { PAINTS, VEHICLES } from '../config/VehicleConfig';
+import { FEATURE_FLAGS } from '../features/flags';
 import { t } from '../i18n';
 import { Championship } from '../racing/Championship';
 import { findOfDay, SAOLA_PAGE } from '../racing/finds';
@@ -588,16 +589,25 @@ export class Game {
     const { session } = this;
     if (!session) return;
     if (this.stage === 'intro') {
-      if (action !== 'camera') this.toGrid();
+      if (action !== 'camera' && action !== 'line') this.toGrid();
       return;
     }
     if (this.stage !== 'race' || this.paused) return;
     if (action === 'pause') this.pause();
     else if (action === 'camera') session.chase.cycle();
+    else if (action === 'line') this.changeLine(session);
     else if (action === 'respawn') {
       session.race.respawnPlayer();
       this.ui.carReset();
     }
+  }
+
+  /** Stored a little later: writing the save takes longer than a picture. */
+  private changeLine(session: RaceSession): void {
+    if (!FEATURE_FLAGS.F03_RACING_LINE || session.race.hunt) return;
+    this.save.settings.racingLine = this.ui.nextLine();
+    this.save.later();
+    session.setSettings(this.save.settings);
   }
 
   applySettings(settings: Settings): void {

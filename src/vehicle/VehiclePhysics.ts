@@ -164,6 +164,16 @@ export class VehiclePhysics {
   slick = 0;
   mire = 0;
   shove = 0;
+  /**
+   * Written by the rules in src/features, 0 without them: change of the air drag (below 0 in the wake of another car),
+   * share of the grip that hot and worn tyres lack, and how far a bent wheel steers by itself, positive = right.
+   */
+  wind = 0;
+  worn = 0;
+  pull = 0;
+  /** Where the car last rubbed along something solid, metres ahead of the reference point and to the right of it. */
+  rubAhead = 0;
+  rubRight = 0;
   /** Wheels: road height under the contact patch, its position, gap below the tyre, rolling angle, sliding 0..1. */
   readonly wheelX = new Float64Array(4);
   readonly wheelY = new Float64Array(4);
@@ -239,6 +249,7 @@ export class VehiclePhysics {
     this.longAccel = this.latAccel = this.heaveAccel = 0;
     this.steer = this.throttle = this.brake = this.wheelAngle = 0;
     this.slick = this.mire = this.shove = 0;
+    this.wind = this.worn = this.pull = this.rubAhead = this.rubRight = 0;
     this.airTime = this.airDistance = this.touchdown = this.impact = this.bump = this.scraping = this.use = this.turnRate = this.stopped = this.peel = this.rubbing = this.shock = this.sideKept = 0;
     this.load = 1;
     this.driven = false;
@@ -267,7 +278,7 @@ export class VehiclePhysics {
   step(dt: number, input: DriverInput, drift: DriftSystem, nitro: NitroSystem, wetness: number): void {
     const vx = this.vx;
     const vz = this.vz;
-    this.steer += clamp(clamp(input.steer, -1, 1) - this.steer, -14 * dt, 14 * dt);
+    this.steer += clamp(clamp(input.steer + this.pull, -1, 1) - this.steer, -14 * dt, 14 * dt);
     this.shock = Math.max(0, this.shock - dt);
     this.sideKept = Math.max(0, this.sideKept - dt);
     this.throttle = this.shock > 0 ? 0 : nitro.level > 0 ? 1 : clamp(input.throttle, 0, 1);
@@ -292,7 +303,11 @@ export class VehiclePhysics {
     this.longAccel += (-ax * sin - az * cos - this.longAccel) * k;
     this.latAccel += (ax * cos - az * sin - this.latAccel) * k;
     this.scraping = Math.max(0, this.scraping - dt / 0.12);
-    if (this.contacts > 0) this.scraping = clamp(this.speed / 25 + this.impact / 12, 0.15, 1);
+    if (this.contacts > 0) {
+      this.scraping = clamp(this.speed / 25 + this.impact / 12, 0.15, 1);
+      this.rubAhead = -this.contact[0] * sin - this.contact[1] * cos;
+      this.rubRight = this.contact[0] * cos - this.contact[1] * sin;
+    }
     this.turnWheels(dt, drift);
   }
 
@@ -303,7 +318,7 @@ export class VehiclePhysics {
     const v = this.speed;
     const half = this.halfAt(this.s, this.d);
     const offRoad = clamp((Math.abs(this.d) + this.wheelR[1] - half) / 0.4, 0, 1);
-    this.grip = tyreGrip(t, v, wetness, this.load, this.path.lookup(this.path.snow, this.s)) * (1 - t.grip.shoulderLoss * offRoad) * (0.4 + 0.15 * this.wheelsDown) * (1 - this.slick);
+    this.grip = tyreGrip(t, v, wetness, this.load, this.path.lookup(this.path.snow, this.s)) * (1 - t.grip.shoulderLoss * offRoad) * (0.4 + 0.15 * this.wheelsDown) * (1 - this.slick) * (1 - this.worn);
 
     const reversing = this.forwardSpeed < -0.3;
     const thrust = this.thrust(dt, drift, nitro, offRoad, reversing);
@@ -326,7 +341,7 @@ export class VehiclePhysics {
     const slope = v > 0.5 ? (this.slopeF * vf + this.slopeR * this.lateralSpeed) / v : this.slopeF;
     const gravity = -GRAVITY * slope * (reversing ? -1 : 1);
     // Loose snow in front of the car: it has to be pushed away.
-    const resist = this.drag * v * v + (e.rolling + 0.6 * offRoad) * Math.min(1, v) + this.mire * (4 + 0.55 * v) * Math.min(1, v / 2);
+    const resist = this.drag * v * v * (1 + this.wind) + (e.rolling + 0.6 * offRoad) * Math.min(1, v) + this.mire * (4 + 0.55 * v) * Math.min(1, v / 2);
 
     if (reversing) {
       const push = this.brake * e.reverseAccel * clamp((e.reverseSpeed + vf) / 2, 0, 1);
@@ -441,7 +456,7 @@ export class VehiclePhysics {
     const turn = this.turnRate * dt;
     const c = Math.cos(turn);
     const n = Math.sin(turn);
-    const next = Math.max(0, v + (0.5 * nitro.thrust(v) - 0.6 * this.drag * v * v) * dt) / v;
+    const next = Math.max(0, v + (0.5 * nitro.thrust(v) - 0.6 * this.drag * v * v * (1 + this.wind)) * dt) / v;
     const vx = this.vx * c + this.vz * n;
     this.vz = (this.vz * c - this.vx * n) * next;
     this.vx = vx * next;

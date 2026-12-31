@@ -1,7 +1,7 @@
 import { gamepads } from './gamepads';
 import type { RawInput } from './types';
 
-export type InputAction = 'pause' | 'camera' | 'respawn' | 'skip' | 'photo';
+export type InputAction = 'pause' | 'camera' | 'respawn' | 'skip' | 'photo' | 'line';
 
 const KEYS: Record<string, 'up' | 'down' | 'left' | 'right' | 'drift' | 'nitro'> = {
   KeyW: 'up', ArrowUp: 'up',
@@ -11,7 +11,7 @@ const KEYS: Record<string, 'up' | 'down' | 'left' | 'right' | 'drift' | 'nitro'>
   Space: 'drift',
   ShiftLeft: 'nitro', ShiftRight: 'nitro',
 };
-const ACTIONS: Record<string, InputAction> = { Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyR: 'respawn', Enter: 'skip', KeyF: 'photo' };
+const ACTIONS: Record<string, InputAction> = { Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyR: 'respawn', Enter: 'skip', KeyF: 'photo', KeyL: 'line' };
 
 export function createRawInput(): RawInput {
   return { throttle: 0, brake: 0, steer: 0, analogSteer: false, drift: false, nitro: false };
@@ -149,6 +149,7 @@ export class InputManager {
       if (pressed(9)) this.fire('pause');
       if (pressed(3)) this.fire('camera');
       if (pressed(8)) this.fire('respawn');
+      if (pressed(12)) this.fire('line');
       if (pressed(0)) this.fire('skip');
       this.pads.set(pad.index, now);
     }

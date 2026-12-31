@@ -2,6 +2,7 @@
 import { VEHICLES, type VehicleSpec } from '../src/config/VehicleConfig';
 import { soakOf } from '../src/config/WeatherPresets';
 import type { Difficulty, DriverInput, EventSink, GameEventMap, GameEventName, RawInput } from '../src/core/types';
+import { RaceRules } from '../src/features/RaceRules';
 import { OpponentAI, PERSONALITIES } from '../src/racing/OpponentAI';
 import { OvertakeSystem } from '../src/racing/OvertakeSystem';
 import { RacingLine } from '../src/racing/RacingLine';
@@ -275,6 +276,7 @@ export class HeadlessRace {
   time = 0;
   private readonly cars: Vehicle[];
   private readonly overtakes: OvertakeSystem;
+  readonly rules: RaceRules | null;
   private readonly waiting: number[] = [];
   /** Where each car comes to rest after the finish line. */
   private readonly stops: number[] = [];
@@ -310,6 +312,7 @@ export class HeadlessRace {
     }
     this.cars = this.entries.map((e) => e.car);
     this.overtakes = new OvertakeSystem(events);
+    this.rules = RaceRules.of(events, this.cars.length);
   }
 
   /** Runs until everybody has finished or `limit` seconds are over. */
@@ -336,6 +339,7 @@ export class HeadlessRace {
       e.car.step(DT, input);
     });
     resolveVehicleCollisions(this.cars, this.events);
+    this.rules?.update(DT, this.cars, this.cars);
     this.overtakes.update(DT, this.cars);
     this.entries.forEach((e, i) => {
       const { s, speed } = e.car.physics;

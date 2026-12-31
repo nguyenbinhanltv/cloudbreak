@@ -22,6 +22,8 @@ export const CHASE = {
   fovCruise: 52,
   fovFast: 62,
   fovBoost: 66,
+  /** More of it in the wake of another car. */
+  fovDraft: 1.8,
   /** km/h between which the field of view opens. */
   fovFrom: 70,
   fovTo: 235,
@@ -40,6 +42,8 @@ const AIR_BACK = 0.9;
  */
 export class ChaseCamera {
   mode: CameraMode = 'near';
+  /** 0..1 how deep the car is in the wake of another one: the view opens a little. */
+  draft = 0;
   /** Where the road disappears on screen, 0..1, for peripheral blur. */
   readonly focus = new Vector2(0.5, 0.5);
 
@@ -153,7 +157,7 @@ export class ChaseCamera {
     const distanceTarget =
       (base.distance + extraReach(t.spec.dims)) * c.distance - fast * 0.12 + boost * 0.28 * this.calm + clamp(t.longAccel, -14, 14) * 0.022 * this.calm;
     const sideTarget = t.drifting ? clamp(-t.slipAngle * 1.5, -0.62, 0.62) : clamp(-t.latAccel * 0.012, -0.22, 0.22);
-    const fovTarget = (CHASE.fovCruise + (CHASE.fovFast - CHASE.fovCruise) * fast + (CHASE.fovBoost - CHASE.fovFast) * boost) * c.fov;
+    const fovTarget = (CHASE.fovCruise + (CHASE.fovFast - CHASE.fovCruise) * fast + (CHASE.fovBoost - CHASE.fovFast) * boost + CHASE.fovDraft * this.draft * this.calm) * c.fov;
     const rollTarget = clamp(path.lookup(path.bank, t.s) * 0.22 * along + t.latAccel * 0.00045, -0.022, 0.022) * this.calm;
 
     if (this.fresh) {

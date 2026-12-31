@@ -15,6 +15,7 @@ import type { Renderer } from '../core/Renderer';
 import { showUnseen } from '../core/unseen';
 import type { DayRun, GameEventMap, GameEventName, HuntResults, Postcard, RaceConfig, RawInput, Settings, TrackRecord, VehicleId, VehicleTelemetry } from '../core/types';
 import { EffectsSystem, type EffectsFrame } from '../effects/EffectsSystem';
+import { SessionFeatures } from '../features/SessionFeatures';
 import { RoofHat } from '../effects/snow/RoofHat';
 import { SnowScene } from '../effects/snow/SnowScene';
 import { mirrorBox } from '../ui/mirrorBox';
@@ -49,6 +50,8 @@ export class RaceSession {
   photo: PhotoCamera | null = null;
 
   private readonly effects: EffectsSystem;
+  /** What src/features adds to the picture. */
+  private readonly features: SessionFeatures;
   private readonly bodies = new Map<VehicleId, Body>();
   private readonly exhausts = new Map<VehicleId, Pair>();
   private readonly taillights = new Map<VehicleId, Pair>();
@@ -89,6 +92,7 @@ export class RaceSession {
     this.cinematic = new CinematicCamera(this.camera, path);
     this.effects = new EffectsSystem({ scene: this.scene, path, quality, wind: world.wind });
     this.scene.add(this.camera);
+    this.features = new SessionFeatures({ scene: this.scene, camera: this.camera, path, effects: this.effects, chase: this.chase }, settings);
     this.effectsFrame = {
       camera: this.camera, vehicles: this.vehicles, player: null as unknown as VehicleTelemetry, exhausts: this.exhausts,
       taillights: this.taillights, sunDirection: this.environment.weather.sunDirection, rain: 0, snow: 0, gale: 0, canopy: 0, reducedMotion: false, mirror: null,
@@ -123,7 +127,8 @@ export class RaceSession {
     this.race?.dispose();
     this.closePhoto();
     this.effects.reset();
-    this.race = new RaceManager(this.path, this.events, config, this.settings, best, soakOf(config.weatherId, this.world.weather));
+    const soak = soakOf(config.weatherId, this.world.weather);
+    this.race = new RaceManager(this.path, this.events, config, this.settings, best, soak);
     const { entries } = this.race;
     const wanted = new Set(entries.map((e) => e.vehicle.id));
     for (const [id, body] of this.bodies) {
@@ -166,6 +171,7 @@ export class RaceSession {
       this.snow = new SnowScene(this.scene, this.path, this.effects.shared, { heaps: level === 'low' ? 1 : 2 }, (x, z) => this.environment.groundAt(x, z));
     }
     this.dress();
+    this.features.start(this.race, soak);
     this.photographer = this.race.hunt && new Photographer(this.race.hunt, this.path);
     this.subject = null;
     this.glass = 0;
@@ -249,6 +255,7 @@ export class RaceSession {
   setSettings(settings: Settings): void {
     this.settings = settings;
     this.chase.setSettings(settings);
+    this.features.setSettings(settings);
     this.race?.setSettings(settings);
   }
 
@@ -366,11 +373,13 @@ export class RaceSession {
     if (this.hat?.mesh.parent) this.hat.update(dt, me);
     if (race.hunt && dt > 0) this.chase.rumble(Math.max(race.hunt.snapshot.danger, 0.8 * race.hunt.tremor), dt);
 
+    this.features.update(dt, race, scripted || this.photo !== null);
+
     if (dt > 0 && !scripted && !this.photo) this.subject = this.photographer?.due(dt, me.s) ?? this.subject;
 
     const fast = smoothstep(90, 250, me.speed * 3.6);
     const { fx } = this;
-    fx.speed = scripted || this.photo ? 0 : fast;
+    fx.speed = scripted || this.photo ? 0 : Math.min(1, fast + 0.25 * this.effects.rush);
     fx.boost = scripted || this.photo ? 0 : fx.boost + (me.boostLevel / 3 - fx.boost) * Math.min(1, dt * 7);
     fx.focus.copy(this.chase.focus);
     fx.reducedMotion = reduced;
@@ -441,6 +450,7 @@ export class RaceSession {
     this.snow?.dispose();
     this.hat?.dispose();
     this.renderer.putCameraAway();
+    this.features.dispose();
     this.effects.dispose();
     this.environment.dispose();
     for (const off of this.offs) off();

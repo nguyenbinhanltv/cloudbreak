@@ -93,13 +93,16 @@ export interface VehicleTelemetry {
   aero: number;
   /** 0..1 contact with a barrier this frame. */
   scraping: number;
+  /** The spot of the body that touches it, or touched it last: metres ahead of `position` and to the right of it. */
+  rubAhead: number;
+  rubRight: number;
   surface: SurfaceKind;
   /** 0..1 water on the road under the car. */
   wetness: number;
   readonly wheels: readonly [WheelTelemetry, WheelTelemetry, WheelTelemetry, WheelTelemetry];
 }
 
-export type RewardKind = 'drift' | 'cleanExit' | 'overtake' | 'nearMiss' | 'landing' | 'cleanLine';
+export type RewardKind = 'drift' | 'cleanExit' | 'overtake' | 'nearMiss' | 'landing' | 'cleanLine' | 'slipstream';
 
 /** What a heap of snow in the snow mode can hide. */
 export type PileKind = 'gift' | 'gold' | 'boost' | 'ice' | 'rock';
@@ -271,6 +274,16 @@ export interface Postcard {
   picture: HTMLCanvasElement;
 }
 
+/** How the player's car is doing under the rules of src/features. All 0..1. */
+export interface CarCondition {
+  /** How deep it is in the wake of another car. */
+  tow: number;
+  /** Heat of the tyres in the order of the wheels, and how worn they are on average. */
+  readonly heat: Float32Array;
+  wear: number;
+  damage: number;
+}
+
 /** Everything the HUD draws, refreshed every frame. */
 export interface RaceSnapshot {
   phase: RacePhase;
@@ -299,6 +312,8 @@ export interface RaceSnapshot {
   driftTarget: number | null;
   /** Snow mode only. */
   hunt: HuntSnapshot | null;
+  /** Null where these rules do not count. */
+  condition: CarCondition | null;
   wrongWay: boolean;
 }
 
@@ -335,6 +350,8 @@ export interface RaceResults {
   }[];
 }
 
+export type RacingLineHelp = 'off' | 'brake' | 'full';
+
 export interface Settings {
   language: Language;
   quality: QualityLevel | 'auto';
@@ -351,6 +368,8 @@ export interface Settings {
   reducedMotion: boolean | null;
   /** Lines that explain something while driving, until it is known. */
   lessons: boolean;
+  /** The quick line painted on the road ahead: only where to brake, all of it, or nothing. */
+  racingLine: RacingLineHelp;
   controls: {
     autoAccelerate: boolean;
     /** 0..1 steering help near the road edge; never takes over. */

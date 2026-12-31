@@ -55,6 +55,8 @@ export class EffectsSystem {
   private readonly eyeBefore = new Vector3();
   private readonly eyeVelocity = new Vector3();
   private readonly speedFrame: SpeedFrame;
+  /** See SpeedFrame. */
+  rush = 0;
   private started = false;
   private sun: DirectionalLight | null = null;
   private readonly ambient: Light[] = [];
@@ -93,6 +95,7 @@ export class EffectsSystem {
       vehicles: [],
       player: null as unknown as VehicleTelemetry,
       boost: 0,
+      rush: 0,
       rain: 0,
       snow: 0,
       gale: 0,
@@ -182,6 +185,7 @@ export class EffectsSystem {
     s.vehicles = frame.vehicles;
     s.player = frame.player;
     s.boost = this.cars.get(frame.player.id)?.boost ?? 0;
+    s.rush = this.rush;
     s.rain = frame.rain;
     s.snow = frame.snow;
     s.gale = frame.gale;

@@ -81,6 +81,7 @@ export const en = {
     nearMiss: 'Close pass',
     landing: 'Clean jump',
     cleanLine: 'Clean line',
+    slipstream: 'Slipstream',
   },
   /** The snow mode. */
   snow: {
@@ -320,6 +321,12 @@ export const en = {
     notSaved: 'This browser does not store your progress: records, season and settings are lost when you close the page.',
   },
   /** The first two explain drift and boost and come before everything else until the player has drifted. */
+  /** Tips about what src/features adds. They come after the others, as long as it is switched on. */
+  featureTips: {
+    slipstream: 'Tuck in right behind another car: the hole it leaves in the air makes you faster and fills your boost.',
+    tyres: 'Long drifts and hard stops heat the tires. Once they are too hot they grip less, so give them a straight to cool down.',
+    line: 'Want arrows on the road that show where to brake? Press L, up on the D-pad, or turn on Racing line in Settings.',
+  },
   tips: [
     'Hold drift while you steer into a bend at speed. It fills your boost.',
     'Hold boost on a full meter to climb from Breakaway to Windrunner to Limit Break.',
@@ -346,6 +353,7 @@ export const en = {
     /** {key} is the key or button for it. */
     howToDrift: 'Hold {key} as you steer into the bend: drifting fills your boost.',
     padLost: 'Gamepad disconnected',
+    line: (help: string): string => `Racing line: ${help}`,
     slow: 'The picture stutters on this device.',
     slowSwitch: (level: string): string => `Switch graphics to ${level}`,
     padUnknown: 'This browser does not know the buttons of your gamepad. If it has an Xbox mode, try that one.',
@@ -451,6 +459,8 @@ export const en = {
     twoFingers: 'Two fingers to pan',
   },
 
+  /** What the arrows on the road show. */
+  lineHelp: { brake: 'Braking only', full: 'Full' },
   settings: {
     groups: 'Settings groups',
     picture: 'Display',
@@ -474,6 +484,8 @@ export const en = {
     autoGas: 'Automatic gas',
     lessons: 'Driving hints',
     lessonsNote: 'Turn off and on again to see them from the beginning.',
+    racingLine: 'Racing line',
+    racingLineNote: 'Arrows on the road ahead: green fits, yellow means lift, red means brake.',
     steerAssist: 'Steering assist',
     touch: 'Touch buttons',
     touchAlways: 'Always show',
@@ -492,6 +504,8 @@ export const en = {
     view: 'Change view',
     respawn: 'Reset car',
     photo: 'Photo mode',
+    line: 'Racing line',
+    padUp: 'D-pad up',
     pause: 'Pause',
     leftStick: 'Left stick',
     rightStick: 'Right stick',

@@ -10,7 +10,7 @@ import type { HatId } from '../racing/hats';
 import type { Duel } from '../racing/duel';
 import { dayOf } from '../racing/SnowHunt';
 import type {
-  DayLog, GameCatalog, GameEventMap, GameEventName, GameMode, QualityLevel, RaceConfig, RaceResults, RaceSnapshot, RawInput, Settings, TrackCard, TrackRecord,
+  DayLog, GameCatalog, GameEventMap, GameEventName, GameMode, QualityLevel, RaceConfig, RaceResults, RaceSnapshot, RacingLineHelp, RawInput, Settings, TrackCard, TrackRecord,
 } from '../core/types';
 import { AlbumScreen } from './AlbumScreen';
 import { CeremonyScreen } from './CeremonyScreen';
@@ -35,7 +35,7 @@ import { PostcardScreen } from './PostcardScreen';
 import type { Screen, ScreenName, Shell } from './screen';
 import { SeasonScreen } from './SeasonScreen';
 import { SettingsScreen } from './SettingsPanel';
-import { bindings, MODES } from './text';
+import { bindings, LINE_HELPS, MODES } from './text';
 import { TouchControls } from './TouchControls';
 import { SetupScreen, TracksScreen } from './TrackSelect';
 
@@ -548,6 +548,14 @@ export class UIManager {
     this.setHud(false);
     this.screens.results.show(results);
     this.open('results');
+  }
+
+  /** The key for the line on the road: off, only where to brake, all of it. Returns what it is now. */
+  nextLine(): RacingLineHelp {
+    const next = LINE_HELPS[(LINE_HELPS.indexOf(this.settings.racingLine) + 1) % LINE_HELPS.length];
+    this.settings.racingLine = next;
+    this.say(t.race.line(next === 'off' ? t.common.off : t.lineHelp[next]));
+    return next;
   }
 
   /** The car was put back on the road. */

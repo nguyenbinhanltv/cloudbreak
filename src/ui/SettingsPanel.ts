@@ -6,7 +6,8 @@ import { ChoiceRow, heading, RadioGroup, SliderRow } from './controls';
 import { h } from './dom';
 import { motion } from './motion';
 import type { Screen, Shell } from './screen';
-import { bindings, onOff, qualities } from './text';
+import { FEATURE_FLAGS } from '../features/flags';
+import { bindings, lineHelps, onOff, qualities } from './text';
 
 const percent = (v: number): string => `${Math.round(v * 100)}%`;
 
@@ -151,6 +152,7 @@ export class SettingsScreen implements Screen {
     return h('div', 'rows',
       this.choice(t.settings.autoGas, onOff(), () => this.shell.autoAccelerates(), (_, v) => this.shell.setAutoAccelerate(v)),
       this.choice(t.settings.lessons, onOff(), (s) => s.lessons, (s, v) => (s.lessons = v), t.settings.lessonsNote),
+      FEATURE_FLAGS.F03_RACING_LINE && this.choice(t.settings.racingLine, lineHelps(), (s) => s.racingLine, (s, v) => (s.racingLine = v), t.settings.racingLineNote),
       this.slider(t.settings.steerAssist, 0, 1, (s) => s.controls.steerAssist, (s, v) => (s.controls.steerAssist = v)),
       this.choice<boolean | null>(t.settings.touch, [{ value: null, label: t.common.auto }, { value: true, label: t.settings.touchAlways }, { value: false, label: t.settings.touchNever }],
         (s) => s.controls.touch, (s, v) => (s.controls.touch = v)),

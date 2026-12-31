@@ -9,6 +9,6 @@ export function restingTelemetry(spec: VehicleSpec, steerAngle = 0): VehicleTele
     spec, id: -1, isPlayer: true, position: new Vector3(), quaternion: new Quaternion(), velocity: new Vector3(), s: 0, d: 0, speed: 0,
     forwardSpeed: 0, lateralSpeed: 0, slipAngle: 0, yawRate: 0, steerAngle, longAccel: 0, latAccel: 0, throttle: 0, brake: 0,
     rpm: 0, gear: 0, grounded: true, airTime: 0, drifting: false, driftDistance: 0, energy: 0, boostLevel: 0, bodyRoll: 0, bodyPitch: 0,
-    bodyHeave: 0, aero: 0.35, scraping: 0, surface: 'asphalt', wetness: 0, wheels: [wheel(), wheel(), wheel(), wheel()],
+    bodyHeave: 0, aero: 0.35, scraping: 0, rubAhead: 0, rubRight: 0, surface: 'asphalt', wetness: 0, wheels: [wheel(), wheel(), wheel(), wheel()],
   };
 }

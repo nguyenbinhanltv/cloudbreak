@@ -1,0 +1,90 @@
+import type { PerspectiveCamera, Scene } from 'three';
+import type { ChaseCamera } from '../camera/ChaseCamera';
+import type { Settings } from '../core/types';
+import type { EffectsSystem } from '../effects/EffectsSystem';
+import type { RaceManager } from '../racing/RaceManager';
+import type { RoadPath } from '../world/RoadPath';
+import { FEATURE_FLAGS } from './flags';
+import { LineRibbon } from './racing-line/LineRibbon';
+import { TowLook } from './slipstream/TowLook';
+import { TyreSmoke } from './tyres/TyreSmoke';
+
+/** What a feature finds in a loaded track. */
+export interface Place {
+  scene: Scene;
+  camera: PerspectiveCamera;
+  path: RoadPath;
+  effects: EffectsSystem;
+  chase: ChaseCamera;
+}
+
+/** The part of a feature that is seen. It is built once with the track and stays for all races on it. */
+export interface SessionFeature {
+  /** A fresh race is on the grid. `soak`: how wet the day is, see soakOf(). */
+  start(race: RaceManager, soak: number): void;
+  /**
+   * Every frame, after everything else has moved. `dt` is 0 while paused; `aside`: the camera shows something else than the
+   * drive, a scripted shot or a photo. Nothing may be allocated in here.
+   */
+  update(dt: number, race: RaceManager, aside: boolean): void;
+  setSettings?(settings: Settings): void;
+  dispose(): void;
+}
+
+/** Runs the features of one session. One that fails is taken out, and the race goes on without it. */
+export class SessionFeatures {
+  private readonly list: SessionFeature[] = [];
+
+  constructor(place: Place, settings: Settings) {
+    if (FEATURE_FLAGS.F01_SLIPSTREAM) this.add(() => new TowLook(place));
+    if (FEATURE_FLAGS.F02_TYRES_DAMAGE) this.add(() => new TyreSmoke(place));
+    if (FEATURE_FLAGS.F03_RACING_LINE) this.add(() => new LineRibbon(place, settings));
+  }
+
+  start(race: RaceManager, soak: number): void {
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      try {
+        this.list[i].start(race, soak);
+      } catch (error) {
+        this.drop(i, error);
+      }
+    }
+  }
+
+  update(dt: number, race: RaceManager, aside: boolean): void {
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      try {
+        this.list[i].update(dt, race, aside);
+      } catch (error) {
+        this.drop(i, error);
+      }
+    }
+  }
+
+  setSettings(settings: Settings): void {
+    for (const feature of this.list) feature.setSettings?.(settings);
+  }
+
+  dispose(): void {
+    for (const feature of this.list) feature.dispose();
+    this.list.length = 0;
+  }
+
+  private add(build: () => SessionFeature): void {
+    try {
+      this.list.push(build());
+    } catch (error) {
+      console.error('A feature could not be built', error);
+    }
+  }
+
+  private drop(index: number, error: unknown): void {
+    const [feature] = this.list.splice(index, 1);
+    console.error('A feature is off until the track is loaded again', error);
+    try {
+      feature.dispose();
+    } catch {
+      // It is out already.
+    }
+  }
+}

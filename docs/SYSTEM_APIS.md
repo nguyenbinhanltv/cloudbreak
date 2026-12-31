@@ -120,6 +120,23 @@ his choice or else that of the operating system.
   stopped may get going at once.
 - **A ramp** lifts a car only as fast as it rises in the direction of travel. Its flanks throw nobody higher than the way over the front.
 
+## Added features — `src/features/*`
+
+Each has a switch in `src/features/flags.ts`, and `?f01=0&f03=1` in the address sets it for one visit. With its switch off, a feature is not built and
+no rule of it counts; with all of them off, a race ends to the last digit as it did before they existed.
+
+- **Rules** (`RaceRules.ts`) run in the fixed step, after the cars have moved and hit each other, for the player and the rivals alike, and only in races
+  against others: a time trial, a drift, a snow or a free drive stays as it was, and with it every record and ghost. They reach the car through three
+  numbers of `VehiclePhysics` that are 0 otherwise: `wind` (share of the drag added or taken off), `worn` (share of the grip that is gone) and
+  `pull` (steering). They must come to the same result at 1/60 s as at 1/120 s, because of `settle()`. A rule that throws is dropped for the race.
+- **What is seen** (`SessionFeatures.ts`) is built once with the track, gets `start` for every race and `update` for every frame, allocates nothing there,
+  and is disposed of with the track. One that throws is taken out, and the game goes on.
+- **Slipstream:** up to 17 % less drag right behind another car, fading out at 26 m between the bumpers, and up to 14 energy for the boost, a store that refills slowly.
+- **Tires and damage:** a tire that slides or brakes for long gets hot (above 0.55 it loses up to 8 % of its grip, cool again within seconds) and wears
+  (up to 3.5 % by the end). A hard hit costs up to 8 % more drag until the finish, and one against a wall pulls the steering for some seconds.
+- **Racing line:** the same `RacingLine` the rivals drive by, for the car of the player and the weather of the day, painted on the road ahead. Off until
+  the player wants it (L, up on the D-pad, or the settings).
+
 ## Pages and the Back button — `src/core/Game.ts`, `src/core/BackButton.ts`
 
 The browser's Back does what Escape does: a page back, pause, go on. `BackButton` keeps as many entries in the browser's history as there are steps to go

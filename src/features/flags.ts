@@ -1,0 +1,22 @@
+/**
+ * One switch for each feature that was added to the finished game. With a switch off, the game drives, looks and sounds as
+ * it did before that feature: nothing of it is built, and no rule of it counts.
+ */
+export const FEATURE_FLAGS = {
+  /** The wake of another car: less drag, and energy for the boost. */
+  F01_SLIPSTREAM: true,
+  /** Heat and wear of the tyres, soft damage, sparks where the car really touches. */
+  F02_TYRES_DAMAGE: true,
+  /** The quick line on the road ahead, coloured by how the speed fits what comes. */
+  F03_RACING_LINE: true,
+};
+
+export type FeatureFlag = keyof typeof FEATURE_FLAGS;
+
+/** For one visit the address can set them: `?f01=0&f03=1`. Nothing of it is stored. */
+export function readFlags(query: URLSearchParams, flags: Record<FeatureFlag, boolean> = FEATURE_FLAGS): void {
+  for (const flag of Object.keys(flags) as FeatureFlag[]) {
+    const value = query.get(flag.slice(0, 3).toLowerCase());
+    if (value === '0' || value === '1') flags[flag] = value === '1';
+  }
+}

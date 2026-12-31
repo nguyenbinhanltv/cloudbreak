@@ -16,6 +16,7 @@ import type {
   Settings,
   TrackRecord,
 } from '../core/types';
+import { RaceRules } from '../features/RaceRules';
 import { overlaps, resolveVehicleCollisions, Vehicle } from '../vehicle/Vehicle';
 import { VehicleController } from '../vehicle/VehicleController';
 import type { RoadPath } from '../world/RoadPath';
@@ -83,6 +84,8 @@ export class RaceManager {
   readonly snapshot: RaceSnapshot;
   /** The snow mode: heaps, trails and the avalanche. */
   readonly hunt: SnowHunt | null;
+  /** What src/features adds to the driving, null where nobody else drives. */
+  readonly rules: RaceRules | null;
 
   private readonly gate: Gate;
   private readonly controller: VehicleController;
@@ -153,12 +156,14 @@ export class RaceManager {
     const reference = config.mode === 'drift' || config.mode === 'snow' ? null : best;
     this.checkpoints = new CheckpointSystem(path, this.gate, reference);
     this.overtakes = new OvertakeSystem(this.gate);
+    this.rules = RaceRules.of(this.gate, this.cars.length);
     this.hunt = config.mode === 'snow' ? new SnowHunt(path, this.gate, this.player, config.draw ?? 0, (s) => line.speedAt(s) * FAIR, Math.random, config.kind) : null;
     this.snapshot = {
       phase: 'intro', mode: config.mode, time: 0, bestTime: reference?.time ?? null, position: rivals + 1,
       racers: this.entries.map((e) => e.row), progress: 0, distance: 0, length: path.def.length, speedKmh: 0, gear: 1, rpm: 0,
       energy: START_ENERGY, boostLevel: 0, boostReady: 0, drifting: false, driftDistance: 0, driftAngle: 0, driftScore: 0,
-      driftTarget: config.mode === 'drift' ? path.def.driftTarget : null, hunt: this.hunt?.snapshot ?? null, wrongWay: false,
+      driftTarget: config.mode === 'drift' ? path.def.driftTarget : null, hunt: this.hunt?.snapshot ?? null,
+      condition: this.rules?.condition() ?? null, wrongWay: false,
     };
     this.watch(events);
     this.rank(false);
@@ -240,6 +245,7 @@ export class RaceManager {
     }
     resolveVehicleCollisions(this.colliding, this.gate);
     if (!racing) return;
+    this.rules?.update(dt, this.cars, this.colliding, this.phase === 'racing');
 
     const { length, checkpoints } = this.path.def;
     const sprint = checkpoints[checkpoints.length - 1] ?? 0;
@@ -366,6 +372,7 @@ export class RaceManager {
     s.driftAngle = Math.abs(t.slipAngle) * DEG;
     s.driftScore = Math.round(this.stats.score + this.liveDrift);
     s.wrongWay = this.checkpoints.wrongWay;
+    if (s.condition) this.rules!.report(this.player.id, s.condition);
   }
 
   /** Plays the rest of the race without showing it, so that every rival gets a real finishing time. */

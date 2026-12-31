@@ -1,4 +1,5 @@
 import type { BoostLevel, GameEventMap, GameEventName, GameMode, RaceSnapshot, RacerSnapshot, RewardKind } from '../core/types';
+import { ConditionHUD } from '../features/hud/ConditionHUD';
 import type { HatId } from '../racing/hats';
 import { fill, h, svg, uid } from './dom';
 import { Digits } from './digits';
@@ -40,6 +41,7 @@ function rewardDetail(kind: RewardKind, value: number): string {
     case 'drift': return `${formatInt(value)} m`;
     case 'cleanExit':
     case 'cleanLine': return `${formatInt(value)} km/h`;
+    case 'slipstream':
     case 'landing': return t.seconds(formatDecimal(value));
     case 'nearMiss': return `${formatDecimal(Math.max(0.1, value))} m`;
     default: return '';
@@ -68,6 +70,7 @@ export class RaceHUD {
   readonly el: HTMLElement;
   readonly map = new Minimap();
   private readonly snow = new SnowHUD();
+  private readonly condition = new ConditionHUD();
 
   private readonly place = new Digits('00');
   private readonly placeOf = document.createTextNode('');
@@ -158,7 +161,7 @@ export class RaceHUD {
     this.cluster = h('div', 'cluster',
       this.feed,
       h('div', 'dial', drift, this.gearEl, h('span', 'speed', this.speed.el), h('small', 'unit', 'km/h')),
-      h('div', 'boost', h('div', 'boost-head', h('span', 'boost-label', this.boostLabel), this.boostNameEl), beam.el),
+      h('div', 'boost', h('div', 'boost-head', h('span', 'boost-label', this.boostLabel), this.condition.tow, this.boostNameEl), beam.el),
     );
     this.el = h('div', { class: 'hud', 'aria-hidden': 'true' },
       this.snow.front,
@@ -168,6 +171,7 @@ export class RaceHUD {
         h('div', 'standing standing-score', this.score.el, h('small', null, this.scoreOf), this.snow.multiplier),
         this.snow.corner,
         h('div', 'progress', this.track, h('span', 'progress-left', this.toGo.el, ' km')),
+        this.condition.car,
       ),
       h('div', 'hud-right', h('div', 'clock', this.clock.el), this.bestEl, this.map.el),
       this.cluster,
@@ -224,6 +228,7 @@ export class RaceHUD {
     this.cluster.dataset.drift = '';
     this.setWrong(false);
     this.snow.restart();
+    this.condition.restart();
     this.map.restart();
     this.map.resize();
   }
@@ -291,6 +296,7 @@ export class RaceHUD {
     for (let i = 0; i < racers.length; i++) this.ticks[i].transform(shift(racers[i].distance / length));
 
     this.updateDrift(s, dt);
+    this.condition.update(s.condition, dt);
     if (s.wrongWay !== this.shownWrong) this.setWrong(s.wrongWay);
     if (this.player) this.map.draw(this.player, racers, length, s.speedKmh, dt);
 

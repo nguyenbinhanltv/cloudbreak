@@ -73,6 +73,7 @@ export const vi: Messages = {
     nearMiss: 'Vượt sát',
     landing: 'Bay đẹp',
     cleanLine: 'Giữ line',
+    slipstream: 'Hút gió',
   },
   snow: {
     row: 'Lớp tuyết',
@@ -308,6 +309,11 @@ export const vi: Messages = {
     sound: 'Nhấn một phím hoặc nhấp chuột một lần để bật âm thanh.',
     notSaved: 'Trình duyệt này không lưu được tiến trình: kỷ lục, mùa giải và cài đặt sẽ mất khi bạn đóng trang.',
   },
+  featureTips: {
+    slipstream: 'Bám sát ngay sau xe khác: khoảng gió nó để lại giúp xe bạn chạy nhanh hơn và nạp thêm đà.',
+    tyres: 'Drift dài và phanh gấp làm nóng lốp. Lốp quá nóng thì bám đường kém, hãy để nó nguội bớt trên đoạn thẳng.',
+    line: 'Muốn thấy mũi tên trên đường chỉ chỗ cần phanh? Bấm L, D-pad lên, hoặc bật Vạch lái trong Cài đặt.',
+  },
   tips: [
     'Giữ nút drift khi đánh lái vào cua ở tốc độ cao. Drift giúp nạp đà.',
     'Khi đà đầy, giữ nút tăng đà để đi từ Bứt Tốc lên Vượt Gió rồi Phá Giới Hạn.',
@@ -331,6 +337,7 @@ export const vi: Messages = {
     turn: 'Xoay ngang máy để chơi',
     widen: 'Hãy mở rộng cửa sổ để chơi',
     howToDrift: 'Giữ {key} khi đánh lái vào cua: drift giúp nạp đà.',
+    line: (help) => `Vạch lái: ${help}`,
     slow: 'Hình đang bị giật trên máy này.',
     slowSwitch: (level) => `Chuyển đồ họa sang mức ${level}`,
     padLost: 'Tay cầm đã ngắt kết nối',
@@ -433,6 +440,7 @@ export const vi: Messages = {
     twoFingers: 'Kéo hai ngón để dời khung',
   },
 
+  lineHelp: { brake: 'Chỉ báo phanh', full: 'Đầy đủ' },
   settings: {
     groups: 'Các mục cài đặt',
     picture: 'Hiển thị',
@@ -456,6 +464,8 @@ export const vi: Messages = {
     autoGas: 'Tự động lên ga',
     lessons: 'Chỉ dẫn khi lái',
     lessonsNote: 'Tắt rồi bật lại để xem lại từ đầu.',
+    racingLine: 'Vạch lái',
+    racingLineNote: 'Mũi tên trên mặt đường phía trước: xanh là vừa, vàng thì nhả ga, đỏ thì phanh.',
     steerAssist: 'Hỗ trợ đánh lái',
     touch: 'Nút cảm ứng',
     touchAlways: 'Luôn hiện',
@@ -474,6 +484,8 @@ export const vi: Messages = {
     view: 'Đổi góc nhìn',
     respawn: 'Đưa xe về đường',
     photo: 'Chụp ảnh',
+    line: 'Vạch lái',
+    padUp: 'D-pad lên',
     pause: 'Tạm dừng',
     leftStick: 'Cần trái',
     rightStick: 'Cần phải',

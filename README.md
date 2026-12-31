@@ -150,11 +150,14 @@ They are named after animals of Vietnam, and each has a body, an engine sound an
 | Change view | C | Y |
 | Reset car | R | Back |
 | Photo mode | F | |
+| Racing line: off, braking only, full | L | D-pad up |
 | Pause | Esc, P | Start |
 
 On a phone, turn the device sideways. The touch buttons appear by themselves. You can set their opacity and an automatic gas pedal in **Settings**. A **Reset car** button appears when the car is stuck or faces the wrong way.
 
-**Drift:** above roughly 60 to 75 km/h, depending on the car, steer and hold Space. **Boost** fills up with drifts and clean exits from them, overtakes, close passes, straight landings and clean lines. On a full meter, hold Shift to climb from *Breakaway* to *Windrunner* to *Limit Break*.
+**Drift:** above roughly 60 to 75 km/h, depending on the car, steer and hold Space. **Boost** fills up with drifts and clean exits from them, overtakes, close passes, straight landings, clean lines and the wake of another car. On a full meter, hold Shift to climb from *Breakaway* to *Windrunner* to *Limit Break*.
+
+**In a race against others** the air behind a car makes you faster, tires that slide and brake without a rest get hot and lose grip, and hard hits cost a little top speed until the finish. A small picture of the car shows up when something is wrong with it.
 
 ## Run it
 
