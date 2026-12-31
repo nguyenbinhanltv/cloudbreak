@@ -13,6 +13,7 @@ import {
 } from 'three';
 import type { GraphicsPreset } from '../config/GraphicsConfig';
 import { WEATHERS, weatherOf, type WeatherPreset } from '../config/WeatherPresets';
+import { slimShadowMap } from '../core/shadowMap';
 import { AIR_BANKS } from './shaders/air';
 import { Air, installAtmosphere, type StandingMist } from './atmosphere';
 import { CloudSea } from './CloudSea';
@@ -104,6 +105,7 @@ export class WeatherSystem {
     const { shadow } = this.sun;
     this.sun.castShadow = true;
     shadow.mapSize.setScalar(quality.shadowMapSize);
+    slimShadowMap(shadow, 'sun');
     shadow.camera.near = 1;
     shadow.camera.far = SHADOW_DEPTH;
     this.dome = new SkyDome(renderer, quality, this.air, plan.horizon ?? COAST);
