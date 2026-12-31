@@ -1,4 +1,5 @@
 import type { PaintCard, VehicleCard } from '../core/types';
+import { FEATURE_FLAGS } from '../features/flags';
 import { say, t } from '../i18n';
 import { meetings, paintOpen } from '../racing/finds';
 import { HATS, type HatId } from '../racing/hats';
@@ -184,6 +185,14 @@ class StatTable {
   }
 }
 
+/** To the page where the car is set up. */
+const tuneButton = (shell: Shell): HTMLElement | null => {
+  if (!FEATURE_FLAGS.F07_SETUP) return null;
+  const el = button(t.tune.title, () => shell.open('tune'));
+  el.classList.add('to-tune');
+  return el;
+};
+
 /** "Choose car": list, figures and paint. The car itself stands in the live garage on the right. */
 export class VehiclesScreen implements Screen {
   readonly el: HTMLElement;
@@ -204,7 +213,7 @@ export class VehiclesScreen implements Screen {
         this.cars.el,
         h('div', { class: 'car-card', 'aria-live': 'polite' }, this.name, this.tagline),
         this.stats.el, this.paints.el),
-      h('div', 'actions', this.done),
+      h('div', 'actions', this.done, tuneButton(shell)),
     );
   }
 
@@ -254,7 +263,7 @@ export class GarageScreen implements Screen {
     this.paints = new PaintPicker(shell);
     this.hats = new HatPicker(shell);
     this.el = h('section', { class: 'page page-garage', 'aria-label': t.cars.garage },
-      heading(t.cars.garage, () => shell.back()),
+      heading(t.cars.garage, () => shell.back(), tuneButton(shell)),
       h('footer', 'garage-foot',
         h('div', 'garage-car', this.cars.el, h('div', { class: 'car-card', 'aria-live': 'polite' }, this.name, this.tagline)),
         h('div', 'garage-looks', this.hats.el, this.paints.el)),

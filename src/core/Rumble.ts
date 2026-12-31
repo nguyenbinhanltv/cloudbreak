@@ -10,6 +10,16 @@ const FELT = 0.12;
 const STEP = 0.09;
 const LASTS = 190;
 
+/** Weaker than this is not felt, only heard. */
+const LEAST = 0.02;
+
+/** The heavy motor in one grip and the light one in the other, 0..1. */
+export interface Shake {
+  strong: number;
+  weak: number;
+}
+const STILL: Readonly<Shake> = { strong: 0, weak: 0 };
+
 /** Some gamepads refuse, and a browser may forbid it inside a frame. The race goes on without. */
 function quietly(ask: () => Promise<unknown>): void {
   try {
@@ -29,6 +39,9 @@ export class Rumble {
   private force = 0;
   private shaking: GamepadHapticActuator | null = null;
   private phoned = false;
+  /** Read at once by the browser, so one of it is enough. */
+  private readonly effect = { duration: 0, strongMagnitude: 0, weakMagnitude: 0 };
+  private readonly send = (): Promise<unknown> => this.shaking!.playEffect('dual-rumble', this.effect);
 
   constructor(private readonly phone: { buzz(touch: Touch): void; hush(): void }, private readonly pad: () => Gamepad | null) {}
 
@@ -46,17 +59,27 @@ export class Rumble {
     this.force = strong;
   }
 
-  /** Every frame of a race. `near`: 0..1, how close it is. */
-  update(dt: number, near: number): void {
+  /** A blow of a certain strength, for motors only. One that is still going on and harder comes first. */
+  strike(strong: number, weak: number, ms: number): void {
+    const motors = this.on && (this.knocked <= 0 || strong > this.force) ? this.motors() : null;
+    if (!motors) return;
+    this.play(motors, strong, weak, ms);
+    this.knocked = ms / 1000;
+    this.force = strong;
+  }
+
+  /** Every frame of a race. `near`: 0..1, how close it is. `road`: what lasts below the wheels, for motors only. */
+  update(dt: number, near: number, road: Readonly<Shake> = STILL): void {
     this.wait -= dt;
     this.knocked -= dt;
-    if (!this.on || near < FELT || this.wait > 0) return;
+    const felt = near >= FELT;
+    if (!this.on || this.wait > 0 || (!felt && road.strong < LEAST && road.weak < LEAST)) return;
     const motors = this.motors();
     if (motors) {
       this.wait = STEP;
-      const strong = 0.7 * near * near;
-      if (this.knocked <= 0 || strong > this.force) this.play(motors, strong, 0.35 * near, LASTS);
-    } else {
+      const strong = Math.max(felt ? 0.7 * near * near : 0, road.strong);
+      if (this.knocked <= 0 || strong > this.force) this.play(motors, strong, Math.max(felt ? 0.35 * near : 0, road.weak), LASTS);
+    } else if (felt) {
       // A phone can only knock: a heart that beats faster and harder.
       this.wait = 0.95 - 0.6 * near;
       this.phoned = true;
@@ -79,8 +102,12 @@ export class Rumble {
     return (this.pad()?.vibrationActuator as GamepadHapticActuator | null | undefined) ?? null;
   }
 
-  private play(motors: GamepadHapticActuator, strongMagnitude: number, weakMagnitude: number, duration: number): void {
+  private play(motors: GamepadHapticActuator, strong: number, weak: number, ms: number): void {
+    const { effect } = this;
     this.shaking = motors;
-    quietly(() => motors.playEffect('dual-rumble', { duration, strongMagnitude, weakMagnitude }));
+    effect.strongMagnitude = strong;
+    effect.weakMagnitude = weak;
+    effect.duration = ms;
+    quietly(this.send);
   }
 }

@@ -1,4 +1,5 @@
 import type { Difficulty, TrackCard } from '../core/types';
+import { JOBS, type Job } from '../features/service/Service';
 import { say, t } from '../i18n';
 import { PLAYER, pointsOf, type SeasonRecord } from '../racing/Championship';
 import { button, ChoiceRow, heading, strokes } from './controls';
@@ -142,6 +143,7 @@ export class SeasonScreen implements Screen {
               fact(t.season.yourCar, named('span', null, this.carName()))),
           ]
         : [h('div', 'track-head', h('h3', null, t.season.over), h('p', 'track-subtitle', t.season.overText))]),
+      this.crew(),
       latest && note(next ? t.season.mayRepeat : t.season.mayRepeatLast));
 
     const after = championship.table();
@@ -158,6 +160,22 @@ export class SeasonScreen implements Screen {
           if (championship.finish()) this.shell.open('podium');
         }, { kind: 'primary', sound: 'start' });
     fill(this.actions, this.primary, latest && button(t.season.repeat(titleCase(this.track(latest.trackId).name)), () => actions.startSeasonRace(), { sound: 'start' }), next && this.changeCar());
+  }
+
+  /** What the crew leaves out before the next race. */
+  private crew(): HTMLElement | null {
+    const { championship } = this.shell;
+    const { crew } = championship;
+    if (!crew) return null;
+    const { wear, damage } = crew.car;
+    const percent: Record<Job, number> = { tyres: Math.round(wear * 100), body: Math.round(damage * 100), boost: 0 };
+    // The last choice would reach the points table on the smallest phones.
+    const tight = window.matchMedia('(max-height: 656px) and (max-width: 660px)').matches ? 1 : 0;
+    const row = new ChoiceRow({
+      label: t.season.crew, value: crew.skip, options: JOBS.map((value) => ({ value, label: t.season.jobs[value](percent[value])[tight] })),
+      note: t.season.crewNote, change: (job) => championship.leaveOut(job),
+    });
+    return h('div', 'rows season-crew', row.el);
   }
 
   private changeCar(): HTMLButtonElement {

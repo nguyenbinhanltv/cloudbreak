@@ -73,7 +73,7 @@ export class Vehicle {
       spec: o.spec, id: o.id, isPlayer: o.isPlayer, position: new Vector3(), quaternion: new Quaternion(), velocity: new Vector3(),
       s: 0, d: 0, speed: 0, forwardSpeed: 0, lateralSpeed: 0, slipAngle: 0, yawRate: 0, steerAngle: 0, longAccel: 0, latAccel: 0,
       throttle: 0, brake: 0, rpm: 0, gear: 0, grounded: true, airTime: 0, drifting: false, driftDistance: 0, energy: 0, boostLevel: 0,
-      bodyRoll: 0, bodyPitch: 0, bodyHeave: 0, aero: 0, scraping: 0, surface: 'asphalt', wetness: 0,
+      bodyRoll: 0, bodyPitch: 0, bodyHeave: 0, aero: 0, scraping: 0, rubAhead: 0, rubRight: 0, surface: 'asphalt', wetness: 0,
       wheels: [wheel(), wheel(), wheel(), wheel()],
     };
     this.reset(0, 0);
@@ -173,6 +173,8 @@ export class Vehicle {
     t.driftDistance = this.drift.distance;
     t.boostLevel = this.nitro.level;
     t.surface = car.surface;
+    t.rubAhead = car.rubAhead;
+    t.rubRight = car.rubRight;
     for (let i = 0, o = WHEEL; i < 4; i++, o += WHEEL_SIZE) {
       const w = t.wheels[i];
       w.position.set(now[o], now[o + 1], now[o + 2]);

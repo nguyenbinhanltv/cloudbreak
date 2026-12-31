@@ -1,4 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
+import { MARK } from '../features/ghost/pack';
+import { readRun, type Doings, type Recording } from '../features/ghost/RunRecorder';
 
 /** Seconds between two stored poses. */
 const STEP = 0.1;
@@ -44,26 +46,44 @@ const c = new Vector3();
 const d = new Vector3();
 const next = new Quaternion();
 
+/** The recordings of GhostRecorder. */
+function readPoses(text: string): Recording | null {
+  const bytes = Uint8Array.from(atob(text), (ch) => ch.charCodeAt(0));
+  const count = Math.floor(bytes.length / BYTES);
+  if (count < 4 || bytes.length % BYTES) return null;
+  const view = new DataView(bytes.buffer);
+  for (let i = 0; i < count; i++) for (let k = 0; k < 12; k += 4) if (!Number.isFinite(view.getFloat32(i * BYTES + k))) return null;
+  return {
+    count,
+    place: (i, out) => out.set(view.getFloat32(i * BYTES), view.getFloat32(i * BYTES + 4), view.getFloat32(i * BYTES + 8)),
+    attitude(i, out) {
+      const at = i * BYTES + 12;
+      return out.set(view.getInt16(at), view.getInt16(at + 2), view.getInt16(at + 4), view.getInt16(at + 6)).normalize();
+    },
+  };
+}
+
 /** Plays a recorded run back at any moment of the race clock. */
 export class GhostRun {
-  private constructor(
-    private readonly view: DataView,
-    private readonly count: number,
-  ) {}
+  /** Seconds between two poses. */
+  readonly step = STEP;
 
-  /** Null when there is no recording or it cannot be read. */
+  private constructor(private readonly recording: Recording) {}
+
+  /** Null when there is no recording or it cannot be read. Both kinds are read, whichever is written at present. */
   static decode(text: string | undefined): GhostRun | null {
     if (!text) return null;
     try {
-      const bytes = Uint8Array.from(atob(text), (ch) => ch.charCodeAt(0));
-      const count = Math.floor(bytes.length / BYTES);
-      if (count < 4 || bytes.length % BYTES) return null;
-      const view = new DataView(bytes.buffer);
-      for (let i = 0; i < count; i++) for (let k = 0; k < 12; k += 4) if (!Number.isFinite(view.getFloat32(i * BYTES + k))) return null;
-      return new GhostRun(view, count);
+      const recording = text.startsWith(MARK) ? readRun(text) : readPoses(text);
+      return recording && new GhostRun(recording);
     } catch {
       return null;
     }
+  }
+
+  /** Number of poses. */
+  get count(): number {
+    return this.recording.count;
   }
 
   /** Seconds covered. */
@@ -71,15 +91,15 @@ export class GhostRun {
     return (this.count - 1) * STEP;
   }
 
-  private place(i: number, out: Vector3): Vector3 {
-    const at = Math.min(this.count - 1, Math.max(0, i)) * BYTES;
-    return out.set(this.view.getFloat32(at), this.view.getFloat32(at + 4), this.view.getFloat32(at + 8));
+  place(i: number, out: Vector3): Vector3 {
+    return this.recording.place(Math.min(this.count - 1, Math.max(0, i)), out);
   }
 
-  private attitude(i: number, out: Quaternion): Quaternion {
-    const at = Math.min(this.count - 1, i) * BYTES + 12;
-    const { view } = this;
-    return out.set(view.getInt16(at), view.getInt16(at + 2), view.getInt16(at + 4), view.getInt16(at + 6)).normalize();
+  /** What the car did at `time` besides driving. False when nobody wrote it down. */
+  doings(time: number, out: Doings): boolean {
+    if (!this.recording.doings) return false;
+    this.recording.doings(Math.min(this.count - 1, Math.max(0, Math.round(time / STEP))), out);
+    return true;
   }
 
   /** The pose at `time`, held before the start and after the end. Returns the speed in m/s. */
@@ -99,7 +119,7 @@ export class GhostRun {
       .addScaledVector(b, 1.5 * f3 - 2.5 * f2 + 1)
       .addScaledVector(c, -1.5 * f3 + 2 * f2 + 0.5 * f)
       .addScaledVector(d, 0.5 * f3 - 0.5 * f2);
-    this.attitude(i, quaternion).slerp(this.attitude(i + 1, next), f);
+    this.recording.attitude(i, quaternion).slerp(this.recording.attitude(Math.min(this.count - 1, i + 1), next), f);
     return u <= 0 || u >= this.count - 1 ? 0 : b.distanceTo(c) / STEP;
   }
 }

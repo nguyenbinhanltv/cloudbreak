@@ -45,6 +45,8 @@ export class FakeCar implements VehicleTelemetry {
   bodyHeave = 0;
   aero = 0;
   scraping = 0;
+  rubAhead = 0;
+  rubRight = 0;
   surface: SurfaceKind = 'asphalt';
   wetness = 0.25;
   readonly wheels = [wheel(), wheel(), wheel(), wheel()] as const;

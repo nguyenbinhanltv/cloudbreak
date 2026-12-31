@@ -85,7 +85,8 @@ export class VehicleModel {
 
 ```ts
 export class GhostRecorder {}        // sample(...) during the run (10 Hz, 20 bytes a pose), encode() -> text for the save
-export class GhostRun {}             // decode(text), at(time), duration
+export class RunRecorder {}          // src/features/ghost: the same in about 4 bytes a pose, with steering, brakes, boost and drift
+export class GhostRun {}             // decode(text) of either kind, at(time), doings(time), duration
 export class GhostCar {}             // the best run as a car of light; fades out within 5 to 16 m of the player
 ```
 
@@ -120,6 +121,56 @@ his choice or else that of the operating system.
   along the walls than with the brakes; `tests/driving/walls.test.ts` drives every car over every road to make sure. A car that has nearly
   stopped may get going at once.
 - **A ramp** lifts a car only as fast as it rises in the direction of travel. Its flanks throw nobody higher than the way over the front.
+
+## Added features — `src/features/*`
+
+Each has a switch in `src/features/flags.ts`, and `?f01=0&f03=1` in the address sets it for one visit. With its switch off, a feature is not built and
+no rule of it counts; with all of them off, a race ends to the last digit as it did before they existed.
+
+- **Rules** (`RaceRules.ts`) run in the fixed step, after the cars have moved and hit each other, for the player and the rivals alike, and only in races
+  against others: a time trial, a drift, a snow or a free drive stays as it was, and with it every record and ghost. They reach the car through three
+  numbers of `VehiclePhysics` that are 0 otherwise: `wind` (share of the drag added or taken off), `worn` (share of the grip that is gone) and
+  `pull` (steering). They must come to the same result at 1/60 s as at 1/120 s, because of `settle()`. A rule that throws is dropped for the race.
+- **What is seen** (`SessionFeatures.ts`) is built once with the track, gets `start` for every race and `update` for every frame, allocates nothing there,
+  and is disposed of with the track. One that throws is taken out, and the game goes on.
+- **Slipstream:** up to 17 % less drag right behind another car, fading out at 26 m between the bumpers, and up to 14 energy for the boost, a store that refills slowly.
+- **Tires and damage:** a tire that slides or brakes for long gets hot (above 0.55 it loses up to 8 % of its grip, cool again within seconds) and wears
+  (up to 3.5 % by the end). A hard hit costs up to 8 % more drag until the finish, and one against a wall pulls the steering for some seconds.
+- **Rivals** (`rivals/Temper.ts`): with somebody close behind for some seconds a driver now and then brakes too late for a bend and runs wide, one to four
+  times a race in the whole field, the aggressive ones most often. Drivers who attack brake later where they can pass. Both only change how much of the
+  tires is used, and the balance of the levels stayed where it was. `rivals/Band.ts` is a rubber band for quick races. It breaks the rule above that nobody's
+  speed is changed in a race, so its switch is off.
+- **Service** (`service/Service.ts`): between two races of a season the crew has time for two of three jobs (tires, body, boost charge). `Championship` keeps
+  the state of all cars with each race, so a race that is driven again starts with the same car. Nothing makes a car better than new: records stay comparable.
+- **Time trial** (`ghost/`): runs are packed with an arithmetic coder into a seventh of the room, and the ghost shows its brakes and its boost. Old
+  recordings are still read. The gap to the best run stands in the corner all the time, compared at the same place of the road.
+- **Car setup** (`setup/`): four dials of five places for each car, rims and a livery, stored under `vetnang.setup.v1`. `tuned(spec, setup)` makes a copy of
+  the car with other numbers, and is the very same object while every dial stands in the middle. A dial at its end moves a lap by less than a hundredth, less
+  than the choice of the car, so records keep one table. The field of rivals is drawn by the car as it left the works. On the snow, which is the same for
+  everybody, only the looks count. The livery is drawn by the paint, and by the parts where they are painted, from where a point lies on the car, and rims
+  are a row in the table of the parts: neither needs a picture or a draw call, and choosing another compiles nothing.
+- **Weather that changes** (`dynamic-weather/`): two more weathers with ids of their own, `coming-rain` and `nightfall`, each made of two of the common
+  ones (`changes.ts`). A `Forecast` knows only the race clock and the draw of the race, so everybody drives in the same rain and a restart begins under the
+  first sky. The world is loaded with both: `WeatherSystem.follow(forecast)` blends their numbers in place, the dome holds two skies, and `EnvironmentMix`
+  mixes the pictures of what is mirrored, one side of the cube a frame. Sun direction, clouds, banks, shade and the number of lights are those of the first
+  weather from start to end, because they are part of every shader: nothing is compiled in a race. `RoadWeather` makes the road wet for all cars alike,
+  and rivals slow down for it as much as it costs.
+- **Driving data** (`telemetry/`): pedals, wheel, revs and forces in the lower left corner, fed with `RaceManager.dash` instead of the snapshot, and the time
+  of every stretch between two checkpoints. All that moves is a transform out of a table. Off until the player wants it (T or the settings), and never
+  shown while the touch buttons are there.
+- **Replay** (`replay/`): `Recording` keeps thirty pictures a second of all cars, about a megabyte for each car and at most the last four minutes, in
+  arrays that are taken once for a track and written over by the next race. `PoseCodec` packs one car into 134 bytes; between two pictures the way
+  is bent by their velocities, which stays within three centimeters of what was driven. In the stage `replay` the physics rests, and `Replay` writes the
+  recorded state into the same telemetry that picture and sound read in a race, so models, smoke, tracks and engines need nothing of their own. What
+  happened goes straight to them and never over the `EventBus`, where it would count again. `findPost` looks for a place beside the road that sees the car
+  for the longest stretch: the line of sight has to stay over the road, where no rock stands. Such a camera is on the road like any other, so the tables
+  of `ChunkManager` hold for it. No replay of the snow, whose heaps no recording of cars brings back, nor of a free drive, which has no end.
+- **Feedback** (`feedback/`): `CarFeel` adds road, tyres, gears and boost to `src/core/Rumble.ts`, for gamepads only. That one is the single way to the
+  hands: `knock` for what everybody feels, a phone as well, `strike` for a blow with motors, `update` for what lasts, eleven times a second at most.
+  `RoadFeel` gives the view a twitch where a wheel hits an edge. `BackfireFlames` borrows the flames of the boost for a gear change and for the gas
+  let go, in `SessionFeature.light`, which runs just before the effects are drawn.
+- **Racing line:** the same `RacingLine` the rivals drive by, for the car of the player and the weather of the day, painted on the road ahead. Off until
+  the player wants it (L, up on the D-pad, or the settings).
 
 ## Pages and the Back button — `src/core/Game.ts`, `src/core/BackButton.ts`
 
@@ -240,9 +291,10 @@ export interface UIActions {
   pageOpened(): void;                                         // one more page to go back from
   previewVehicle(vehicleId: string, paintId: string): void;   // the 3D garage behind the menu shows this car
   showWinner(vehicleId: string, paintHex: string): void;      // any car in any colour, for the ceremony
-  setGarage(pose: 'menu' | 'cars' | 'garage' | 'podium'): void;   // where the garage camera stands; 'podium' brings the trophy
+  setGarage(pose: 'menu' | 'cars' | 'tune' | 'garage' | 'podium'): void;   // where the garage camera stands; 'podium' brings the trophy
   applySettings(settings: Settings): void;
   photoMode(on: boolean): void; capturePhoto(): void;
+  hasReplay(): boolean; openReplay(): ReplayControls | null; closeReplay(): void;   // from the results
   uiSound(kind: 'move' | 'select' | 'back' | 'start'): void;
 }
 export class UIManager {
@@ -253,7 +305,7 @@ export class UIManager {
   showRaceIntro(track: TrackCard, config: RaceConfig): void;   // lower-third during the cinematic
   showHUD(): void; hideHUD(): void;
   setMinimap(road: MapRoad): void;                         // world x, z along the centreline, and whether legs are stacked
-  updateHUD(snapshot: RaceSnapshot, dt: number): void;     // every frame; must not allocate or touch layout needlessly
+  updateHUD(snapshot: RaceSnapshot, dt: number, dash?: Dash): void;   // every frame; must not allocate or touch layout needlessly
   onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K]): void;
   showPause(): void; hidePause(): void;
   readonly depth: number; goBack(): boolean;               // pages below the open one; the same as Escape, false on the main menu

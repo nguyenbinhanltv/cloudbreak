@@ -146,6 +146,8 @@ export interface SpeedFrame {
   player: VehicleTelemetry;
   /** Player's boost, 0..3, smoothed. */
   boost: number;
+  /** 0..1 the wake of another car: its air rushes past, however fast the player is. */
+  rush: number;
   rain: number;
   /** Snowflakes in the air, 0..1. It never rains at the same time. */
   snow: number;
@@ -251,7 +253,7 @@ export class SpeedEffects {
     // 190 km/h is 52.8 m/s.
     const fast = smoothstep(51, 72, speed);
     const third = smoothstep(2.1, 3, f.boost);
-    const streaks = calm ? 0 : Math.max(fast * (0.85 + 0.1 * Math.min(2, f.boost)), third * 1.1 * smoothstep(30, 55, speed));
+    const streaks = calm ? 0 : Math.max(fast * (0.85 + 0.1 * Math.min(2, f.boost)), third * 1.1 * smoothstep(30, 55, speed), f.rush * 0.75 * smoothstep(25, 45, speed));
     const motes = calm ? 0 : (0.3 + 0.5 * f.canopy) * (1 - 0.65 * smoothstep(15, 60, speed)) * (1 - Math.min(1, falling * 2));
     this.amount.set(streaks, third * 0.92 + 0.3 * smoothstep(1, 2, f.boost), motes, falling);
 

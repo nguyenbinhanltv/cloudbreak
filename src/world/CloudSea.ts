@@ -156,6 +156,16 @@ export class CloudSea {
     this.quad.frustumCulled = false;
   }
 
+  /** Shares of the light of sun and sky that this layer takes. */
+  private shares: readonly [sun: number, sky: number] = [1, 1 / Math.PI];
+
+  /** Another light on the same clouds. */
+  setLight(sun: Vector3, sky: Vector3): void {
+    const { uSunLight, uSkyLight } = this.march.uniforms;
+    (uSunLight.value as Vector3).copy(sun).multiplyScalar(this.shares[0]);
+    (uSkyLight.value as Vector3).copy(sky).multiplyScalar(this.shares[1]);
+  }
+
   /** Bakes what never changes (once) and takes over a layer and the light of its weather. */
   async load(layer: CloudLayer, light: CloudLight): Promise<void> {
     if (!this.baked) {
@@ -194,8 +204,8 @@ export class CloudSea {
     const lowest = layer.depth === null ? -layer.relief * 2.2 - 6 / layer.density : -layer.depth - highest * 0.4 - 24;
     u.uLayer = { value: new Vector4(layer.top, depth, layer.cover, layer.relief) };
     (u.uReach.value as Vector4).set(highest, lowest, light.close * 1.25, 0);
-    (u.uSunLight.value as Vector3).set(...light.sun).multiplyScalar(layer.light?.sun ?? 1);
-    (u.uSkyLight.value as Vector3).set(...light.sky).multiplyScalar((layer.light?.sky ?? 1) / Math.PI);
+    this.shares = [layer.light?.sun ?? 1, (layer.light?.sky ?? 1) / Math.PI];
+    this.setLight(new Vector3(...light.sun), new Vector3(...light.sky));
     (u.uBody.value as Vector3).set(layer.density, layer.clear, 0);
     u.uBank.value = layer.cover < 1 ? 1 : 0;
     this.air.setClouds({

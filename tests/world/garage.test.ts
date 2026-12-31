@@ -11,7 +11,7 @@ const cars = vi.hoisted(() => ({ gone: [] as string[], root: (): unknown => null
 vi.mock('../../src/vehicle/VehicleModel', () => ({
   VehicleModel: {
     load: async (_: unknown, { modelPath }: { modelPath: string }) => ({
-      root: cars.root(), whole: true, setHeadlights: () => undefined, setPaint: () => undefined, update: () => undefined,
+      root: cars.root(), whole: true, setHeadlights: () => undefined, setPaint: () => undefined, setLooks: () => undefined, update: () => undefined,
       dispose: () => void cars.gone.push(modelPath),
     }),
   },

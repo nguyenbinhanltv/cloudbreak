@@ -172,6 +172,15 @@ export class SliderRow {
     this.show();
   }
 
+  /** Other ends than those it was built with. */
+  setRange(min: number, max: number): void {
+    this.o.min = min;
+    this.o.max = max;
+    this.input.min = String(min);
+    this.input.max = String(max);
+    this.show();
+  }
+
   private show(): void {
     const value = this.input.valueAsNumber;
     const text = this.o.format(value);

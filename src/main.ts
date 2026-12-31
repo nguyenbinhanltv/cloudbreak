@@ -1,6 +1,7 @@
 import host from 'virtual:host';
 import { Game } from './core/Game';
 import { SaveData } from './core/SaveData';
+import { readFlags } from './features/flags';
 import { language, setLanguage, t } from './i18n';
 import { en } from './i18n/en';
 import { vi } from './i18n/vi';
@@ -40,7 +41,9 @@ async function boot(): Promise<void> {
     return;
   }
   try {
-    const debug = new URLSearchParams(location.search).has('debug');
+    const query = new URLSearchParams(location.search);
+    const debug = query.has('debug');
+    readFlags(query);
     const game = new Game(canvas, ui, save, debug);
     let lost = false;
     canvas.addEventListener('webglcontextlost', (event) => {

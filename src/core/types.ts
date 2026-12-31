@@ -9,6 +9,8 @@
 import type { BoardPage } from '../host/Host';
 import type { Quaternion, Vector3 } from 'three';
 import type { VehicleSpec } from '../config/VehicleConfig';
+import type { CarStart, Worn } from '../features/service/Service';
+import type { CarSetup } from '../features/setup/setup';
 import type { Language, LocalText } from '../i18n';
 import type { DayTask } from '../racing/dayTasks';
 import type { HatId } from '../racing/hats';
@@ -93,13 +95,16 @@ export interface VehicleTelemetry {
   aero: number;
   /** 0..1 contact with a barrier this frame. */
   scraping: number;
+  /** The spot of the body that touches it, or touched it last: metres ahead of `position` and to the right of it. */
+  rubAhead: number;
+  rubRight: number;
   surface: SurfaceKind;
   /** 0..1 water on the road under the car. */
   wetness: number;
   readonly wheels: readonly [WheelTelemetry, WheelTelemetry, WheelTelemetry, WheelTelemetry];
 }
 
-export type RewardKind = 'drift' | 'cleanExit' | 'overtake' | 'nearMiss' | 'landing' | 'cleanLine';
+export type RewardKind = 'drift' | 'cleanExit' | 'overtake' | 'nearMiss' | 'landing' | 'cleanLine' | 'slipstream';
 
 /** What a heap of snow in the snow mode can hide. */
 export type PileKind = 'gift' | 'gold' | 'boost' | 'ice' | 'rock';
@@ -109,6 +114,8 @@ export interface GameEventMap {
   'race:start': { time: number };
   checkpoint: { index: number; total: number; time: number; /** Against the personal best, seconds. */ delta: number | null };
   zone: { id: string; name: LocalText };
+  /** The first drops of a rain that comes up during the race; `time` of the race clock. */
+  rain: { time: number };
   position: { position: number; previous: number };
   wrongWay: { active: boolean };
   finish: { vehicle: VehicleId; time: number; position: number };
@@ -162,6 +169,8 @@ export interface RaceConfig {
   paintId: string;
   /** On the roof of the player's car. */
   hat?: HatId | null;
+  /** What the player has set up in the garage. */
+  setup?: CarSetup;
   difficulty: Difficulty;
   opponents: number;
   /** Number of the draw for the rivals: the same one brings the same drivers in the same order, also when the race is driven again. */
@@ -186,6 +195,8 @@ export interface SeasonEntry {
   /** The rivals, pole position first; the player starts behind them. `driver` is the id of a personality. */
   field: readonly { driver: string; vehicleId: string; paintHex: string }[];
   seed: number;
+  /** How the cars come to the grid, by driver, 'player' among them. Missing: like new. */
+  cars?: Readonly<Record<string, CarStart>>;
 }
 
 export type RacePhase = 'intro' | 'countdown' | 'racing' | 'finished';
@@ -275,6 +286,16 @@ export interface Postcard {
   picture: HTMLCanvasElement;
 }
 
+/** How the player's car is doing under the rules of src/features. All 0..1. */
+export interface CarCondition {
+  /** How deep it is in the wake of another car. */
+  tow: number;
+  /** Heat of the tyres in the order of the wheels, and how worn they are on average. */
+  readonly heat: Float32Array;
+  wear: number;
+  damage: number;
+}
+
 /** Everything the HUD draws, refreshed every frame. */
 export interface RaceSnapshot {
   phase: RacePhase;
@@ -303,6 +324,10 @@ export interface RaceSnapshot {
   driftTarget: number | null;
   /** Snow mode only. */
   hunt: HuntSnapshot | null;
+  /** Null where these rules do not count. */
+  condition: CarCondition | null;
+  /** Time trial: seconds behind the best run at this place of the road, negative when ahead. Null while there is nothing to compare with. */
+  delta: number | null;
   wrongWay: boolean;
 }
 
@@ -336,8 +361,12 @@ export interface RaceResults {
     /** Seconds from the last checkpoint to the finish line. */
     sprint: number | null;
     vehicleName: string;
+    /** What the race has done to the car, where that counts. */
+    worn?: Worn;
   }[];
 }
+
+export type RacingLineHelp = 'off' | 'brake' | 'full';
 
 export interface Settings {
   language: Language;
@@ -355,6 +384,10 @@ export interface Settings {
   reducedMotion: boolean | null;
   /** Lines that explain something while driving, until it is known. */
   lessons: boolean;
+  /** The quick line painted on the road ahead: only where to brake, all of it, or nothing. */
+  racingLine: RacingLineHelp;
+  /** Pedals, wheel, revs and forces on the race display. */
+  telemetry: boolean;
   /** Gamepads and phones shake with what happens. */
   vibration: boolean;
   controls: {

@@ -53,17 +53,20 @@ describe.each(TRACKS.filter((t) => t.id !== 'haivan').map((def) => [def.id, def]
 
   it('is driven to the end in the rain as well, a little slower', async () => {
     const plan = (await loadWorld(id)).weather;
-    const lap = (weatherId: string): number => {
+    const lap = (weatherId: string, draw: number): number => {
       const road = new RoadPath(def);
       road.setWetness(weatherOf(weatherId, plan).along?.wetness);
-      const race = new RaceManager(road, new EventBus(), { ...DEFAULT_SELECTION, trackId: id, weatherId, opponents: 3, draw: 5 }, DEFAULT_SETTINGS, null, soakOf(weatherId, plan));
+      const race = new RaceManager(road, new EventBus(), { ...DEFAULT_SELECTION, trackId: id, weatherId, opponents: 3, draw }, DEFAULT_SETTINGS, null, soakOf(weatherId, plan));
       race.autoDrive = true;
       race.startCountdown();
       for (let t = 0; t < slowest + 10 && race.entries.some((e) => e.finishTime === null); t += DT) race.fixed(DT, idle);
       for (const e of race.entries) expect(e.finishTime, `${e.name} finishes in ${weatherId}`).not.toBeNull();
       return race.finishTime!;
     };
-    const ratio = lap('rainy-road') / lap('tropical-noon');
+    // One race alone hangs on who is in the way, and whose wake helps.
+    const draws = [4, 5, 6];
+    const all = (weatherId: string): number => draws.reduce((sum, draw) => sum + lap(weatherId, draw), 0);
+    const ratio = all('rainy-road') / all('tropical-noon');
     expect(ratio).toBeGreaterThan(1);
     expect(ratio).toBeLessThan(1.06);
   });

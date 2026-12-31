@@ -28,6 +28,8 @@ export function lineOf(path: RoadPath, spec: VehicleSpec, soak = 1): RacingLine 
   const found = lines.find((l) => l.spec === spec && l.soak === soak);
   if (found) return found.line;
   const line = new RacingLine(path, spec, soak);
+  // Of a car that is tuned in the garage only the latest line is kept.
+  if (spec.stock) known.set(path, (lines = lines.filter((l) => !l.spec.stock || l.spec === spec)));
   lines.push({ spec, soak, line });
   return line;
 }

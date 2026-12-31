@@ -105,6 +105,12 @@ describe('what a beginner reads', () => {
     // Nothing is lost and nothing comes twice.
     const all = Array.from({ length: own.length + t.tips.length }, (_, turn) => drivingTip(own, turn, true));
     expect(new Set(all).size).toBe(all.length);
+    // What only counts in a race against others is only told there.
+    const read = (rivals: boolean): string[] => Array.from({ length: 40 }, (_, turn) => drivingTip(own, turn, false, rivals));
+    expect(read(true)).toContain(t.featureTips.slipstream);
+    expect(read(false)).not.toContain(t.featureTips.slipstream);
+    expect(read(false)).not.toContain(t.featureTips.tyres);
+    for (const tip of read(true)) expect(tip).not.toContain('{');
     setLanguage('en');
   });
 });

@@ -4,6 +4,10 @@ import type { BoardPage, Touch } from '../host/Host';
 import { BOARD_ROWS, DIFFICULTIES, FLOW, PLAYABLE_MODES, SNOW_PLACE, TRACKS, buildCatalog, pathOf } from '../config/GameConfig';
 import type { GraphicsPreset } from '../config/GraphicsConfig';
 import { PAINTS, VEHICLES } from '../config/VehicleConfig';
+import { CarFeel } from '../features/feedback/CarFeel';
+import { FEATURE_FLAGS } from '../features/flags';
+import type { ReplayControls } from '../features/replay/Replay';
+import { SetupStore } from '../features/setup/SetupStore';
 import { t } from '../i18n';
 import { Championship } from '../racing/Championship';
 import { findOfDay, paintOpen, SAOLA_PAGE } from '../racing/finds';
@@ -17,7 +21,7 @@ import { anyKind, kindOfDay, weatherOfKind } from '../racing/snowKinds';
 import { hasWorld, loadWorld } from '../tracks/worlds';
 import { readKeyboard } from '../ui/keys';
 import { motion } from '../ui/motion';
-import { UIManager } from '../ui/UIManager';
+import { storage, UIManager } from '../ui/UIManager';
 import { GarageScene } from '../world/GarageScene';
 import { installAtmosphere } from '../world/atmosphere';
 import { AssetManager } from './AssetManager';
@@ -32,7 +36,7 @@ import { Rumble } from './Rumble';
 import { DEFAULT_SELECTION, type SaveData } from './SaveData';
 import type { DayRun, GameCatalog, GameEventMap, GameEventName, GameMode, HuntResults, QualityLevel, RaceConfig, SeasonEntry, Settings, TrackCard, TrackRecord, VehicleId } from './types';
 
-export type Stage = 'boot' | 'menu' | 'loading' | 'intro' | 'race' | 'finish' | 'results';
+export type Stage = 'boot' | 'menu' | 'loading' | 'intro' | 'race' | 'finish' | 'results' | 'replay';
 
 /** Everything a race needs and the menu does not: road, land, plants, water, rivals. */
 const raceCode = (): Promise<typeof import('../racing/RaceSession')> => import('../racing/RaceSession');
@@ -52,18 +56,24 @@ export class Game {
   stage: Stage = 'boot';
   paused = false;
   session: RaceSession | null = null;
+  /** While the stage is 'replay'. */
+  private replay: ReplayControls | null = null;
 
   readonly renderer: Renderer;
   readonly loop: GameLoop;
   readonly events = new EventBus();
   readonly input = new InputManager();
   readonly rumble = new Rumble(host, () => this.input.pad);
+  /** Only what a gamepad feels of the road and of the car. */
+  private readonly carFeel = FEATURE_FLAGS.F10_FEEDBACK ? new CarFeel(this.rumble) : null;
   readonly championship: Championship;
 
   private readonly assets = new AssetManager();
   private readonly audio = new AudioManager({ light: () => this.renderer.quality.level === 'low' });
   private readonly catalog: GameCatalog;
   private readonly raw = createRawInput();
+  /** What the player has set up in the garage, car by car. */
+  private readonly setups = new SetupStore(storage());
   private garage!: GarageScene;
   private ui!: UIManager;
   private backButton!: BackButton;
@@ -112,8 +122,11 @@ export class Game {
       this.ui.onEvent(name, payload);
       this.audio.onEvent(name, payload);
       this.session?.onEvent(name, payload);
-      const touch = this.stage === 'race' && !this.paused ? touchOf(name, payload, this.session?.race.player.id) : null;
+      if (this.stage !== 'race' || this.paused) return;
+      const me = this.session?.race.player.id;
+      const touch = touchOf(name, payload, me);
       if (touch) this.rumble.knock(touch);
+      this.carFeel?.onEvent(name, payload, me);
     });
     this.events.on('snow:man', ({ phase, hat }) => phase === 'worn' && save.keepHat(hat));
     this.events.on('snow:saola', ({ phase }) => {
@@ -147,6 +160,7 @@ export class Game {
       finds: save.finds,
       hats: save.hats,
       hat: () => save.hat,
+      setups: this.setups,
       bestOfDay: (day) => save.bestOf(day),
       logOfDay: (day) => save.logOf(day),
       huntNow: () => {
@@ -163,9 +177,9 @@ export class Game {
         pause: () => this.pause(),
         respawn: () => this.onAction('respawn'),
         previewVehicle: (vehicleId, paintId) => void this.showInGarage(vehicleId, paintId),
-        showWinner: (vehicleId, paintHex) => {
+        showWinner: (vehicleId, paintHex, mine) => {
           void this.garage.wear(null);
-          void this.garage.show(VEHICLES.find((v) => v.id === vehicleId) ?? VEHICLES[0], paintHex);
+          void this.garage.show(VEHICLES.find((v) => v.id === vehicleId) ?? VEHICLES[0], paintHex, mine ? this.setups.of(vehicleId) : undefined);
         },
         wearHat: (hat) => {
           save.wear(hat);
@@ -174,6 +188,9 @@ export class Game {
         setGarage: (pose) => this.garage.setPose(pose),
         applySettings: (settings) => this.applySettings(settings),
         photoMode: (on) => this.setPhoto(on),
+        hasReplay: () => this.session?.replayable ?? false,
+        openReplay: () => this.openReplay(),
+        closeReplay: () => this.closeReplay(),
         capturePhoto: () => void this.capturePhoto(),
         uiSound: (kind) => {
           this.audio.ui(kind);
@@ -305,7 +322,7 @@ export class Game {
     const spec = VEHICLES.find((v) => v.id === vehicleId) ?? VEHICLES[0];
     const paint = PAINTS.find((p) => p.id === paintId) ?? PAINTS[0];
     void this.garage.wear(this.save.hat);
-    await this.garage.show(spec, paint.hex);
+    await this.garage.show(spec, paint.hex, this.setups.of(spec.id));
   }
 
   /** Snow lies before the garage of whoever drove through it last, and always where the snow run is what people come for. */
@@ -341,9 +358,14 @@ export class Game {
     };
   }
 
+  /** What the player's car brings from the garage. */
+  private own(car: string): Pick<RaceConfig, 'hat' | 'setup'> {
+    return { hat: this.save.hat, ...(FEATURE_FLAGS.F07_SETUP && { setup: this.setups.of(car) }) };
+  }
+
   private async enter(request: RaceConfig): Promise<void> {
     // Every race draws its rivals anew; driving the same one again (restart) keeps them.
-    const config = (this.config = { ...request, hat: this.save.hat, tet: request.mode === 'snow' ? tetOf(request.daily ?? dayOf(new Date())) : null, draw: request.draw ?? (request.daily ? drawOfDay(request.daily) : Math.floor(Math.random() * 1e9)) });
+    const config = (this.config = { ...request, ...this.own(request.vehicleId), tet: request.mode === 'snow' ? tetOf(request.daily ?? dayOf(new Date())) : null, draw: request.draw ?? (request.daily ? drawOfDay(request.daily) : Math.floor(Math.random() * 1e9)) });
     const ticket = ++this.ticket;
     this.stage = 'loading';
     this.setPaused(false);
@@ -470,7 +492,10 @@ export class Game {
       await this.enter(this.seasonConfig(race));
       return;
     }
-    if (race) this.config = this.seasonConfig(race);
+    if (race) {
+      const config = this.seasonConfig(race);
+      this.config = { ...config, ...this.own(config.vehicleId) };
+    }
     // Snow that has been driven through hides nothing any more, unless it is the one of the day or of a friend.
     if (this.config.mode === 'snow' && !this.config.daily && this.config.duel === undefined) this.config = { ...this.config, draw: Math.floor(Math.random() * 1e9), kind: anyKind(this.config.kind) };
     const ticket = ++this.ticket;
@@ -568,7 +593,7 @@ export class Game {
     const { race } = this.session!;
     this.stage = 'results';
     this.loop.timeScale = 1;
-    race.settle();
+    this.session!.settle();
     const { config } = race;
     const run: TrackRecord = {
       time: race.finishTime ?? race.time, splits: [...race.splits], vehicleId: config.vehicleId, date: new Date().toISOString(),
@@ -598,6 +623,26 @@ export class Game {
     this.ui.showResults(results);
   }
 
+  /** From the results: the race once more, while the physics rests. */
+  private openReplay(): ReplayControls | null {
+    const { session } = this;
+    if (this.stage !== 'results' || !session) return null;
+    const replay = session.openReplay((name, payload) => this.audio.onEvent(name, payload));
+    if (!replay) return null;
+    this.stage = 'replay';
+    this.replay = replay;
+    this.audio.startRace(session.race.entries.length - 1, session.race.player.spec.voice);
+    return replay;
+  }
+
+  private closeReplay(): void {
+    if (this.stage !== 'replay') return;
+    this.stage = 'results';
+    this.replay = null;
+    this.session!.closeReplay();
+    this.audio.calmDown();
+  }
+
   /** Puts a run on the list of its day and asks for the list. A day that has ended meanwhile has a list no more. */
   private async enlist(day: string, hunt: HuntResults, seconds: number): Promise<BoardPage | null> {
     const { board } = host;
@@ -610,16 +655,32 @@ export class Game {
     const { session } = this;
     if (!session) return;
     if (this.stage === 'intro') {
-      if (action !== 'camera') this.toGrid();
+      if (action !== 'camera' && action !== 'line' && action !== 'telemetry') this.toGrid();
       return;
     }
     if (this.stage !== 'race' || this.paused) return;
     if (action === 'pause') this.pause();
     else if (action === 'camera') session.chase.cycle();
+    else if (action === 'line') this.changeLine(session);
+    else if (action === 'telemetry') this.changeTelemetry();
     else if (action === 'respawn') {
       session.race.respawnPlayer();
       this.ui.carReset();
     }
+  }
+
+  /** Stored a little later: writing the save takes longer than a picture. */
+  private changeLine(session: RaceSession): void {
+    if (!FEATURE_FLAGS.F03_RACING_LINE || session.race.hunt) return;
+    this.save.settings.racingLine = this.ui.nextLine();
+    this.save.later();
+    session.setSettings(this.save.settings);
+  }
+
+  private changeTelemetry(): void {
+    if (!FEATURE_FLAGS.F09_TELEMETRY) return;
+    this.save.settings.telemetry = this.ui.toggleTelemetry();
+    this.save.later();
   }
 
   applySettings(settings: Settings): void {
@@ -678,7 +739,9 @@ export class Game {
     }
     const session = this.session!;
     if (this.stage === 'intro' && !session.cinematic.playing) this.toGrid();
-    session.frame(dt * this.loop.timeScale, dt, alpha);
+    const { replay } = this;
+    const pace = replay ? (replay.playing ? replay.rate : 0) : this.loop.timeScale;
+    session.frame(dt * pace, dt, alpha);
     if (this.stage === 'finish') {
       this.finishClock += dt;
       if (!this.hudHidden && this.finishClock > FLOW.hudFadeAfterFinish) {
@@ -690,10 +753,10 @@ export class Game {
     if (this.stage === 'race' && !this.paused) {
       this.watchPace(dt);
       this.marvel(dt);
-      this.rumble.update(dt, session.menace);
+      this.rumble.update(dt, session.menace, this.carFeel?.of(session.race));
     }
-    if (this.stage === 'race' || this.stage === 'finish') this.ui.updateHUD(session.race.snapshot, dt);
-    this.audio.update(dt, session.audio(this.paused));
+    if (this.stage === 'race' || this.stage === 'finish') this.ui.updateHUD(session.race.snapshot, dt, session.race.dash);
+    this.audio.update(dt, session.audio(this.paused || pace === 0));
     session.render(dt, this.paused);
     renderer.endFrame(dt, !this.paused);
   }
@@ -749,6 +812,7 @@ function touchOf<K extends GameEventName>(name: K, payload: GameEventMap[K], me:
     case 'snow:task': return 'success';
     case 'snow:saola': return event.payload.phase === 'met' ? 'success' : null;
     case 'collision': return event.payload.vehicle === me && event.payload.impact > 4 ? (event.payload.impact > 9 ? 'heavy' : 'medium') : null;
+    case 'land': return FEATURE_FLAGS.F10_FEEDBACK && event.payload.vehicle === me && event.payload.impact > 3 ? (event.payload.impact > 7 ? 'heavy' : 'medium') : null;
     default: return null;
   }
 }

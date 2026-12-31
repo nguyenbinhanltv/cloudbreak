@@ -51,8 +51,8 @@ export class CeremonyScreen implements Screen {
     actions.setGarage('podium');
     const rival = RIVALS.find((r) => r.id === champion);
     // The player's own car stands there as he drove it in the last race.
-    if (rival) actions.showWinner(championship.carOf(champion, season), rival.paintHex);
-    else actions.showWinner(season.races[season.races.length - 1].vehicleId, paintOf(shell).hex);
+    if (rival) actions.showWinner(championship.carOf(champion, season), rival.paintHex, false);
+    else actions.showWinner(season.races[season.races.length - 1].vehicleId, paintOf(shell).hex, true);
 
     const points = (n: number): string => t.points(formatInt(n));
     const ahead = table[0].points - table[1].points;

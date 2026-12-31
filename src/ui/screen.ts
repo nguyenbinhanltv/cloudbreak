@@ -1,4 +1,5 @@
 import type { DayLog, GameCatalog, GameMode, HuntResults, Postcard, RaceConfig, Settings, TrackRecord } from '../core/types';
+import type { SetupStore } from '../features/setup/SetupStore';
 import type { Board, Host } from '../host/Host';
 import type { Language } from '../i18n';
 import type { Championship } from '../racing/Championship';
@@ -6,7 +7,7 @@ import type { Duel } from '../racing/duel';
 import type { HatId } from '../racing/hats';
 import type { UIActions } from './UIManager';
 
-export type ScreenName = 'main' | 'tracks' | 'setup' | 'vehicles' | 'garage' | 'challenges' | 'settings' | 'pause' | 'results' | 'photo' | 'season' | 'podium' | 'album' | 'postcard' | 'duel';
+export type ScreenName = 'main' | 'tracks' | 'setup' | 'vehicles' | 'garage' | 'tune' | 'challenges' | 'settings' | 'pause' | 'results' | 'photo' | 'replay' | 'season' | 'podium' | 'album' | 'postcard' | 'duel';
 
 /** One full page of the interface. Only the top one is shown and receives input. */
 export interface Screen {
@@ -21,6 +22,8 @@ export interface Screen {
   start?(): void;
   opened?(): void;
   closed?(): void;
+  /** The notice to turn the phone lies over everything: nothing may run on behind it. */
+  covered?(): void;
   /** Photo mode: every key except Escape, Enter and F belongs to the camera. */
   readonly sharesKeys?: boolean;
 }
@@ -46,6 +49,8 @@ export interface Shell {
   /** Hats that snowmen have lost, and the one on the roof of the car. */
   readonly hats: readonly HatId[];
   hat(): HatId | null;
+  /** How each car is set up. */
+  readonly setups: SetupStore;
   /** The best run on the snow of a day. */
   bestOfDay(day: string): number | null;
   /** What was done on it. */
