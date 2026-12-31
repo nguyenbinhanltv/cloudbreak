@@ -1,10 +1,9 @@
 import { ConeGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, SphereGeometry, TorusGeometry, Vector3, type BufferGeometry, type Object3D } from 'three';
 import type { VehicleTelemetry } from '../../core/types';
-import type { HatId } from '../../racing/hats';
 import { HAT_FLIES, type SnowHunt, type SnowmanPlace } from '../../racing/SnowHunt';
 import type { RoadPath } from '../../world/RoadPath';
 import type { Heaps } from './Heaps';
-import { HAT_SHAPES } from './hats';
+import { RoofHat } from './RoofHat';
 import { join, linear, lump, mixRgb, paint, snowMaterial, WHITE } from './shapes';
 
 /** Middle of the head above the road, and the rim of the hat above that. */
@@ -51,8 +50,7 @@ export class Snowman {
   readonly root = new Group();
   private readonly head: Mesh;
   private readonly trunk: Mesh;
-  private readonly hat: Mesh;
-  private readonly shapes: Partial<Record<HatId, BufferGeometry>> = {};
+  private readonly hat = new RoofHat();
   private place: SnowmanPlace | null = null;
   /** Seconds since he was hit, negative while he stands. */
   private age = -1;
@@ -65,16 +63,13 @@ export class Snowman {
   private readonly below = new Vector3();
   /** The car's roof: an empty object that leans with the body. */
   private roof: Object3D | null = null;
-  /** The hat on the roof: how it leans, and how fast that changes. */
-  private readonly lean = { x: 0, z: 0, vx: 0, vz: 0, drop: 0 };
 
   constructor(private readonly path: RoadPath, private readonly heaps: Heaps) {
     const snow = snowMaterial();
     this.trunk = new Mesh(trunk(), snow);
     this.head = new Mesh(head(), snow);
-    this.hat = new Mesh(undefined, new MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }));
-    for (const mesh of [this.trunk, this.head, this.hat]) mesh.castShadow = mesh.receiveShadow = true;
-    this.root.add(this.trunk, this.head, this.hat);
+    for (const mesh of [this.trunk, this.head]) mesh.castShadow = mesh.receiveShadow = true;
+    this.root.add(this.trunk, this.head, this.hat.mesh);
     this.root.visible = false;
   }
 
@@ -83,9 +78,9 @@ export class Snowman {
     this.roof = roof;
     this.age = -1;
     this.root.visible = place !== null;
-    this.root.add(this.hat);
+    this.root.add(this.hat.mesh);
     if (!place) return;
-    this.dress(hunt!.hat);
+    this.hat.dress(hunt!.hat);
     const { path, from } = this;
     path.toWorld(place.s, place.d, from);
     this.ground = from.y;
@@ -99,13 +94,9 @@ export class Snowman {
     this.pose();
   }
 
-  private dress(hat: HatId): void {
-    this.hat.geometry = this.shapes[hat] ??= HAT_SHAPES[hat]();
-  }
-
   /** On its neck, the hat on it. */
   private pose(): void {
-    const { head: h, hat, from, facing, look } = this;
+    const { head: h, hat: { mesh: hat }, from, facing, look } = this;
     h.position.set(from.x, from.y + NECK, from.z);
     h.rotation.set(0, facing + look, 0.05);
     h.scale.setScalar(1);
@@ -127,20 +118,16 @@ export class Snowman {
     // The head hops along beside the car, faster than it at first.
     const aside = Math.sign(place.d) * -1;
     v.set(velocity.x * 1.12 + aside * 1.5 * Math.cos(heading), 6.2, velocity.z * 1.12 - aside * 1.5 * Math.sin(heading));
-    this.from.copy(this.hat.position);
+    this.from.copy(this.hat.mesh.position);
   }
 
   /** The rules say when: the hat is on the car. */
   wear(): void {
-    if (!this.roof) return;
-    this.roof.add(this.hat);
-    this.hat.position.set(0, 0, 0);
-    this.hat.rotation.set(0, 0, 0);
-    Object.assign(this.lean, { x: 0.3, z: -0.25, vx: 0, vz: 3, drop: 1 });
+    if (this.roof) this.hat.sit(this.roof, true);
   }
 
   update(dt: number, player: VehicleTelemetry): void {
-    const { place, hat, roof, from, to } = this;
+    const { place, hat: { mesh: hat }, roof, from, to } = this;
     if (!place) return;
     if (this.age < 0) {
       this.root.visible = Math.abs(place.s - player.s) < 260;
@@ -165,21 +152,7 @@ export class Snowman {
       hat.rotation.set(Math.sin(u * Math.PI) * 0.7, this.facing + u * Math.PI * 6, Math.sin(u * Math.PI) * 0.5);
       return;
     }
-    this.sway(dt, player);
-  }
-
-  /** It sits loosely: leans against every change of speed and direction, and trembles in the wind. */
-  private sway(dt: number, { longAccel, latAccel, speed }: VehicleTelemetry): void {
-    const { lean, hat } = this;
-    const step = Math.min(dt, 1 / 30);
-    lean.vx += ((-0.1 - 0.012 * longAccel - lean.x) * 130 - lean.vx * 9) * step;
-    lean.vz += ((-0.014 * latAccel - lean.z) * 130 - lean.vz * 9) * step;
-    lean.x += lean.vx * step;
-    lean.z += lean.vz * step;
-    lean.drop *= Math.exp(-14 * step);
-    const wind = Math.min(1, speed / 50) * 0.012;
-    hat.rotation.set(lean.x + wind * Math.sin(this.age * 47), Math.PI + 0.3, lean.z + wind * Math.sin(this.age * 39 + 1));
-    hat.scale.set(1 + 0.18 * lean.drop, 1 - 0.35 * lean.drop, 1 + 0.18 * lean.drop);
+    this.hat.update(dt, player);
   }
 
   private roll(dt: number): void {
@@ -213,15 +186,13 @@ export class Snowman {
     this.root.visible = true;
     this.trunk.position.copy(at);
     this.head.position.copy(at);
-    this.hat.position.copy(at);
+    this.hat.mesh.position.copy(at);
   }
 
   dispose(): void {
-    this.hat.removeFromParent();
-    for (const shape of Object.values(this.shapes)) shape.dispose();
+    this.hat.dispose();
     this.trunk.geometry.dispose();
     this.head.geometry.dispose();
     (this.trunk.material as MeshStandardMaterial).dispose();
-    (this.hat.material as MeshStandardMaterial).dispose();
   }
 }

@@ -186,6 +186,7 @@ export const vi: Messages = {
     buriedAbout: 'Lái trái, phải, trái!',
     man: 'Xin lỗi người tuyết!',
     worn: (hat) => `${hat} hợp xe đấy!`,
+    hatKept: 'Cất trong gara của bạn',
     hats: { beanie: 'Mũ len', pot: 'Cái nồi', cone: 'Cọc tiêu', 'top-hat': 'Mũ chóp cao', party: 'Mũ tiệc', 'non-la': 'Nón lá', helmet: 'Mũ bảo hiểm' },
     free: 'Thoát rồi!',
     kept: (times) => `Giữ được ×${times}`,
@@ -260,6 +261,8 @@ export const vi: Messages = {
     choose: 'Chọn xe này',
     against: (car) => `So với ${car}`,
     garage: 'Gara',
+    hat: 'Mũ',
+    noHat: 'Không đội mũ',
   },
   tracks: {
     title: 'Chọn đường đua',

@@ -716,7 +716,18 @@
 .garage-foot { position: absolute; right: var(--edge-r); bottom: calc(108 * var(--u)); left: var(--edge-x); display: flex; align-items: flex-end; justify-content: space-between; gap: calc(80 * var(--u)); }
 .garage-car { flex: 0 1 auto; min-width: 0; }
 .garage-car .row-cars { margin-bottom: calc(12 * var(--u)); }
-.garage-foot .paints { flex: 0 0 calc(720 * var(--u)); margin: 0; }
+.garage-looks { flex: 0 0 calc(720 * var(--u)); }
+.garage-looks .paints { margin: 0; }
+.hats { margin-bottom: calc(26 * var(--u)); }
+.hat-shelf, .hat-row { display: flex; gap: calc(9 * var(--u)); }
+.hat-shelf { margin-top: calc(12 * var(--u)); }
+.vn .hat-chip { position: relative; display: grid; place-items: center; width: calc(82 * var(--u)); min-width: 34px; height: max(44px, calc(82 * var(--u))); padding: 0; background: rgb(255 255 255 / 0.07); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12); transition: background-color 0.15s linear; }
+.hat-chip .hat { width: 78%; max-height: 82%; }
+.vn .hat-chip[aria-checked='true'] { background: rgb(255 255 255 / 0.2); box-shadow: inset 0 0 0 max(2px, calc(3 * var(--u))) var(--red); }
+.vn button.hat-chip:focus { outline: max(2px, calc(3 * var(--u))) solid var(--white); outline-offset: 2px; }
+.vn .hat-chip[data-missing] { background: none; box-shadow: none; }
+.hat-chip[data-missing] .hat { filter: brightness(0) invert(1); opacity: 0.16; }
+.hat-none { width: 44%; height: max(2px, calc(3 * var(--u))); background: var(--faint); transform: rotate(-45deg); }
 
 /* ── Settings: keys ────────────────────────────────────────────────────────────────────────────── */
 
@@ -1011,7 +1022,10 @@
   .paints { margin-top: calc(12 * var(--k)); }
   .chips { margin-top: calc(12 * var(--k)); }
   .garage-foot { bottom: max(calc(22 * var(--k)), var(--inset-b)); gap: calc(40 * var(--k)); }
-  .garage-foot .paints { flex-basis: calc(360 * var(--k)); }
+  .garage-looks { flex-basis: calc(360 * var(--k)); }
+  .hats { margin-bottom: calc(10 * var(--k)); }
+  .hat-shelf { margin-top: calc(6 * var(--k)); gap: calc(5 * var(--k)); }
+  .hat-row { gap: calc(5 * var(--k)); }
   /* Above the car instead of across its bumper. */
   .garage-car .row-cars { position: absolute; right: calc(10.5 * var(--k)); bottom: calc(100dvh - max(22 * var(--k), var(--inset-b)) - var(--edge-y)); margin: 0; padding: 0; transform: translateY(100%); }
   .garage-car .row-cars::after { right: calc(-10.5 * var(--k)); left: calc(-10.5 * var(--k)); }

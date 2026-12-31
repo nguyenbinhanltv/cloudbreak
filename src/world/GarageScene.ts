@@ -38,6 +38,8 @@ import { VEHICLES, type VehicleDims, type VehicleSpec } from '../config/VehicleC
 import { WEATHERS, type WeatherPreset } from '../config/WeatherPresets';
 import type { AssetManager } from '../core/AssetManager';
 import type { Renderer } from '../core/Renderer';
+import type { RoofHat } from '../effects/snow/RoofHat';
+import type { HatId } from '../racing/hats';
 import { VehicleModel } from '../vehicle/VehicleModel';
 import { restingTelemetry } from '../vehicle/restingTelemetry';
 import { createRandom, getNoiseTexture } from './road/noise';
@@ -66,8 +68,11 @@ const POSES: Record<Pose, { angle: number; radius: number; height: number; aim: 
   garage: { angle: 0.82, radius: 7.7, height: 1.35, aim: 0.38, shift: 0, fov: 30 },
   podium: { angle: 0.6, radius: 10.4, height: 1.05, aim: 0.74, shift: 0.17, fov: 30 },
 };
-/** On a phone the figures take half of the width: the car stands further off and more to the side. Pixels of height as in styles.css. */
-const PHONE = { below: 657, away: 0.9, shift: 0.05 };
+/**
+ * On a phone the figures take half of the width: the car stands further off and more to the side. Alone in the garage it moves up,
+ * out of the way of hats and paints: share of the height. Pixels of height as in styles.css.
+ */
+const PHONE = { below: 657, away: 0.9, shift: 0.05, up: 0.1 };
 
 /**
  * The menu backdrop: a mountain garage at daybreak. The roller door is half up and one low streak of sun
@@ -96,6 +101,9 @@ export class GarageScene {
   private model: VehicleModel | null = null;
   private modelKey = '';
   private wanted = 0;
+  /** On the roof of whichever car stands here. Its code comes with the first one that is worn. */
+  private hat: RoofHat | null = null;
+  private worn: HatId | null = null;
   /** Parked with the front wheels turned a little towards the camera. */
   private telemetry = restingTelemetry(VEHICLES[0], -0.34);
   /** The car that comes next, and the seconds since the light began to go; after ROLL nothing moves any more. */
@@ -111,6 +119,7 @@ export class GarageScene {
   private readonly height = new Spring(POSES.menu.height, 1.8);
   private readonly aim = new Spring(POSES.menu.aim, 1.8);
   private readonly shift = new Spring(POSES.menu.shift, 2);
+  private readonly up = new Spring(0, 2);
   private pose: Pose = 'menu';
   /** Made for the first ceremony. */
   private trophy: Trophy | null = null;
@@ -167,6 +176,27 @@ export class GarageScene {
     } else if (this.change > DUSK) this.change = DUSK * (1 - this.light);
   }
 
+  /** `lands`: the player has just chosen it. */
+  async wear(id: HatId | null, lands = false): Promise<void> {
+    if (this.worn === id) return;
+    this.worn = id;
+    if (id && !this.hat) {
+      const code = await import('../effects/snow/RoofHat').catch(() => null);
+      if (!code || this.worn !== id) return;
+      this.hat ??= new code.RoofHat();
+    }
+    this.seat(lands);
+  }
+
+  private seat(lands: boolean): void {
+    const { hat, worn, model } = this;
+    if (!hat) return;
+    if (worn && model) {
+      hat.dress(worn);
+      hat.sit(model.roof, lands);
+    } else hat.mesh.removeFromParent();
+  }
+
   /** The car that was about to come stays away. */
   private forget(): void {
     this.next?.model.dispose();
@@ -185,6 +215,7 @@ export class GarageScene {
     this.telemetry = restingTelemetry(spec, -0.34);
     this.outline(spec.dims);
     this.carRoot.add(model.root);
+    this.seat(false);
   }
 
   private outline(d: VehicleDims): void {
@@ -477,15 +508,17 @@ outgoingLight *= 1.0 - shade;
     this.height.update(p.height + Math.sin(this.time * 0.11) * 0.06, dt);
     this.aim.update(p.aim, dt);
     this.shift.update(this.aspect > 1.2 ? p.shift + (beside ? PHONE.shift : 0) : 0, dt);
+    this.up.update(this.phone && this.pose === 'garage' ? PHONE.up : 0, dt);
     const a = this.angle.value;
     this.camera.position.set(Math.sin(a) * this.radius.value, this.height.value, Math.cos(a) * this.radius.value);
     this.camera.lookAt(this.aimPoint.set(0, this.aim.value + 0.5 * this.tall.value, 0));
     this.camera.fov = p.fov;
     // setViewOffset() derives the camera's aspect from the full size it is given.
     const w = 1000 * this.aspect;
-    this.camera.setViewOffset(w, 1000, -w * this.shift.value, 0, w, 1000);
+    this.camera.setViewOffset(w, 1000, -w * this.shift.value, 1000 * this.up.value, w, 1000);
     this.camera.updateMatrixWorld();
     this.model?.update(dt, this.telemetry, this.camera.position);
+    if (this.hat?.mesh.parent) this.hat.update(dt, this.telemetry);
     this.motes.position.x = Math.sin(this.time * 0.07) * 0.4;
     this.motes.position.y = Math.sin(this.time * 0.05) * 0.08;
   }
@@ -524,6 +557,7 @@ outgoingLight *= 1.0 - shade;
     this.forget();
     this.model?.dispose();
     this.mirror.dispose();
+    this.hat?.dispose();
     for (const x of this.owned) x.dispose();
     this.scene.clear();
   }

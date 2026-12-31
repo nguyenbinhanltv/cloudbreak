@@ -15,6 +15,7 @@ import type { Renderer } from '../core/Renderer';
 import { showUnseen } from '../core/unseen';
 import type { DayRun, GameEventMap, GameEventName, HuntResults, Postcard, RaceConfig, RawInput, Settings, TrackRecord, VehicleId, VehicleTelemetry } from '../core/types';
 import { EffectsSystem, type EffectsFrame } from '../effects/EffectsSystem';
+import { RoofHat } from '../effects/snow/RoofHat';
 import { SnowScene } from '../effects/snow/SnowScene';
 import { mirrorBox } from '../ui/mirrorBox';
 import { motion } from '../ui/motion';
@@ -54,6 +55,8 @@ export class RaceSession {
   private recorder: GhostRecorder | null = null;
   /** Snow mode only: heaps, avalanche and saola. */
   private snow: SnowScene | null = null;
+  /** What the player has chosen in the garage for the roof. */
+  private hat: RoofHat | null = null;
   /** Snow mode only: takes the picture for the postcard, with a camera of its own. */
   private photographer: Photographer | null = null;
   private subject: ReturnType<Photographer['due']> = null;
@@ -160,7 +163,7 @@ export class RaceSession {
       const { level } = this.renderer.quality;
       this.snow = new SnowScene(this.scene, this.path, this.effects.shared, { heaps: level === 'low' ? 1 : 2 }, (x, z) => this.environment.groundAt(x, z));
     }
-    this.snow?.start(this.race.hunt, this.bodies.get(this.race.player.id)!.model.roof);
+    this.dress();
     this.photographer = this.race.hunt && new Photographer(this.race.hunt, this.path);
     this.subject = null;
     this.glass = 0;
@@ -225,8 +228,20 @@ export class RaceSession {
     back();
     emptied();
     this.environment.landmarks.reset?.();
-    this.snow?.start(this.race.hunt, this.bodies.get(this.race.player.id)!.model.roof);
+    this.dress();
     this.chase.snap();
+  }
+
+  /** The snow of a new run, and the player's own hat back on the roof. */
+  private dress(): void {
+    const { roof } = this.bodies.get(this.race.player.id)!.model;
+    this.snow?.start(this.race.hunt, roof);
+    const { hat } = this.race.config;
+    if (hat) {
+      this.hat ??= new RoofHat();
+      this.hat.dress(hat);
+      this.hat.sit(roof, false);
+    } else this.hat?.mesh.removeFromParent();
   }
 
   setSettings(settings: Settings): void {
@@ -346,6 +361,7 @@ export class RaceSession {
     e.mirror = this.glass > 0 && this.snow ? this.snow.backward : null;
     this.effects.update(dt, e);
     this.snow?.update(dt, camera.position, me);
+    if (this.hat?.mesh.parent) this.hat.update(dt, me);
     if (race.hunt && dt > 0) this.chase.rumble(Math.max(race.hunt.snapshot.danger, 0.8 * race.hunt.tremor), dt);
 
     if (dt > 0 && !scripted && !this.photo) this.subject = this.photographer?.due(dt, me.s) ?? this.subject;
@@ -421,6 +437,7 @@ export class RaceSession {
     this.ghost?.dispose();
     this.ghost = null;
     this.snow?.dispose();
+    this.hat?.dispose();
     this.renderer.putCameraAway();
     this.effects.dispose();
     this.environment.dispose();

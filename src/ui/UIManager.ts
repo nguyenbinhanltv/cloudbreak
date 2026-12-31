@@ -6,6 +6,7 @@ import type { VehicleSpec } from '../config/VehicleConfig';
 import type { Store } from '../host/Host';
 import { language, setLanguage, t, type Language } from '../i18n';
 import type { Championship } from '../racing/Championship';
+import type { HatId } from '../racing/hats';
 import type { Duel } from '../racing/duel';
 import { dayOf } from '../racing/SnowHunt';
 import type {
@@ -54,6 +55,8 @@ export interface UIActions {
   previewVehicle(vehicleId: string, paintId: string): void;
   /** The garage shows this car in this colour, whoever drives it. */
   showWinner(vehicleId: string, paintHex: string): void;
+  /** Puts a hat on the roof of the player's car, or none. */
+  wearHat(hat: HatId | null): void;
   /** Where the garage camera stands: car beside the menu, beside the car page's figures, alone, or with the trophy. */
   setGarage(pose: 'menu' | 'cars' | 'garage' | 'podium'): void;
   applySettings(settings: Settings): void;
@@ -75,6 +78,8 @@ export interface UIOptions {
   /** The record of one car, or the best of all of them. */
   records: (trackId: string, mode: GameMode, vehicleId?: string) => TrackRecord | null;
   finds: Readonly<Record<string, number>>;
+  hats: readonly HatId[];
+  hat: () => HatId | null;
   bestOfDay: (day: string) => number | null;
   logOfDay: (day: string) => DayLog;
 }
@@ -182,6 +187,8 @@ export class UIManager {
       championship: o.championship,
       record: o.records,
       finds: o.finds,
+      hats: o.hats,
+      hat: o.hat,
       bestOfDay: o.bestOfDay,
       logOfDay: o.logOfDay,
       snowToday: true,
@@ -465,7 +472,7 @@ export class UIManager {
     this.setHud(true);
     // The cards of the real catalogue are whole vehicle specifications.
     const car = this.catalog.vehicles.find((v) => v.id === this.selection.vehicleId) as Partial<VehicleSpec> | undefined;
-    this.hud.start(car?.tuning?.boost.need, mirror, new Set(Object.keys(this.shell.finds)));
+    this.hud.start(car?.tuning?.boost.need, mirror, new Set(Object.keys(this.shell.finds)), [...this.shell.hats]);
     this.drift.restart();
     this.snow.restart();
     this.races++;

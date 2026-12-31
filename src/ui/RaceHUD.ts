@@ -1,4 +1,5 @@
 import type { BoostLevel, GameEventMap, GameEventName, GameMode, RaceSnapshot, RacerSnapshot, RewardKind } from '../core/types';
+import type { HatId } from '../racing/hats';
 import { fill, h, svg, uid } from './dom';
 import { Digits } from './digits';
 import { numberMarks, say, t, type LocalText } from '../i18n';
@@ -196,9 +197,9 @@ export class RaceHUD {
   }
 
   /** Call when the HUD is shown for a new race. `need`: the boost thresholds of the player's car, if it has its own. The rest is for the snow mode. */
-  start(need: readonly number[] | undefined, mirror: boolean, known: ReadonlySet<string>): void {
+  start(need: readonly number[] | undefined, mirror: boolean, known: ReadonlySet<string>, hats: readonly HatId[]): void {
     if (need) this.need = need;
-    this.snow.start(mirror, known);
+    this.snow.start(mirror, known, hats);
     this.begin();
   }
 

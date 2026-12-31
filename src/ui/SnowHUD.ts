@@ -1,6 +1,7 @@
 import type { GameEventMap, GameEventName, HuntSnapshot } from '../core/types';
 import { t } from '../i18n';
 import { DAY_FINDS } from '../racing/finds';
+import type { HatId } from '../racing/hats';
 import { HUNT_MEDALS, MEDALS, medalsFor } from '../racing/SnowHunt';
 import { fill, h, svg, type Child } from './dom';
 import { Digits } from './digits';
@@ -48,6 +49,7 @@ export class SnowHUD {
   private readonly white = h('i', 'snow-white');
 
   private known: ReadonlySet<string> = new Set();
+  private hats: readonly HatId[] = [];
   private glass = false;
   private shownTimes = 0;
   private shownChain = -1;
@@ -99,8 +101,10 @@ export class SnowHUD {
   }
 
   /** `glass`: the renderer draws a picture into the frame. `known`: what the album holds already. */
-  start(glass: boolean, known: ReadonlySet<string>): void {
+  /** `known`: what is in the album. `hats`: those in the garage. */
+  start(glass: boolean, known: ReadonlySet<string>, hats: readonly HatId[]): void {
     this.known = known;
+    this.hats = hats;
     this.glass = glass;
     this.mirror.dataset.glass = glass ? '1' : '';
     this.restart();
@@ -257,7 +261,7 @@ export class SnowHUD {
       case 'snow:man': {
         const e = payload as GameEventMap['snow:man'];
         if (e.phase === 'hit') this.say(3, 'gold', svg(SNOWMAN), snow.man, e.multiplier > 1 ? `×${e.multiplier}` : '', e.points);
-        else this.say(3, 'gold', svg(SNOWMAN), snow.worn(snow.hats[e.hat]), '');
+        else this.say(3, 'gold', svg(SNOWMAN), snow.worn(snow.hats[e.hat]), this.hats.includes(e.hat) ? '' : snow.hatKept);
         break;
       }
       case 'snow:trail': {
