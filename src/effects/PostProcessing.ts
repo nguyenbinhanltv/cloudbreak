@@ -26,6 +26,7 @@ import {
   type Scene,
   type ShaderMaterial,
   type Texture,
+  type ToneMapping,
   type WebGLRenderer,
 } from 'three';
 import type { GraphicsPreset } from '../config/GraphicsConfig';
@@ -81,6 +82,7 @@ export class PostProcessing {
   /** Where the card can, 32 instead of 64 bits per sample: with multisampling that halves the largest cost of a frame. */
   private readonly packed: { type?: typeof UnsignedInt101111Type; format?: typeof RGBFormat } = {};
   private exposure = 1;
+  private look: ImageLook | null = null;
   private frame = 0;
 
   constructor(
@@ -88,7 +90,7 @@ export class PostProcessing {
     private readonly quality: GraphicsPreset,
   ) {
     installAtmosphere();
-    renderer.toneMapping = quality.post ? NoToneMapping : CustomToneMapping;
+    this.takeOver();
     const gl = renderer.getContext() as WebGL2RenderingContext;
     if (gl.getExtension('EXT_color_buffer_float')) {
       const samples = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES) as Int32Array | null;
@@ -153,7 +155,39 @@ export class PostProcessing {
     }
   }
 
+  /** From now on the pictures come from here: with the look of `before`, if there was one. */
+  takeOver(before?: PostProcessing): void {
+    this.renderer.toneMapping = this.toneMapping;
+    if (!before?.look) return;
+    const { look, exposure } = before;
+    this.setGrade(look);
+    this.adapt(exposure);
+  }
+
+  private get toneMapping(): ToneMapping {
+    return this.quality.post ? NoToneMapping : CustomToneMapping;
+  }
+
+  /** Runs `work` with everything set as it is when the scene is drawn here, while another one makes the pictures. */
+  ready(work: () => void): void {
+    const { renderer } = this;
+    const { toneMapping } = renderer;
+    renderer.toneMapping = this.toneMapping;
+    renderer.setRenderTarget(this.target);
+    // Without a target it is the canvas, of which a corner will do.
+    renderer.getViewport(this.before);
+    if (!this.target) renderer.setViewport(0, 0, 16, 16);
+    try {
+      work();
+    } finally {
+      renderer.setViewport(this.before);
+      renderer.setRenderTarget(null);
+      renderer.toneMapping = toneMapping;
+    }
+  }
+
   setGrade(look: ImageLook): void {
+    this.look = look;
     const { grade, exposure, image } = look;
     this.exposure = exposure;
     // Read by materials that are drawn straight to the screen.
