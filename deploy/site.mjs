@@ -8,7 +8,7 @@ import { gzipSync } from 'node:zlib';
 
 const [dist, conf] = process.argv.slice(2);
 const SHRINKS = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt', '.wasm', '.glb']);
-const KNOWN = new Set(['assets', 'environments', 'ktx2', 'models', 'textures', 'index.html', 'icon.svg']);
+const KNOWN = new Set(['assets', 'environments', 'ktx2', 'models', 'textures', 'index.html', 'icon.svg', 'share.jpg']);
 
 // The Dockerfile copies these by name. Something new at the top must not be left out in silence.
 const strange = readdirSync(dist).filter((name) => !KNOWN.has(name) && !(statSync(join(dist, name)).isDirectory() && !readdirSync(join(dist, name)).length));

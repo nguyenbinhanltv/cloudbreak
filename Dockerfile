@@ -20,7 +20,7 @@ COPY --from=build /app/dist/ktx2 /srv/www/ktx2
 COPY --from=build /app/dist/models /srv/www/models
 COPY --from=build /app/dist/environments /srv/www/environments
 COPY --from=build /app/dist/assets /srv/www/assets
-COPY --from=build /app/dist/index.html /app/dist/index.html.gz /app/dist/icon.svg /app/dist/icon.svg.gz /srv/www/
+COPY --from=build /app/dist/index.html /app/dist/index.html.gz /app/dist/icon.svg /app/dist/icon.svg.gz /app/dist/share.jpg /srv/www/
 # Next to the site, not in it: nobody can ask for it.
 COPY --from=build /app/site.conf /srv/
 EXPOSE 8080
