@@ -4,12 +4,13 @@ import { h, named, type Child } from './dom';
 import { formatDistance, formatTime, titleCase } from './format';
 import { play } from './motion';
 import { MODES } from './text';
+import { dayName } from './today';
 
 /** What kind of race this is, in a few words. A run in the snow goes by the name of its day, as on every other screen, and not by its sky. */
 export function raceFacts({ mode, season, opponents, difficulty, weatherId, kind, daily }: RaceConfig): string[] {
   const facts = [t.modes[mode].name];
   if (!MODES[mode].solo) facts.push(season ? t.season.round(season.round, season.rounds) : t.opponents(opponents), t.difficulty[difficulty]);
-  if (mode === 'snow' && kind) facts.push(t.snow.kinds[kind].name, ...(daily ? [t.snow.today] : []));
+  if (mode === 'snow' && kind) facts.push(t.snow.kinds[kind].name, ...(daily ? [dayName(daily)] : []));
   else facts.push(t.weathers[weatherId] ?? '');
   return facts;
 }

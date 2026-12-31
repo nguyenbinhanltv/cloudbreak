@@ -157,6 +157,7 @@ export class RaceManager {
     this.checkpoints = new CheckpointSystem(path, this.gate, reference);
     this.overtakes = new OvertakeSystem(this.gate);
     this.hunt = config.mode === 'snow' ? new SnowHunt(path, this.gate, this.player, config.draw ?? 0, (s) => line.speedAt(s) * FAIR, Math.random, config.kind) : null;
+    if (this.hunt) this.hunt.tet = typeof config.tet === 'number';
     this.snapshot = {
       phase: 'intro', mode: config.mode, time: 0, bestTime: reference?.time ?? null, position: rivals + 1,
       racers: this.entries.map((e) => e.row), progress: 0, distance: 0, length: path.def.length, speedKmh: 0, gear: 1, rpm: 0,
