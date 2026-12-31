@@ -45,6 +45,8 @@ const SHARED_PICTURES = 4;
 /** Metres within which loose stones are drawn, and how many at most. */
 const STONE_REACH = 95;
 const MOST_STONES = 120;
+/** What is still heard of water below the ice. */
+const BELOW_ICE = 0.3;
 
 /**
  * Brooks, irrigation channels and waterfalls above y = 0. The lines of the plan are followed over the land once: that
@@ -59,6 +61,7 @@ export class Streams implements WorldSystem {
   private uniforms: StreamUniforms | null = null;
   private scene: Scene | null = null;
   private clock = 0;
+  private ice = false;
   private stones: Stone[] = [];
   private stoneMesh: InstancedMesh | null = null;
   private readonly gathered = new Vector3(Infinity, 0, 0);
@@ -75,6 +78,7 @@ export class Streams implements WorldSystem {
     const courses = plan.streams.map((def, i) => followStream(def, i + 1, terrain, path, (text) => console.warn(`[streams] stream ${i}: ${text}`)));
     onProgress?.(0.3);
     this.listen(courses);
+    if (ctx.frozen) for (const sound of this.sounds) sound.strength *= BELOW_ICE;
     const light = lightOf(ctx);
     const falls = courses.flatMap((c) => c.falls).sort((a, b) => b.height * b.lip - a.height * a.lip);
     const { pictures, knobs } = this.split(falls);
@@ -93,7 +97,7 @@ export class Streams implements WorldSystem {
     };
     type Piece = { reach: Reach } | { fall: Fall; index: number };
     const beds: Piece[] = [...pieces.map((reach) => ({ reach })), ...falls.map((fall, index) => ({ fall, index }))];
-    const bed = this.own(createBedMaterial(this.uniforms));
+    const bed = this.own(createBedMaterial(this.uniforms, ctx.frozen));
     for (const group of gather(beds, (b) => middleOf('reach' in b ? b.reach : b.fall), BED_MESHES)) {
       const parts = new MeshParts(BED_SIZES);
       for (const b of group) {
@@ -104,14 +108,15 @@ export class Streams implements WorldSystem {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
     onProgress?.(0.8);
-    const water = this.own(createFallMaterial(this.uniforms, quality.water));
+    const water = this.own(createFallMaterial(this.uniforms, quality.water, ctx.frozen));
     for (const group of gather(falls.map((fall, index) => ({ fall, index })), (f) => middleOf(f.fall), FALL_MESHES)) {
       const parts = new MeshParts(FALL_SIZES);
       // Within one draw call the far ones should come first; from the road that is mostly the order of distance.
       for (const { fall, index } of group.sort((a, b) => b.fall.road - a.fall.road)) addFall(parts, fall, faces[index], slotOf(index), light);
       this.add('stream-fall', parts, false, water, ORDER + 2);
     }
-    this.addMist(falls, light, quality.particles);
+    this.ice = !!ctx.frozen;
+    if (!this.ice) this.addMist(falls, light, quality.particles);
     this.stones = courses.flatMap((c, i) => c.reaches.flatMap((r, k) => scatterStones(r, terrain, light, i * 97 + k, quality.floraDensity)));
     this.addStones();
     if (this.triangles > 17000) console.warn(`[streams] ${this.triangles} triangles without the stones: leave out some falls far from the road`);
@@ -301,7 +306,7 @@ export class Streams implements WorldSystem {
     const { uniforms: u, scene } = this;
     if (!u || !scene) return;
     // Tiles repeat after whole seconds times their length; an hour of driving loses no precision in the shader.
-    this.clock += dt;
+    if (!this.ice) this.clock += dt;
     u.uTime.value = this.clock % 3600;
     const sky = scene.environment;
     if (sky && u.uSky.value !== sky) {
