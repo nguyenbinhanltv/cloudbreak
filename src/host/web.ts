@@ -1,4 +1,8 @@
-import type { Host } from './Host';
+import { FEATURE_FLAGS } from '../features/flags';
+import type { Host, Touch } from './Host';
+
+/** Milliseconds for which a phone shakes. */
+const BUZZ: Record<Touch, number> = { light: 15, medium: 30, heavy: 60, success: 40 };
 
 /** Phones have a sheet for it, and some computers. */
 const sends = (): boolean => {
@@ -71,7 +75,10 @@ const host: Host = {
   first: 'quick',
   framed: false,
   watch: () => undefined,
-  buzz: () => undefined,
+  // Android only: other phones have no such thing, and a computer does not answer.
+  buzz: (touch) => {
+    if (FEATURE_FLAGS.F10_FEEDBACK && matchMedia('(pointer: coarse)').matches) navigator.vibrate?.(BUZZ[touch]);
+  },
   note: () => undefined,
 };
 

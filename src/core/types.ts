@@ -384,6 +384,10 @@ export interface Settings {
   lessons: boolean;
   /** The quick line painted on the road ahead: only where to brake, all of it, or nothing. */
   racingLine: RacingLineHelp;
+  /** Pedals, wheel, revs and forces on the race display. */
+  telemetry: boolean;
+  /** The gamepad and the phone may shake. */
+  vibration: boolean;
   controls: {
     autoAccelerate: boolean;
     /** 0..1 steering help near the road edge; never takes over. */

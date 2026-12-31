@@ -261,6 +261,11 @@ export class AudioManager {
     this.placeAir();
   }
 
+  /** As after the finish: the race goes on softly behind a page. */
+  calmDown(): void {
+    this.calmAt = 0;
+  }
+
   stopRace(): void {
     this.racing = false;
     this.wrongWay = false;

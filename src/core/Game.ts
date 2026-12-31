@@ -4,7 +4,9 @@ import type { BoardPage } from '../host/Host';
 import { BOARD_ROWS, DIFFICULTIES, FLOW, PLAYABLE_MODES, SNOW_PLACE, TRACKS, buildCatalog, pathOf } from '../config/GameConfig';
 import type { GraphicsPreset } from '../config/GraphicsConfig';
 import { PAINTS, VEHICLES } from '../config/VehicleConfig';
+import { GamepadRumble } from '../features/feedback/GamepadRumble';
 import { FEATURE_FLAGS } from '../features/flags';
+import type { ReplayControls } from '../features/replay/Replay';
 import { SetupStore } from '../features/setup/SetupStore';
 import { t } from '../i18n';
 import { Championship } from '../racing/Championship';
@@ -33,7 +35,7 @@ import { Renderer } from './Renderer';
 import { DEFAULT_SELECTION, type SaveData } from './SaveData';
 import type { DayRun, GameCatalog, GameEventMap, GameEventName, GameMode, HuntResults, QualityLevel, RaceConfig, SeasonEntry, Settings, TrackCard, TrackRecord, VehicleId } from './types';
 
-export type Stage = 'boot' | 'menu' | 'loading' | 'intro' | 'race' | 'finish' | 'results';
+export type Stage = 'boot' | 'menu' | 'loading' | 'intro' | 'race' | 'finish' | 'results' | 'replay';
 
 /** Everything a race needs and the menu does not: road, land, plants, water, rivals. */
 const raceCode = (): Promise<typeof import('../racing/RaceSession')> => import('../racing/RaceSession');
@@ -53,11 +55,14 @@ export class Game {
   stage: Stage = 'boot';
   paused = false;
   session: RaceSession | null = null;
+  /** While the stage is 'replay'. */
+  private replay: ReplayControls | null = null;
 
   readonly renderer: Renderer;
   readonly loop: GameLoop;
   readonly events = new EventBus();
   readonly input = new InputManager();
+  private readonly rumble = FEATURE_FLAGS.F10_FEEDBACK ? new GamepadRumble(this.input.pad) : null;
   readonly championship: Championship;
 
   private readonly assets = new AssetManager();
@@ -113,7 +118,10 @@ export class Game {
       this.ui.onEvent(name, payload);
       this.audio.onEvent(name, payload);
       this.session?.onEvent(name, payload);
-      feel(name, payload, this.session?.race.player.id);
+      if (!this.save.settings.vibration) return;
+      const me = this.session?.race.player.id;
+      feel(name, payload, me);
+      this.rumble?.onEvent(name, payload, me);
     });
     this.events.on('snow:man', ({ phase, hat }) => phase === 'worn' && save.keepHat(hat));
     this.events.on('snow:saola', ({ phase }) => {
@@ -170,6 +178,9 @@ export class Game {
         setGarage: (pose) => this.garage.setPose(pose),
         applySettings: (settings) => this.applySettings(settings),
         photoMode: (on) => this.setPhoto(on),
+        hasReplay: () => this.session?.replayable ?? false,
+        openReplay: () => this.openReplay(),
+        closeReplay: () => this.closeReplay(),
         capturePhoto: () => void this.capturePhoto(),
         uiSound: (kind) => {
           this.audio.ui(kind);
@@ -564,7 +575,7 @@ export class Game {
     const { race } = this.session!;
     this.stage = 'results';
     this.loop.timeScale = 1;
-    race.settle();
+    this.session!.settle();
     const { config } = race;
     const run: TrackRecord = {
       time: race.finishTime ?? race.time, splits: [...race.splits], vehicleId: config.vehicleId, date: new Date().toISOString(),
@@ -594,6 +605,26 @@ export class Game {
     this.ui.showResults(results);
   }
 
+  /** From the results: the race once more, while the physics rests. */
+  private openReplay(): ReplayControls | null {
+    const { session } = this;
+    if (this.stage !== 'results' || !session) return null;
+    const replay = session.openReplay((name, payload) => this.audio.onEvent(name, payload));
+    if (!replay) return null;
+    this.stage = 'replay';
+    this.replay = replay;
+    this.audio.startRace(session.race.entries.length - 1, session.race.player.spec.voice);
+    return replay;
+  }
+
+  private closeReplay(): void {
+    if (this.stage !== 'replay') return;
+    this.stage = 'results';
+    this.replay = null;
+    this.session!.closeReplay();
+    this.audio.calmDown();
+  }
+
   /** Puts a run on the list of its day and asks for the list. A day that has ended meanwhile has a list no more. */
   private async enlist(day: string, hunt: HuntResults, seconds: number): Promise<BoardPage | null> {
     const { board } = host;
@@ -606,13 +637,14 @@ export class Game {
     const { session } = this;
     if (!session) return;
     if (this.stage === 'intro') {
-      if (action !== 'camera' && action !== 'line') this.toGrid();
+      if (action !== 'camera' && action !== 'line' && action !== 'telemetry') this.toGrid();
       return;
     }
     if (this.stage !== 'race' || this.paused) return;
     if (action === 'pause') this.pause();
     else if (action === 'camera') session.chase.cycle();
     else if (action === 'line') this.changeLine(session);
+    else if (action === 'telemetry') this.changeTelemetry();
     else if (action === 'respawn') {
       session.race.respawnPlayer();
       this.ui.carReset();
@@ -625,6 +657,12 @@ export class Game {
     this.save.settings.racingLine = this.ui.nextLine();
     this.save.later();
     session.setSettings(this.save.settings);
+  }
+
+  private changeTelemetry(): void {
+    if (!FEATURE_FLAGS.F09_TELEMETRY) return;
+    this.save.settings.telemetry = this.ui.toggleTelemetry();
+    this.save.later();
   }
 
   applySettings(settings: Settings): void {
@@ -673,7 +711,9 @@ export class Game {
     }
     const session = this.session!;
     if (this.stage === 'intro' && !session.cinematic.playing) this.toGrid();
-    session.frame(dt * this.loop.timeScale, dt, alpha);
+    const { replay } = this;
+    const pace = replay ? (replay.playing ? replay.rate : 0) : this.loop.timeScale;
+    session.frame(dt * pace, dt, alpha);
     if (this.stage === 'finish') {
       this.finishClock += dt;
       if (!this.hudHidden && this.finishClock > FLOW.hudFadeAfterFinish) {
@@ -686,8 +726,12 @@ export class Game {
       this.watchPace(dt);
       this.marvel(dt);
     }
-    if (this.stage === 'race' || this.stage === 'finish') this.ui.updateHUD(session.race.snapshot, dt);
-    this.audio.update(dt, session.audio(this.paused));
+    if (this.stage === 'race' || this.stage === 'finish') this.ui.updateHUD(session.race.snapshot, dt, session.race.dash);
+    this.audio.update(dt, session.audio(this.paused || pace === 0));
+    if (this.rumble) {
+      this.rumble.on = this.save.settings.vibration;
+      this.rumble.update(dt, this.stage === 'race' && !this.paused && session.race.phase === 'racing' ? session.race.player.telemetry : null);
+    }
     session.render(dt, this.paused);
     renderer.endFrame(dt, !this.paused);
   }
@@ -741,6 +785,9 @@ function feel<K extends GameEventName>(name: K, payload: GameEventMap[K], me: Ve
   else if (name === 'collision') {
     const { vehicle, impact } = payload as GameEventMap['collision'];
     if (vehicle === me && impact > 4) host.buzz(impact > 9 ? 'heavy' : 'medium');
+  } else if (name === 'land' && FEATURE_FLAGS.F10_FEEDBACK) {
+    const { vehicle, impact } = payload as GameEventMap['land'];
+    if (vehicle === me && impact > 3) host.buzz('light');
   }
 }
 

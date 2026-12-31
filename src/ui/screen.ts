@@ -7,7 +7,7 @@ import type { Duel } from '../racing/duel';
 import type { HatId } from '../racing/hats';
 import type { UIActions } from './UIManager';
 
-export type ScreenName = 'main' | 'tracks' | 'setup' | 'vehicles' | 'garage' | 'tune' | 'challenges' | 'settings' | 'pause' | 'results' | 'photo' | 'season' | 'podium' | 'album' | 'postcard' | 'duel';
+export type ScreenName = 'main' | 'tracks' | 'setup' | 'vehicles' | 'garage' | 'tune' | 'challenges' | 'settings' | 'pause' | 'results' | 'photo' | 'replay' | 'season' | 'podium' | 'album' | 'postcard' | 'duel';
 
 /** One full page of the interface. Only the top one is shown and receives input. */
 export interface Screen {

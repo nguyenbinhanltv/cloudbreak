@@ -120,15 +120,16 @@ Xe mang tên các loài vật của Việt Nam. Mỗi chiếc có dáng, tiếng
 
 ## Trong game có gì
 
-- **Đua nhanh:** tối đa bảy đối thủ, bốn mức độ khó.
-- **Đua thời gian:** lượt nhanh nhất của bạn chạy cùng dưới dạng một chiếc xe ánh sáng. Xe này không va chạm với gì và mờ đi khi bạn tới gần.
+- **Đua nhanh:** tối đa bảy đối thủ, bốn mức độ khó. Bị bám sát thì họ có lúc mắc lỗi, còn khi muốn vượt thì họ phanh muộn hơn.
+- **Đua thời gian:** lượt nhanh nhất của bạn chạy cùng dưới dạng một chiếc xe ánh sáng. Xe này không va chạm với gì và mờ đi khi bạn tới gần. Khoảng cách với nó luôn hiện ở góc màn hình.
 - **Thử thách drift:** trượt càng dài, góc càng lớn, điểm càng cao.
 - **Bí mật trong tuyết:** Ô Quy Hồ sau một trận tuyết. Phá những đống tuyết, lần theo dấu chân, chạy thoát trận lở: thấy đàn chim cùng bay lên là núi sắp đổ. Lỡ bị vùi thì lắc lái trái phải để rũ tuyết ra. Suốt đường tuyết cũng bám dần lên xe, drift một cái là bay hết. Dọc đường có một người tuyết, mỗi ngày trong tuần đội một chiếc mũ: húc đổ thì chiếc mũ rơi lên nóc xe bạn. Từ đó nó là của bạn: chọn trong gara rồi đội trên mọi con đường. Trong cùng một ngày ai cũng gặp cùng một lớp tuyết, và 7 giờ sáng giờ Việt Nam thì có lớp mới. Không ngày nào giống ngày liền trước: ngày vàng, núi trở mình lở tới hai trận, đường sao la, đêm trăng, chiều tà, ngày bão tuyết nhìn chẳng xa hơn đèn xe. Tuần Tết có cành đào treo lì xì bên đường, và lì xì dưới tuyết nhiều hơn hẳn. Lượt tốt nhất trong ngày của bạn chạy cùng thành một chiếc xe xanh, kèm số điểm nó có ở từng chỗ. Mỗi ngày còn có ba việc nhỏ, từ dễ tới khó, và một chuỗi ngày: lỡ một ngày thì lùi một, không về không. Mỗi ngày còn giấu một món mà ngày khác không có; chơi đủ hai tuần thì bộ sưu tập có thể kín cả 27 trang. Khoảnh khắc đẹp nhất của lượt, như lúc gặp sao la hay lúc trận lở ngay sau lưng, thành một tấm bưu thiếp để lưu hoặc gửi đi. Đi cùng thiệp là một link thách bạn bè chạy đúng lớp tuyết đó, với số điểm của bạn cần vượt ở từng chỗ.
 - **Chạy tự do:** không đối thủ, không đồng hồ.
-- **Giải vô địch:** mỗi đèo một cuộc đua với cùng bảy đối thủ, chung một bảng điểm, cuối giải có lễ trao cúp.
+- **Giải vô địch:** mỗi đèo một cuộc đua với cùng bảy đối thủ, chung một bảng điểm, cuối giải có lễ trao cúp. Lốp, hư hại và đà theo xe từ cuộc này sang cuộc khác; giữa hai cuộc, đội kỹ thuật chỉ kịp làm hai trong ba việc.
 - **Thời tiết:** Bình minh vàng, Trưa nhiệt đới, Sáng nhiều mây, Hoàng hôn vàng, Đường mưa, Đêm sau mưa, Trên tầng mây, và Tuyết đầu mùa ở Ô Quy Hồ. Đường ướt hay có tuyết thì bám kém hơn. Hai kiểu nữa đổi ngay trong lúc đua: Mưa đang tới thì giữa cuộc đua trời đổ mưa, Đêm dần buông thì mặt trời lặn dần rồi đèn pha bật lên.
 - **Huy chương và kỷ lục:** đường nào cũng có mốc thời gian cho huy chương vàng, bạc, đồng. Kỷ lục, giải đấu và cài đặt được lưu ngay trong trình duyệt của bạn, không cần tài khoản.
 - **Chỉnh xe:** hộp số, lốp, cân bằng phanh và hệ thống treo của từng xe, mỗi thứ năm nấc, cùng màu mâm và tem xe. Nấc nào cũng được cái này, mất cái kia.
+- **Xem lại:** về đích rồi thì xem lại cả cuộc đua từ ven đường, từ phía sau xe hay từ mũi xe, quay chậm cũng được.
 - **Gara và chụp ảnh:** tám màu sơn cho mỗi xe, màu thứ chín dành cho ai đã gặp sao la ba lần, và một máy ảnh xoay tự do quanh xe.
 - **Hai ngôn ngữ:** tiếng Việt và tiếng Anh, đổi được bất cứ lúc nào, kể cả khi đang tạm dừng giữa cuộc đua.
 
@@ -152,6 +153,7 @@ Xe mang tên các loài vật của Việt Nam. Mỗi chiếc có dáng, tiếng
 | Đưa xe về đường | R | Back |
 | Chụp ảnh | F | |
 | Vạch lái: tắt, chỉ báo phanh, đầy đủ | L | Phím chữ thập lên |
+| Thông số lái: ga, phanh, vô lăng, vòng tua, lực G, từng chặng | T | |
 | Tạm dừng | Esc, P | Start |
 
 Trên điện thoại, xoay ngang máy. Nút cảm ứng tự hiện ra. Độ đậm của nút và chế độ tự động lên ga chỉnh trong **Cài đặt**. Khi xe bị kẹt hoặc quay ngược chiều, nút **Đưa xe về đường** sẽ hiện ra.
@@ -159,6 +161,8 @@ Trên điện thoại, xoay ngang máy. Nút cảm ứng tự hiện ra. Độ �
 **Drift:** khi xe chạy nhanh hơn khoảng 60 đến 75 km/h (tùy xe), đánh lái rồi giữ Space. **Đà** đầy lên nhờ drift, ra cua gọn, vượt xe, lướt sát đối thủ, tiếp đất thẳng, giữ line và hút gió sau xe khác. Khi đà đầy, giữ Shift để đi từ *Bứt Tốc* lên *Vượt Gió* rồi *Phá Giới Hạn*.
 
 **Khi đua với xe khác,** bám sát ngay sau một xe thì chạy nhanh hơn. Lốp trượt và phanh liên tục sẽ nóng lên và bám đường kém đi. Va chạm mạnh làm xe chậm hơn một chút cho đến hết cuộc đua. Khi xe có vấn đề, hình chiếc xe nhỏ sẽ hiện ra ở góc trên bên trái.
+
+**Tay cầm** rung theo mặt đường, lốp và từng cú va, nếu trình duyệt cho phép. Tắt được trong **Cài đặt**.
 
 ## Chạy trên máy của bạn
 

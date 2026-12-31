@@ -70,10 +70,11 @@ export class ResultsScreen implements Screen {
 
   private offer(r: RaceResults): void {
     const { actions, selection, weathers } = this.shell;
+    const look = actions.hasReplay() && button(t.replay.name, () => this.shell.open('replay'));
     const again = (kind: 'primary' | 'plain', label: string): HTMLButtonElement => button(label, () => actions.restart(), { kind, sound: 'start' });
     const menu = button(t.results.menu, () => actions.quitToMenu(), { sound: 'back' });
     if (r.config.mode === 'championship') {
-      fill(this.actions, button(t.season.table, () => this.leave('season'), { kind: 'primary' }), again('plain', t.results.again), menu);
+      fill(this.actions, button(t.season.table, () => this.leave('season'), { kind: 'primary' }), again('plain', t.results.again), look, menu);
       return;
     }
     if (r.hunt) {
@@ -92,7 +93,7 @@ export class ResultsScreen implements Screen {
         selection.weatherId = weathers[next.id] ?? next.weather;
         this.shell.startRace();
       }, { sound: 'start' }),
-      button(t.results.otherTrack, () => this.leave('tracks')), menu);
+      button(t.results.otherTrack, () => this.leave('tracks')), look, menu);
   }
 
   /** Where the place can send a message: a word when there is new snow. It comes once, and only when it was asked for. */

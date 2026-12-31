@@ -18,6 +18,7 @@ import type {
   TrackRecord,
 } from '../core/types';
 import { FEATURE_FLAGS } from '../features/flags';
+import type { Dash } from '../features/telemetry/TelemetryPanel';
 import { RaceRules } from '../features/RaceRules';
 import { Band } from '../features/rivals/Band';
 import { Temper } from '../features/rivals/Temper';
@@ -96,6 +97,8 @@ export class RaceManager {
 
   private readonly gate: Gate;
   private readonly controller: VehicleController;
+  /** What the player's hands and car do, for the race display. */
+  readonly dash: Dash;
   private readonly checkpoints: CheckpointSystem;
   private readonly overtakes: OvertakeSystem;
   private readonly cars: Vehicle[];
@@ -168,6 +171,7 @@ export class RaceManager {
       vehicle: this.player, path, line, personality: PERSONALITIES[0], difficulty: 'easy', seed: 5,
     });
     this.controller = new VehicleController(this.player, path);
+    this.dash = { car: this.player.telemetry, hands: 0 };
     // The record of a drift challenge is the run with the most points; its times are no measure for this one.
     const reference = config.mode === 'drift' || config.mode === 'snow' ? null : best;
     this.checkpoints = new CheckpointSystem(path, this.gate, reference);
@@ -267,6 +271,7 @@ export class RaceManager {
       } else if (e.finishTime !== null) drive = this.coolDown(dt, e);
       else if (e.ai) drive = e.ai.update(dt, this.cars);
       else drive = this.autoDrive ? this.autopilot.update(dt, this.cars) : input;
+      if (e.vehicle === this.player) this.dash.hands = drive.steer;
       e.vehicle.step(dt, drive);
       if (e.ghost === 0) this.colliding.push(e.vehicle);
     }

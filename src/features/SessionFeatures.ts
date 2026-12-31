@@ -1,10 +1,12 @@
 import type { PerspectiveCamera, Scene } from 'three';
 import type { ChaseCamera } from '../camera/ChaseCamera';
-import type { Settings } from '../core/types';
-import type { EffectsSystem } from '../effects/EffectsSystem';
+import type { GameEventMap, GameEventName, Settings } from '../core/types';
+import type { EffectsFrame, EffectsSystem } from '../effects/EffectsSystem';
 import type { GhostRun } from '../racing/Ghost';
 import type { RaceManager } from '../racing/RaceManager';
 import type { RoadPath } from '../world/RoadPath';
+import { BackfireFlames } from './feedback/BackfireFlames';
+import { RoadFeel } from './feedback/RoadFeel';
 import { FEATURE_FLAGS } from './flags';
 import { TimeTrial } from './ghost/TimeTrial';
 import { LineRibbon } from './racing-line/LineRibbon';
@@ -29,6 +31,9 @@ export interface SessionFeature {
    * drive, a scripted shot or a photo. Nothing may be allocated in here.
    */
   update(dt: number, race: RaceManager, aside: boolean): void;
+  /** Also in a replay: adds to the effects, just before they are drawn. The same rule holds. */
+  light?(dt: number, frame: EffectsFrame): void;
+  onEvent?<K extends GameEventName>(name: K, payload: GameEventMap[K]): void;
   setSettings?(settings: Settings): void;
   dispose(): void;
 }
@@ -44,6 +49,10 @@ export class SessionFeatures {
     if (FEATURE_FLAGS.F02_TYRES_DAMAGE) this.add(() => new TyreSmoke(place));
     if (FEATURE_FLAGS.F03_RACING_LINE) this.add(() => new LineRibbon(place, settings));
     if (FEATURE_FLAGS.F05_GHOST) this.add(() => (this.trial = new TimeTrial(place)));
+    if (FEATURE_FLAGS.F10_FEEDBACK) {
+      this.add(() => new RoadFeel(place));
+      this.add(() => new BackfireFlames(place));
+    }
   }
 
   start(race: RaceManager, soak: number, run: GhostRun | null): void {
@@ -64,6 +73,20 @@ export class SessionFeatures {
         this.drop(i, error);
       }
     }
+  }
+
+  light(dt: number, frame: EffectsFrame): void {
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      try {
+        this.list[i].light?.(dt, frame);
+      } catch (error) {
+        this.drop(i, error);
+      }
+    }
+  }
+
+  onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K]): void {
+    for (const feature of this.list) feature.onEvent?.(name, payload);
   }
 
   setSettings(settings: Settings): void {

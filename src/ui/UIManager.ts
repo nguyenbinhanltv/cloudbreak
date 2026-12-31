@@ -5,6 +5,9 @@ import './season.css';
 import type { VehicleSpec } from '../config/VehicleConfig';
 import type { SetupStore } from '../features/setup/SetupStore';
 import { TuneScreen } from '../features/setup/TuneScreen';
+import type { ReplayControls } from '../features/replay/Replay';
+import { ReplayScreen } from '../features/replay/ReplayScreen';
+import type { Dash } from '../features/telemetry/TelemetryPanel';
 import type { Store } from '../host/Host';
 import { language, setLanguage, t, type Language } from '../i18n';
 import type { Championship } from '../racing/Championship';
@@ -64,6 +67,11 @@ export interface UIActions {
   setGarage(pose: 'menu' | 'cars' | 'garage' | 'podium'): void;
   applySettings(settings: Settings): void;
   photoMode(on: boolean): void;
+  /** Whether the race just driven can be seen again. */
+  hasReplay(): boolean;
+  /** Shows it, null if there is nothing to show. */
+  openReplay(): ReplayControls | null;
+  closeReplay(): void;
   capturePhoto(): void;
   uiSound(kind: 'move' | 'select' | 'back' | 'start'): void;
 }
@@ -295,6 +303,7 @@ export class UIManager {
         this.actions.quitToMenu();
       }),
       photo: new PhotoScreen(shell),
+      replay: new ReplayScreen(shell),
       season: new SeasonScreen(shell),
       podium: new CeremonyScreen(shell),
       album: new AlbumScreen(shell),
@@ -495,10 +504,12 @@ export class UIManager {
   }
 
   /** Every frame. */
-  updateHUD(snapshot: RaceSnapshot, dt: number): void {
+  /** `dash`: pedals, wheel and forces, for the display that some players want. */
+  updateHUD(snapshot: RaceSnapshot, dt: number, dash?: Dash): void {
     this.snapshot = snapshot;
     if (!this.hudOn) return;
     this.hud.update(snapshot, dt);
+    if (dash) this.hud.telemetry?.update(dash, dt);
     const racing = snapshot.phase === 'racing';
     if (racing && snapshot.speedKmh > 14) this.rolled = Math.max(this.rolled, snapshot.speedKmh > UNDER_WAY ? 2 : 1);
     const still = racing && snapshot.time > 4 && snapshot.speedKmh < 14;
@@ -563,6 +574,13 @@ export class UIManager {
     // An offer with a button comes only once: it stays. The road shows the change anyway.
     if (!this.toast.dataset.on || !this.toast.querySelector('button')) this.say(t.race.line(next === 'off' ? t.common.off : t.lineHelp[next]), undefined, 2000);
     return next;
+  }
+
+  /** The key for pedals and forces on the race display. Returns whether they are there now. */
+  toggleTelemetry(): boolean {
+    this.settings.telemetry = !this.settings.telemetry;
+    this.hud.telemetry?.setWanted(this.settings.telemetry);
+    return this.settings.telemetry;
   }
 
   /** The car was put back on the road. */
@@ -671,6 +689,7 @@ export class UIManager {
     const touch = this.touchOn();
     this.layer.dataset.touch = touch ? '1' : '';
     this.touch.configure(this.autoAccelerates(), settings.controls.touchOpacity);
+    this.hud.telemetry?.setWanted(settings.telemetry);
     if (this.touchInput.active !== (this.hudOn && touch && this.stack.length === 0)) this.touch.setActive(this.hudOn && touch && this.stack.length === 0);
     if (this.hudOn) this.hud.map.resize();
   };

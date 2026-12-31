@@ -1,5 +1,7 @@
 import type { BoostLevel, GameEventMap, GameEventName, GameMode, RaceSnapshot, RacerSnapshot, RewardKind } from '../core/types';
+import { FEATURE_FLAGS } from '../features/flags';
 import { ConditionHUD } from '../features/hud/ConditionHUD';
+import { TelemetryPanel } from '../features/telemetry/TelemetryPanel';
 import type { HatId } from '../racing/hats';
 import { fill, h, svg, uid } from './dom';
 import { Digits } from './digits';
@@ -73,6 +75,7 @@ export class RaceHUD {
   readonly map = new Minimap();
   private readonly snow = new SnowHUD();
   private readonly condition = new ConditionHUD();
+  readonly telemetry = FEATURE_FLAGS.F09_TELEMETRY ? new TelemetryPanel() : null;
 
   private readonly place = new Digits('00');
   private readonly placeOf = document.createTextNode('');
@@ -181,6 +184,7 @@ export class RaceHUD {
       ),
       h('div', 'hud-right', h('div', 'clock', this.clock.el), this.bestEl, this.map.el),
       this.cluster,
+      this.telemetry?.el,
       this.notice,
       this.zone,
       this.wrong,
@@ -199,6 +203,7 @@ export class RaceHUD {
     // The target of the drift challenge is written when the race is taken over.
     this.stale = true;
     this.snow.relabel();
+    this.telemetry?.relabel();
     this.shownLevel = this.shownReady = -1;
     this.setWrong(this.shownWrong);
     if (this.zoneText) this.zoneName.data = say(this.zoneText);
@@ -237,6 +242,7 @@ export class RaceHUD {
     this.setWrong(false);
     this.snow.restart();
     this.condition.restart();
+    this.telemetry?.restart();
     this.map.restart();
     this.map.resize();
   }
@@ -379,6 +385,7 @@ export class RaceHUD {
   }
 
   onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K]): void {
+    if (name !== 'finish' || (payload as GameEventMap['finish']).vehicle === this.player?.id) this.telemetry?.onEvent(name, payload, this.shownBest ?? null);
     switch (name) {
       case 'reward': {
         const e = payload as GameEventMap['reward'];

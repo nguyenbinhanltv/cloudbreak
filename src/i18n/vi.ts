@@ -348,6 +348,7 @@ export const vi: Messages = {
     'Để dành đà cho đoạn thẳng. Tăng đà giữa cua dễ văng vào rào chắn.',
   ],
 
+  telemetry: { throttle: 'Ga', brake: 'Phanh', wheel: 'Vô lăng', sector: (n) => `Chặng ${n}` },
   intro: { skip: 'Bỏ qua', skipTouch: 'Chạm để bỏ qua' },
   race: {
     go: 'ĐI!',
@@ -459,6 +460,16 @@ export const vi: Messages = {
     first: 'Mùa giải đầu tiên của bạn ở độ khó này',
     another: 'Mùa giải mới',
   },
+  replay: {
+    name: 'Xem lại',
+    play: 'Phát',
+    pause: 'Dừng',
+    time: 'Thời gian',
+    camera: 'Góc máy',
+    speed: 'Tốc độ',
+    leave: 'Thoát',
+    views: { auto: 'Tự động', road: 'Ven đường', chase: 'Sau xe', nose: 'Mũi xe' },
+  },
   photo: {
     shoot: 'Chụp',
     leave: 'Thoát',
@@ -499,6 +510,10 @@ export const vi: Messages = {
     lessonsNote: 'Tắt rồi bật lại để xem lại từ đầu.',
     racingLine: 'Vạch lái',
     racingLineNote: 'Mũi tên trên mặt đường phía trước: xanh là vừa, vàng thì nhả ga, đỏ thì phanh.',
+    telemetry: 'Thông số lái',
+    telemetryNote: 'Ga, phanh, vô lăng, vòng tua, lực G và thời gian từng chặng khi đang đua. Khi lái bằng nút cảm ứng thì ẩn đi.',
+    vibration: 'Rung',
+    vibrationNote: 'Tay cầm và điện thoại Android, khi trình duyệt cho phép.',
     steerAssist: 'Hỗ trợ đánh lái',
     touch: 'Nút cảm ứng',
     touchAlways: 'Luôn hiện',
@@ -518,6 +533,7 @@ export const vi: Messages = {
     respawn: 'Đưa xe về đường',
     photo: 'Chụp ảnh',
     line: 'Vạch lái',
+    telemetry: 'Thông số lái',
     padUp: 'Phím chữ thập lên',
     pause: 'Tạm dừng',
     leftStick: 'Cần trái',

@@ -21,6 +21,12 @@ export const FEATURE_FLAGS = {
   F07_SETUP: true,
   /** Weathers that change during a race: rain that comes up, and nightfall. */
   F08_WEATHER: true,
+  /** Race display: pedals, wheel, revs, forces and the time of each stretch, for whoever switches it on. */
+  F09_TELEMETRY: true,
+  /** After the finish: the race once more, seen from the road, the bumper and the chase camera. */
+  F09B_REPLAY: true,
+  /** The gamepad shakes, the view feels the road, and the exhausts spit flames at a gear change. */
+  F10_FEEDBACK: true,
 };
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS;

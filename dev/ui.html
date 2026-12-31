@@ -201,7 +201,7 @@ const records = query.has('fresh') ? {} : {
 const settings = {
   language: setLanguage(query.get('lang') ?? 'en'),
   quality: 'auto', volume: { master: 0.85, engine: 0.75, effects: 0.85, ambience: 0.7 }, camera: { distance: 1, height: 1, fov: 1, shake: 0.6 },
-  reducedMotion: query.has('calm'), lessons: true, racingLine: 'off', controls: { autoAccelerate: false, steerAssist: 0.35, touchOpacity: 0.55, touch: query.has('touch') ? true : null },
+  reducedMotion: query.has('calm'), lessons: true, racingLine: 'off', telemetry: query.has('telemetry'), vibration: true, controls: { autoAccelerate: false, steerAssist: 0.35, touchOpacity: 0.55, touch: query.has('touch') ? true : null },
 };
 const track = TRACKS.find((t) => t.id === query.get('track')) ?? TRACKS[0];
 const selection = { mode: 'quick', trackId: track.id, weatherId: track.weather, vehicleId: catalog.vehicles[0].id, paintId: catalog.paints[0].id, difficulty: 'normal', opponents: stress ? 7 : 3 };
@@ -211,6 +211,7 @@ const calls = [];
 const log = (name) => (...args) => { calls.push([name, ...args]); };
 let paused = false;
 let config = { ...selection };
+const replay = { from: 0, to: 132.4, time: 41, playing: true, rate: 1, view: 'auto', onMove: null, toggle() { this.playing = !this.playing; this.onMove?.(); }, seek(time) { this.time = time; this.onMove?.(); } };
 const actions = {
   startRace: (c) => { log('startRace')(c); config = c; if (query.has('play')) lab.run(c); },
   resume: () => { log('resume')(); ui.hidePause(); paused = false; input.enabled = live; },
@@ -219,7 +220,7 @@ const actions = {
   pause: () => { log('pause')(); paused = true; input.enabled = false; ui.showPause(); },
   previewVehicle: log('previewVehicle'), setGarage: log('setGarage'), applySettings: log('applySettings'),
   startSeasonRace: log('startSeasonRace'), pageOpened: () => undefined, showWinner: log('showWinner'),
-  photoMode: log('photoMode'), capturePhoto: log('capturePhoto'), uiSound: log('uiSound'), respawn: log('respawn'),
+  photoMode: log('photoMode'), hasReplay: () => true, openReplay: () => replay, closeReplay: log('closeReplay'), capturePhoto: log('capturePhoto'), uiSound: log('uiSound'), respawn: log('respawn'),
 };
 const saved = readChampionship(null);
 const championship = new Championship({ tracks: catalog.tracks, vehicles: catalog.vehicles, saved, save: log('save') });

@@ -14,6 +14,8 @@ export const DEFAULT_SETTINGS: Settings = {
   reducedMotion: null,
   lessons: true,
   racingLine: 'off',
+  telemetry: false,
+  vibration: true,
   controls: { autoAccelerate: false, steerAssist: 0.35, touchOpacity: 0.55, touch: null },
 };
 

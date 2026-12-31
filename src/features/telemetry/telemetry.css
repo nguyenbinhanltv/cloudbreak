@@ -1,0 +1,48 @@
+/* Pedals, wheel, revs and forces: the lower left corner, for whoever has asked for it. */
+.telemetry { position: absolute; bottom: calc(52 * var(--u)); left: max(calc(64 * var(--u)), calc(var(--inset-l) + 14px)); display: none; grid-template: auto auto auto / calc(300 * var(--u)) auto; gap: calc(14 * var(--u)) calc(30 * var(--u)); font-size: max(12px, calc(23 * var(--u))); font-weight: 560; line-height: 1; }
+.telemetry[data-on='1'] { display: grid; }
+.telemetry::before { content: ''; position: absolute; z-index: -1; bottom: calc(-60 * var(--u)); left: calc(-80 * var(--u) - var(--inset-l)); width: calc(820 * var(--u) + var(--inset-l)); height: calc(430 * var(--u)); background: radial-gradient(100% 100% at 0 100%, rgb(8 10 12 / 0.6) 0%, rgb(8 10 12 / 0.53) 20%, rgb(8 10 12 / 0.36) 42%, rgb(8 10 12 / 0.17) 65%, rgb(8 10 12 / 0.04) 86%, transparent); }
+:is(.telemetry-revs, .telemetry-bed) { position: relative; display: block; overflow: hidden; background: rgb(248 242 232 / 0.3); box-shadow: 0 0 0 1px rgb(8 10 12 / 0.4); }
+:is(.telemetry-revs, .telemetry-bed) i { position: absolute; inset: 0; background: var(--white); transform: translateX(-100%); }
+.telemetry-revs { grid-column: 1 / -1; height: max(4px, calc(9 * var(--u))); }
+/* The last tenth is the red zone, lit or not. */
+.telemetry-revs::before { content: ''; position: absolute; inset: 0 0 0 90%; background: rgb(236 74 46 / 0.75); }
+.telemetry-revs i { mix-blend-mode: normal; opacity: 0.9; }
+.telemetry-rows { display: grid; gap: calc(11 * var(--u)); align-content: center; }
+.telemetry-row { display: grid; grid-template-columns: calc(96 * var(--u)) 1fr; align-items: center; }
+.telemetry-bed { height: max(6px, calc(14 * var(--u))); }
+.telemetry-throttle i { background: var(--jade); }
+.telemetry-brake i { background: var(--red-text); }
+/* The wheel: a mark that moves over the middle line. */
+.telemetry-wheel .telemetry-bed { overflow: visible; }
+.telemetry-wheel .telemetry-bed::before { content: ''; position: absolute; top: -2px; bottom: -2px; left: calc(50% - 1px); width: 2px; background: rgb(8 10 12 / 0.7); }
+.telemetry-wheel i { background: none; transform: translateX(50%); }
+.telemetry-wheel i::before { content: ''; position: absolute; top: -2px; bottom: -2px; left: 0; width: max(6px, calc(12 * var(--u))); background: var(--amber); transform: translateX(-50%); }
+.telemetry-g { display: flex; align-items: center; gap: calc(16 * var(--u)); white-space: nowrap; }
+.telemetry-circle { position: relative; width: max(40px, calc(98 * var(--u))); height: max(40px, calc(98 * var(--u))); border-radius: 50%; background: linear-gradient(rgb(248 242 232 / 0.35), rgb(248 242 232 / 0.35)) 50% / 100% 1px no-repeat, linear-gradient(rgb(248 242 232 / 0.35), rgb(248 242 232 / 0.35)) 50% / 1px 100% no-repeat, rgb(8 10 12 / 0.4); box-shadow: inset 0 0 0 max(1px, calc(2.4 * var(--u))) rgb(248 242 232 / 0.6); }
+.telemetry-circle i { position: absolute; inset: 0; }
+.telemetry-ball::before { content: ''; position: absolute; top: 0; left: 0; width: max(8px, calc(17 * var(--u))); height: max(8px, calc(17 * var(--u))); border-radius: 50%; background: var(--amber); transform: translate(-50%, -50%); }
+/* The stretches of the road that are done, one after the other. */
+.telemetry-sectors { grid-column: 1 / -1; display: flex; align-items: center; gap: calc(6 * var(--u)); min-height: max(12px, calc(23 * var(--u))); }
+.telemetry-sectors i { width: max(12px, calc(26 * var(--u))); height: max(5px, calc(10 * var(--u))); background: rgb(248 242 232 / 0.25); box-shadow: 0 0 0 1px rgb(8 10 12 / 0.4); }
+.telemetry-sectors i[data-trend='even'] { background: var(--white); }
+.telemetry-sectors i[data-trend='gain'] { background: var(--jade); }
+.telemetry-sectors i[data-trend='loss'] { background: var(--red-text); }
+.telemetry-sectors span { margin-left: calc(12 * var(--u)); white-space: pre; }
+.telemetry-sectors span[data-trend='gain'] { color: var(--jade); }
+.telemetry-sectors span[data-trend='loss'] { color: var(--red-text); }
+.hud[data-mode='free'] .telemetry-sectors { display: none; }
+
+/* The names of places stand above it; the keys at the start and the buttons on the glass need its corner more. */
+.hud:has(.telemetry[data-on='1']) .zone { bottom: calc(330 * var(--u)); }
+.vn:has(.coach[data-on='1']) .telemetry, .vn[data-touch='1'] .telemetry { display: none; }
+.vn[data-touch='1'] .hud:has(.telemetry[data-on='1']) .zone { bottom: calc(max(20px, var(--inset-b)) + var(--pad) * 0.86 + 22px); }
+
+@media (max-height: 656px) {
+  .telemetry { bottom: calc(14 * var(--k)); grid-template-columns: calc(150 * var(--k)) auto; gap: calc(7 * var(--k)) calc(14 * var(--k)); font-size: max(11px, calc(12 * var(--k))); }
+  .telemetry-rows { gap: calc(5 * var(--k)); }
+  .telemetry-row { grid-template-columns: calc(48 * var(--k)) 1fr; }
+  .telemetry-circle { width: calc(46 * var(--k)); height: calc(46 * var(--k)); }
+  .telemetry-g { gap: calc(7 * var(--k)); }
+  .hud:has(.telemetry[data-on='1']) .zone { bottom: calc(136 * var(--k)); }
+}

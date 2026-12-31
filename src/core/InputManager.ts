@@ -1,7 +1,7 @@
 import { gamepads } from './gamepads';
 import type { RawInput } from './types';
 
-export type InputAction = 'pause' | 'camera' | 'respawn' | 'skip' | 'photo' | 'line';
+export type InputAction = 'pause' | 'camera' | 'respawn' | 'skip' | 'photo' | 'line' | 'telemetry';
 
 const KEYS: Record<string, 'up' | 'down' | 'left' | 'right' | 'drift' | 'nitro'> = {
   KeyW: 'up', ArrowUp: 'up',
@@ -11,7 +11,7 @@ const KEYS: Record<string, 'up' | 'down' | 'left' | 'right' | 'drift' | 'nitro'>
   Space: 'drift',
   ShiftLeft: 'nitro', ShiftRight: 'nitro',
 };
-const ACTIONS: Record<string, InputAction> = { Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyR: 'respawn', Enter: 'skip', KeyF: 'photo', KeyL: 'line' };
+const ACTIONS: Record<string, InputAction> = { Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyR: 'respawn', Enter: 'skip', KeyF: 'photo', KeyL: 'line', KeyT: 'telemetry' };
 
 export function createRawInput(): RawInput {
   return { throttle: 0, brake: 0, steer: 0, analogSteer: false, drift: false, nitro: false };
@@ -27,6 +27,9 @@ export class InputManager {
   private readonly pads = new Map<number, boolean[]>();
   /** The gamepad that was used last, -1 after a key. */
   private playedOn = -1;
+  /** The gamepad in the player's hands, null while the keys or the glass are used. */
+  readonly pad = (): Gamepad | null => (this.playedOn < 0 ? null : (gamepads()[this.playedOn] ?? null));
+
   /** Called when the gamepad the player drives with is gone: switched off, unplugged, battery empty. */
   onPadLost: (() => void) | null = null;
 

@@ -365,6 +365,8 @@ export const en = {
     'Save your boost for the straights. Mid-corner, it pushes you into the barrier.',
   ] as readonly string[],
 
+  /** The corner with the driving data. */
+  telemetry: { throttle: 'Gas', brake: 'Brake', wheel: 'Wheel', sector: (n: number): string => `Sector ${n}` },
   intro: { skip: 'Skip', skipTouch: 'Tap to skip' },
   race: {
     go: 'GO!',
@@ -483,6 +485,17 @@ export const en = {
     first: 'Your first season at this level',
     another: 'New season',
   },
+  replay: {
+    name: 'Replay',
+    play: 'Play',
+    pause: 'Pause',
+    time: 'Time',
+    camera: 'Camera',
+    speed: 'Speed',
+    leave: 'Exit',
+    /** What the race is seen from. */
+    views: { auto: 'Auto', road: 'Roadside', chase: 'Chase', nose: 'Bumper' },
+  },
   photo: {
     shoot: 'Take photo',
     leave: 'Exit',
@@ -525,6 +538,10 @@ export const en = {
     lessonsNote: 'Turn off and on again to see them from the beginning.',
     racingLine: 'Racing line',
     racingLineNote: 'Arrows on the road ahead: green fits, yellow means lift, red means brake.',
+    telemetry: 'Driving data',
+    telemetryNote: 'Pedals, wheel, revs, G-force and the time of each sector while you race. Hidden while you steer with touch buttons.',
+    vibration: 'Vibration',
+    vibrationNote: 'Gamepads and Android phones, where the browser allows it.',
     steerAssist: 'Steering assist',
     touch: 'Touch buttons',
     touchAlways: 'Always show',
@@ -544,6 +561,7 @@ export const en = {
     respawn: 'Reset car',
     photo: 'Photo mode',
     line: 'Racing line',
+    telemetry: 'Driving data',
     padUp: 'D-pad up',
     pause: 'Pause',
     leftStick: 'Left stick',

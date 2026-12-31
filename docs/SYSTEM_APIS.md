@@ -155,6 +155,19 @@ no rule of it counts; with all of them off, a race ends to the last digit as it 
   mixes the pictures of what is mirrored, one side of the cube a frame. Sun direction, clouds, banks, shade and the number of lights are those of the first
   weather from start to end, because they are part of every shader: nothing is compiled in a race. `RoadWeather` makes the road wet for all cars alike,
   and rivals slow down for it as much as it costs.
+- **Driving data** (`telemetry/`): pedals, wheel, revs and forces in the lower left corner, fed with `RaceManager.dash` instead of the snapshot, and the time
+  of every stretch between two checkpoints. All that moves is a transform out of a table. Off until the player wants it (T or the settings), and never
+  shown while the touch buttons are there.
+- **Replay** (`replay/`): `Recording` keeps thirty pictures a second of all cars, about a megabyte for each car and at most the last four minutes, in
+  arrays that are taken once for a track and written over by the next race. `PoseCodec` packs one car into 134 bytes; between two pictures the way
+  is bent by their velocities, which stays within three centimeters of what was driven. In the stage `replay` the physics rests, and `Replay` writes the
+  recorded state into the same telemetry that picture and sound read in a race, so models, smoke, tracks and engines need nothing of their own. What
+  happened goes straight to them and never over the `EventBus`, where it would count again. `findPost` looks for a place beside the road that sees the car
+  for the longest stretch: the line of sight has to stay over the road, where no rock stands. Such a camera is on the road like any other, so the tables
+  of `ChunkManager` hold for it. No replay of the snow, whose heaps no recording of cars brings back, nor of a free drive, which has no end.
+- **Feedback** (`feedback/`): `GamepadRumble` sends the pad that was used last at most sixteen short messages a second and none on a clean road.
+  `RoadFeel` gives the view a twitch where a wheel hits an edge. `BackfireFlames` borrows the flames of the boost for a gear change and for the gas
+  let go, in `SessionFeature.light`, which runs just before the effects are drawn. Phones buzz through `Host.buzz`.
 - **Racing line:** the same `RacingLine` the rivals drive by, for the car of the player and the weather of the day, painted on the road ahead. Off until
   the player wants it (L, up on the D-pad, or the settings).
 

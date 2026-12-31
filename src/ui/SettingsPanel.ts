@@ -153,6 +153,8 @@ export class SettingsScreen implements Screen {
       this.choice(t.settings.autoGas, onOff(), () => this.shell.autoAccelerates(), (_, v) => this.shell.setAutoAccelerate(v)),
       this.choice(t.settings.lessons, onOff(), (s) => s.lessons, (s, v) => (s.lessons = v), t.settings.lessonsNote),
       FEATURE_FLAGS.F03_RACING_LINE && this.choice(t.settings.racingLine, lineHelps(), (s) => s.racingLine, (s, v) => (s.racingLine = v), t.settings.racingLineNote),
+      FEATURE_FLAGS.F09_TELEMETRY && this.choice(t.settings.telemetry, onOff(), (s) => s.telemetry, (s, v) => (s.telemetry = v), t.settings.telemetryNote),
+      FEATURE_FLAGS.F10_FEEDBACK && this.choice(t.settings.vibration, onOff(), (s) => s.vibration, (s, v) => (s.vibration = v), t.settings.vibrationNote),
       this.slider(t.settings.steerAssist, 0, 1, (s) => s.controls.steerAssist, (s, v) => (s.controls.steerAssist = v)),
       this.choice<boolean | null>(t.settings.touch, [{ value: null, label: t.common.auto }, { value: true, label: t.settings.touchAlways }, { value: false, label: t.settings.touchNever }],
         (s) => s.controls.touch, (s, v) => (s.controls.touch = v)),

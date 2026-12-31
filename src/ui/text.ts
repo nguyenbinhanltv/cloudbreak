@@ -58,5 +58,6 @@ export const bindings = (): { action: string; keys: readonly string[]; pad: stri
   { action: t.keys.respawn, keys: [keyName('R')], pad: 'Back' },
   { action: t.keys.photo, keys: [keyName('F')], pad: '' },
   ...(FEATURE_FLAGS.F03_RACING_LINE ? [{ action: t.keys.line, keys: [keyName('L')], pad: t.keys.padUp }] : []),
+  ...(FEATURE_FLAGS.F09_TELEMETRY ? [{ action: t.keys.telemetry, keys: [keyName('T')], pad: '' }] : []),
   { action: t.keys.pause, keys: ['Esc', keyName('P')], pad: 'Start' },
 ];

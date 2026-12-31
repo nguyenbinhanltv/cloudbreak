@@ -48,6 +48,7 @@ export class EffectsSystem {
   private readonly group = new Group();
   private readonly textures = createFxTextures();
   private readonly uniforms: FxUniforms;
+  private readonly common: EffectsSystem['shared'];
   private readonly stage: FxStage;
   private readonly speed: SpeedEffects;
   private readonly cars = new Map<VehicleId, VehicleEffects>();
@@ -85,6 +86,7 @@ export class EffectsSystem {
       time: 0,
     };
     const s = this.stage;
+    this.common = { puffs: s.puffs, glints: s.glints, flames: s.flames, uniforms: u, amount };
     this.group.add(s.skids.mesh, s.ground.mesh, s.trails.mesh, s.puffs.mesh, s.flames.mesh, s.glints.mesh);
     for (const layer of this.group.children) trackView(layer, u);
     s.puffs.windX = this.speed.windX = wind.x;
@@ -126,9 +128,8 @@ export class EffectsSystem {
   }
 
   /** For whoever adds something of his own to the race: particles, sparks, and the light they are seen in. */
-  get shared(): { puffs: ParticleSystem; glints: GlintSystem; uniforms: FxUniforms; amount: number } {
-    const { puffs, glints, amount } = this.stage;
-    return { puffs, glints, uniforms: this.uniforms, amount };
+  get shared(): { puffs: ParticleSystem; glints: GlintSystem; flames: FlameSystem; uniforms: FxUniforms; amount: number } {
+    return this.common;
   }
 
   onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K]): void {
