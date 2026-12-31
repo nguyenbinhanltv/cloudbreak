@@ -139,14 +139,23 @@ const BED_SURFACE = /* glsl */ `
 	streamSlope = mix( lean, wave * ( 1.0 - 0.4 * foam ), under );
 	streamRough = mix( mix( 0.8, 0.3 + 0.2 * rough2.x, wet ), mix( 0.07 + 0.1 * lively, 0.55, foam ), under );
 	streamSky *= mix( 1.0, 0.8, under * ( 1.0 - foam ) );
+#ifdef FROZEN
+	// Ice with snow on it; a brook keeps a dark gap here and there, the rock behind a fall is only white with rime.
+	float rime = clamp( torn.a * 0.9 + few.a * 0.35 + turns * 0.3 - 0.15, 0.0, 1.0 );
+	float lies = mix( smoothstep( 0.2, 0.55, rime ), 0.55 * smoothstep( 0.3, 0.8, rime ), wall );
+	diffuseColor.rgb = mix( mix( vec3( 0.20, 0.42, 0.55 ), diffuseColor.rgb, wall ), vec3( 0.80, 0.83, 0.87 ), lies );
+	streamSlope *= 0.35;
+	streamRough = mix( 0.22, 0.88, max( lies, wall ) );
+#endif
 `;
 
 /** Wet bed, water and bank of all brooks and channels, and the rock behind the falls. */
-export function createBedMaterial(uniforms: StreamUniforms): MeshStandardMaterial {
+export function createBedMaterial(uniforms: StreamUniforms, frozen = false): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
     name: 'Stream', color: 0xffffff, roughness: 0.5, metalness: 0,
     transparent: true,
   });
+  if (frozen) material.defines = { ...material.defines, FROZEN: '' };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -177,7 +186,7 @@ ${LEAN}`);
 `));
   };
   material.userData.snowless = true;
-  material.customProgramCacheKey = () => 'stream-bed';
+  material.customProgramCacheKey = () => (frozen ? 'stream-bed-frozen' : 'stream-bed');
   return material;
 }
 
