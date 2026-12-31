@@ -312,7 +312,7 @@ export const vi: Messages = {
   featureTips: {
     slipstream: 'Bám sát ngay sau xe khác: khoảng gió nó để lại giúp xe bạn chạy nhanh hơn và nạp thêm đà.',
     tyres: 'Drift dài và phanh gấp làm nóng lốp. Lốp quá nóng thì bám đường kém, hãy để nó nguội bớt trên đoạn thẳng.',
-    line: 'Muốn thấy mũi tên trên đường chỉ chỗ cần phanh? Bấm L, D-pad lên, hoặc bật Vạch lái trong Cài đặt.',
+    line: 'Muốn thấy mũi tên trên đường chỉ chỗ cần phanh? Bấm {key}, phím chữ thập lên, hoặc bật Vạch lái trong Cài đặt.',
   },
   tips: [
     'Giữ nút drift khi đánh lái vào cua ở tốc độ cao. Drift giúp nạp đà.',
@@ -485,7 +485,7 @@ export const vi: Messages = {
     respawn: 'Đưa xe về đường',
     photo: 'Chụp ảnh',
     line: 'Vạch lái',
-    padUp: 'D-pad lên',
+    padUp: 'Phím chữ thập lên',
     pause: 'Tạm dừng',
     leftStick: 'Cần trái',
     rightStick: 'Cần phải',

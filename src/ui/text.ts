@@ -35,13 +35,13 @@ export type Medal = 'gold' | 'silver' | 'bronze';
 /** How many of the general tips, from the first on, explain drift and boost. */
 const BASICS = 2;
 
-/** A different tip each time, starting with the ones written for the track. Who has never drifted reads first how it is done. */
-export function drivingTip(own: readonly LocalText[], turn: number, beginner = false): string {
+/** A different tip each time, starting with the ones written for the track. Who has never drifted reads first how it is done. `rivals`: others drive as well. */
+export function drivingTip(own: readonly LocalText[], turn: number, beginner = false, rivals = false): string {
   const list = beginner ? [...t.tips.slice(0, BASICS), ...own.map(say), ...t.tips.slice(BASICS)] : [...own.map(say), ...t.tips];
   const { featureTips } = t;
-  if (FEATURE_FLAGS.F01_SLIPSTREAM) list.push(featureTips.slipstream);
-  if (FEATURE_FLAGS.F02_TYRES_DAMAGE) list.push(featureTips.tyres);
-  if (FEATURE_FLAGS.F03_RACING_LINE) list.push(featureTips.line);
+  if (rivals && FEATURE_FLAGS.F01_SLIPSTREAM) list.push(featureTips.slipstream);
+  if (rivals && FEATURE_FLAGS.F02_TYRES_DAMAGE) list.push(featureTips.tyres);
+  if (FEATURE_FLAGS.F03_RACING_LINE) list.push(featureTips.line.replace('{key}', keyName('L')));
   return list[turn % list.length];
 }
 

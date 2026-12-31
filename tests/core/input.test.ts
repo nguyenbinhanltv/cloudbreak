@@ -45,6 +45,19 @@ describe('keys, gamepad and touch together', () => {
     expect(read()).toMatchObject({ steer: -1, analogSteer: false });
   });
 
+  it('up on the cross asks for the racing line, but not a thumb that rolls over it while steering', () => {
+    pads = [pad()];
+    const cross = (...down: number[]): void => {
+      for (const i of [12, 14, 15]) press(pads[0], i, down.includes(i));
+      read();
+    };
+    for (const down of [[14], [14, 12], [12], [12, 15], [15], [15, 12], [15], [12], []]) cross(...down);
+    expect(actions).toEqual([]);
+    cross(12);
+    cross();
+    expect(actions).toEqual(['line']);
+  });
+
   it('the button that closed a menu does nothing in the race', () => {
     pads = [pad()];
     input.enabled = false;

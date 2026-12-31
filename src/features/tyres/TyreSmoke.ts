@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { VehicleTelemetry } from '../../core/types';
-import { Pulse } from '../../effects/fx-common';
+import { Pulse, smoothstep } from '../../effects/fx-common';
 import { PUFFS } from '../../effects/ParticleSystem';
 import type { RaceManager } from '../../racing/RaceManager';
 import type { Place, SessionFeature } from '../SessionFeatures';
@@ -33,12 +33,14 @@ export class TyreSmoke implements SessionFeature {
     for (let c = 0; c < race.entries.length; c++) {
       const { id, telemetry: car } = race.entries[c].vehicle;
       if (car.position.distanceToSquared(eye) > FAR) continue;
-      for (let i = 0; i < 4; i++) {
+      // Water keeps the rubber from smoking, as in VehicleEffects.
+      const dry = 1 - smoothstep(0.22, 0.62, car.wetness);
+      for (let i = 0; i < 4 && dry > 0.02; i++) {
         const heat = (tyres.heat[id * 4 + i] - SMOKES) / (1 - SMOKES);
         const { contact, slip } = car.wheels[i];
         // It has to be worked to smoke: rolling along, the wind cools what one sees.
         const work = Math.max(slip, 0.6 * car.brake);
-        if (heat > 0 && contact && car.speed > 8 && work > 0.25) this.smoke(dt, car, id * 4 + i, i, heat * work);
+        if (heat > 0 && contact && car.speed > 8 && work > 0.25) this.smoke(dt, car, id * 4 + i, i, heat * work, dry);
       }
       const bent = (damage.amount[id] - STEAMS) / (1 - STEAMS);
       if (bent > 0) this.steam(dt, car, id, bent);
@@ -47,11 +49,11 @@ export class TyreSmoke implements SessionFeature {
 
   dispose(): void {}
 
-  private smoke(dt: number, car: VehicleTelemetry, pulse: number, wheel: number, strength: number): void {
+  private smoke(dt: number, car: VehicleTelemetry, pulse: number, wheel: number, strength: number, dry: number): void {
     const { puffs, amount } = this.place.effects.shared;
     const p = this.tyres[pulse];
     const { position } = car.wheels[wheel];
-    p.start((8 + 26 * strength) * amount, dt);
+    p.start((8 + 26 * strength) * amount * dry, dt);
     for (let f = p.next(); f >= 0; f = p.next()) {
       const n = puffs.next;
       const age = (1 - f) * dt;
@@ -65,7 +67,7 @@ export class TyreSmoke implements SessionFeature {
       n.slopeX = n.slopeZ = 0;
       n.age = age;
       n.size = rnd(0.2, 0.34);
-      n.opacity = 0.18 + 0.3 * strength;
+      n.opacity = (0.18 + 0.3 * strength) * dry;
       n.scale = rnd(0.8, 1.3) * (car.isPlayer ? 1 : 0.65);
       puffs.emit(PUFFS.smoke);
     }

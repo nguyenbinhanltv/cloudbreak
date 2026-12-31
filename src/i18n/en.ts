@@ -325,7 +325,7 @@ export const en = {
   featureTips: {
     slipstream: 'Tuck in right behind another car: the hole it leaves in the air makes you faster and fills your boost.',
     tyres: 'Long drifts and hard stops heat the tires. Once they are too hot they grip less, so give them a straight to cool down.',
-    line: 'Want arrows on the road that show where to brake? Press L, up on the D-pad, or turn on Racing line in Settings.',
+    line: 'Want arrows on the road that show where to brake? Press {key}, up on the D-pad, or turn on Racing line in Settings.',
   },
   tips: [
     'Hold drift while you steer into a bend at speed. It fills your boost.',

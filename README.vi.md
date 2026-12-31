@@ -150,11 +150,14 @@ Xe mang tên các loài vật của Việt Nam. Mỗi chiếc có dáng, tiếng
 | Đổi góc nhìn | C | Y |
 | Đưa xe về đường | R | Back |
 | Chụp ảnh | F | |
+| Vạch lái: tắt, chỉ báo phanh, đầy đủ | L | Phím chữ thập lên |
 | Tạm dừng | Esc, P | Start |
 
 Trên điện thoại, xoay ngang máy. Nút cảm ứng tự hiện ra. Độ đậm của nút và chế độ tự động lên ga chỉnh trong **Cài đặt**. Khi xe bị kẹt hoặc quay ngược chiều, nút **Đưa xe về đường** sẽ hiện ra.
 
-**Drift:** khi xe chạy nhanh hơn khoảng 60 đến 75 km/h (tùy xe), đánh lái rồi giữ Space. **Đà** đầy lên nhờ drift, ra cua gọn, vượt xe, lướt sát đối thủ, tiếp đất thẳng và giữ line. Khi đà đầy, giữ Shift để đi từ *Bứt Tốc* lên *Vượt Gió* rồi *Phá Giới Hạn*.
+**Drift:** khi xe chạy nhanh hơn khoảng 60 đến 75 km/h (tùy xe), đánh lái rồi giữ Space. **Đà** đầy lên nhờ drift, ra cua gọn, vượt xe, lướt sát đối thủ, tiếp đất thẳng, giữ line và hút gió sau xe khác. Khi đà đầy, giữ Shift để đi từ *Bứt Tốc* lên *Vượt Gió* rồi *Phá Giới Hạn*.
+
+**Khi đua với xe khác,** bám sát ngay sau một xe thì chạy nhanh hơn. Lốp trượt và phanh liên tục sẽ nóng lên và bám đường kém đi. Va chạm mạnh làm xe chậm hơn một chút cho đến hết cuộc đua. Khi xe có vấn đề, hình chiếc xe nhỏ sẽ hiện ra ở góc trên bên trái.
 
 ## Chạy trên máy của bạn
 

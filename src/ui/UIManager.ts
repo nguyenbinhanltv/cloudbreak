@@ -554,7 +554,8 @@ export class UIManager {
   nextLine(): RacingLineHelp {
     const next = LINE_HELPS[(LINE_HELPS.indexOf(this.settings.racingLine) + 1) % LINE_HELPS.length];
     this.settings.racingLine = next;
-    this.say(t.race.line(next === 'off' ? t.common.off : t.lineHelp[next]));
+    // An offer with a button comes only once: it stays. The road shows the change anyway.
+    if (!this.toast.dataset.on || !this.toast.querySelector('button')) this.say(t.race.line(next === 'off' ? t.common.off : t.lineHelp[next]), undefined, 2000);
     return next;
   }
 
@@ -575,11 +576,11 @@ export class UIManager {
   }
 
   /** Shows one sentence for a while, with a button where something can be done about it. */
-  say(text: string, action?: { label: string; go(): void }): void {
+  say(text: string, action?: { label: string; go(): void }, milliseconds = action ? 15_000 : 7000): void {
     this.toast.replaceChildren(text, ...(action ? [h('button', { type: 'button', click: () => this.answer(action) }, action.label)] : []));
     this.toast.dataset.on = '1';
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => (this.toast.dataset.on = ''), action ? 15_000 : 7000);
+    this.toastTimer = window.setTimeout(() => (this.toast.dataset.on = ''), milliseconds);
   }
 
   private answer(action: { go(): void }): void {

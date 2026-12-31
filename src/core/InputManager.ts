@@ -149,7 +149,8 @@ export class InputManager {
       if (pressed(9)) this.fire('pause');
       if (pressed(3)) this.fire('camera');
       if (pressed(8)) this.fire('respawn');
-      if (pressed(12)) this.fire('line');
+      // Not while the cross steers: a thumb that rolls from left to right comes over the top.
+      if (pressed(12) && !now[14] && !now[15] && !before[14] && !before[15]) this.fire('line');
       if (pressed(0)) this.fire('skip');
       this.pads.set(pad.index, now);
     }

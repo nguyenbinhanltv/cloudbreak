@@ -115,8 +115,8 @@ export class LineRibbon implements SessionFeature {
       uniforms: { uCar: { value: this.car }, uHelp: { value: this.tone } },
     }));
     this.mesh.name = 'racing-line';
-    // On the paint of the road, below the marks of the tyres.
-    this.mesh.renderOrder = 2;
+    // On the paint of the road (1), below the marks of the tyres and the ghost (2).
+    this.mesh.renderOrder = 1.5;
     this.mesh.frustumCulled = false;
     this.mesh.matrixAutoUpdate = false;
     this.mesh.visible = false;
