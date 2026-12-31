@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, type Material } from 'three';
 import type { Avalanche } from '../../racing/SnowHunt';
+import { motion } from '../../ui/motion';
 import type { RoadPath } from '../../world/RoadPath';
 import { PUFFS } from '../ParticleSystem';
 import { mixRgb, snowMaterial, WHITE } from './shapes';
@@ -16,6 +17,8 @@ const SHADE = [0.38, 0.47, 0.62] as const;
 export class Front {
   readonly mesh: Mesh<BufferGeometry>;
   private roll = 0;
+  /** 0..1 how far it has fallen back, once it has lost the car. */
+  private sunk = 0;
   private readonly at = { x: 0, y: 0, z: 0 };
 
   constructor(private readonly path: RoadPath, private readonly stage: SnowStage) {
@@ -37,11 +40,13 @@ export class Front {
 
   start(): void {
     this.mesh.visible = false;
+    this.sunk = 0;
   }
 
-  /** `eye`: station of the camera. Whoever is under the snow sees white and not the inside of a mesh. */
-  update(dt: number, a: Avalanche, eye: number, danger: number, player: { s: number; d: number; speed: number }): void {
-    const moving = a.phase === 'chasing' || a.phase === 'buried';
+  /** `eye`: station of the camera. Whoever is under the snow sees white and not the inside of a mesh. `dying`: it has lost the car and comes to rest. */
+  update(dt: number, a: Avalanche, eye: number, danger: number, dying: boolean, player: { s: number; d: number; speed: number }): void {
+    const moving = a.phase === 'chasing' || a.phase === 'buried' || dying;
+    this.sunk = dying ? Math.min(1, this.sunk + dt / 1.5) : 0;
     this.mesh.visible = moving && a.s < eye - 1;
     if (!moving) return;
     this.roll += dt * a.speed;
@@ -53,6 +58,7 @@ export class Front {
 
   private build(front: number): void {
     const { path, at, roll } = this;
+    const left = 1 - 0.72 * this.sunk * this.sunk * (3 - 2 * this.sunk);
     const { position, color } = this.mesh.geometry.attributes;
     for (let r = 0; r < ROWS; r++) {
       const back = (r / (ROWS - 1)) ** 1.6;
@@ -65,7 +71,7 @@ export class Front {
         path.toWorld(s, d, at);
         const lumps = Math.sin(c * 1.3 + roll * 0.23) * Math.sin(back * 19 - roll * 0.31) + 0.6 * Math.sin(c * 2.9 - roll * 0.17 + back * 31);
         const rise = Math.sqrt(1 - (1 - Math.min(1, back * 3.2)) ** 2);
-        const height = rise * (3.4 + 2.2 * back + 0.75 * lumps + 1.4 * u * u);
+        const height = rise * left * (3.4 + 2.2 * back + 0.75 * lumps + 1.4 * u * u);
         position.setXYZ(r * COLS + c, at.x, at.y + height - 0.1, at.z);
         color.setXYZ(r * COLS + c, ...mixRgb(SHADE, WHITE, Math.min(1, 0.2 + height * 0.2 + 0.18 * lumps)));
       }
@@ -89,7 +95,8 @@ export class Front {
       const v = a.speed * (0.85 + Math.random() * 0.35);
       n.vx = fx * v + (Math.random() - 0.5) * 5;
       n.vz = fz * v + (Math.random() - 0.5) * 5;
-      n.vy = 1.5 + Math.random() * 4;
+      // What the wall loses goes up as powder.
+      n.vy = (1.5 + Math.random() * 4) * (1 + 0.8 * this.sunk);
       n.size = 1.7 + Math.random() * 1.8;
       n.opacity = 0.7;
       n.age = 0;
@@ -126,6 +133,26 @@ export class Front {
       n.scale = 1.1;
       n.ground = at.y;
       n.slopeX = n.slopeZ = 0;
+      stage.puffs.emit(PUFFS.gust);
+    }
+  }
+
+  /** It gives up: the wind it pushed ahead of it goes past the car on both sides and over the roof. */
+  release({ s, d, speed }: { s: number; d: number; speed: number }, close: boolean): void {
+    const { path, stage, at } = this;
+    const n = stage.puffs.next;
+    const heading = path.lookup(path.heading, s);
+    const [fx, fz] = [-Math.sin(heading), -Math.cos(heading)];
+    for (let i = Math.round((motion.reduced ? 20 : close ? 54 : 34) * (0.45 + 0.55 * stage.amount)); i > 0; i--) {
+      // An arch round the car, open where the driver looks.
+      const turn = Math.PI * (Math.random() < 0.8 ? (Math.random() < 0.5 ? 0.02 + 0.2 * Math.random() : 0.98 - 0.2 * Math.random()) : 0.25 + 0.5 * Math.random());
+      const reach = 3.9 + Math.random() * 2.6;
+      path.toWorld(Math.max(path.sMin + 1, s - 2 - Math.random() * 11), d + reach * Math.cos(turn), at);
+      const v = speed + 13 + Math.random() * 20;
+      Object.assign(n, {
+        x: at.x, y: at.y + 0.5 + 0.95 * reach * Math.sin(turn), z: at.z, vx: fx * v + (Math.random() - 0.5) * 3, vy: 0.6 + Math.random() * 1.6, vz: fz * v + (Math.random() - 0.5) * 3,
+        size: 0.8 + Math.random() * 1.1, opacity: close ? 0.95 : 0.7, age: 0, scale: 1.5 + Math.random() * 0.6, ground: at.y, slopeX: 0, slopeZ: 0,
+      });
       stage.puffs.emit(PUFFS.gust);
     }
   }

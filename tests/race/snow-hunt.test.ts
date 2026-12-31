@@ -195,10 +195,21 @@ describe('the rules', () => {
 
   it('let a fair driver escape from the avalanche, and bury whoever stands still, who then can go on', () => {
     const fast = run(7, 2400);
-    fast.drive(3500, () => -4.2, 36);
+    fast.drive(3436, () => -4.2, 36);
     expect(fast.hunt.results(100).avalanche).toBe('escaped');
     expect(fast.hunt.results(100).closest).toBeGreaterThan(5);
     expect(fast.hunt.snapshot).toMatchObject({ gap: null, danger: 0, buried: false });
+    // It is still seen for a moment: slower and slower, further and further away. Then it lies still.
+    let away = fast.hunt.snapshot.fled!;
+    expect(away).toBeGreaterThan(5);
+    for (const s of [3446, 3458, 3470, 3482]) {
+      fast.drive(s, () => -4.2, 36);
+      expect(fast.hunt.snapshot.fled).toBeGreaterThan(away + 1);
+      away = fast.hunt.snapshot.fled!;
+    }
+    fast.drive(3620, () => -4.2, 36);
+    expect(fast.hunt.snapshot.fled).toBeNull();
+    expect(fast.events.of('snow:avalanche').map((e) => e.data.phase)).toHaveLength(2);
 
     const slow = run(7, 2480);
     slow.drive(2560, () => 0, 30);
@@ -209,11 +220,11 @@ describe('the rules', () => {
     slow.hunt.snapshot.multiplier = 4;
     let deepest = 0;
     for (let i = 0; i < 60 && slow.hunt.avalanche.phase === 'chasing'; i++) slow.wait(0.25);
-    expect(slow.hunt.snapshot).toMatchObject({ buried: true, chain: 0, multiplier: 1 });
+    expect(slow.hunt.snapshot).toMatchObject({ buried: true, chain: 0, multiplier: 1, fled: null });
     deepest = slow.car.physics.mire;
     expect(deepest).toBe(1);
     slow.wait(40);
-    expect(slow.hunt.snapshot.buried).toBe(false);
+    expect(slow.hunt.snapshot).toMatchObject({ buried: false, fled: null });
     expect(slow.hunt.avalanche.phase).toBe('over');
     expect(slow.hunt.results(200)).toMatchObject({ avalanche: 'buried', timeBonus: 0 });
   });

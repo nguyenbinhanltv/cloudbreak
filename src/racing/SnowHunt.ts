@@ -115,6 +115,8 @@ export const OMEN = { birds: 2304, crack: 2400, rocks: [2384, 2436], wall: [2412
  * them every clean second takes back. One is a fright, two or three soon after each other are the end.
  */
 export const LUNGE = { slide: 17, wall: 7, most: 45, calms: 1.25 } as const;
+/** Seconds in which an avalanche that has lost the car comes to rest. */
+export const DIES = 1.9;
 /** Metres between car and avalanche that count as a narrow escape. Without a mistake it never comes so close. */
 export const NARROW = 9;
 const SLIDES = [2606, 2712, 2806, 2896, 3034, 3140, 3240, 3344];
@@ -293,7 +295,7 @@ export class SnowHunt {
   private omens = 0;
   /** What the presents were, in the order in which they were found. */
   readonly finds: FindId[] = [];
-  readonly snapshot: HuntSnapshot = { ahead: { gift: Infinity, rock: Infinity, ice: Infinity, trail: Infinity }, points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: 0, lead: null, goal: null, gap: null, danger: 0, buried: false, dug: 0 };
+  readonly snapshot: HuntSnapshot = { ahead: { gift: Infinity, rock: Infinity, ice: Infinity, trail: Infinity }, points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: 0, lead: null, goal: null, gap: null, fled: null, danger: 0, buried: false, dug: 0 };
   /** Whether the saola waits at the end, once that is certain. */
   saola: 'unknown' | 'waits' | 'gone' | 'met' = 'unknown';
 
@@ -312,6 +314,8 @@ export class SnowHunt {
   private stones = 0;
   private dodged = 0;
   private escaped = false;
+  /** Seconds since then. */
+  private free = 0;
   private wasBuried = false;
   private closest = Infinity;
   private bestMultiplier = 1;
@@ -568,7 +572,15 @@ export class SnowHunt {
       a.speed = 18;
       events.emit('snow:avalanche', { phase: 'start', gap: AVALANCHE.head, points: 0 });
     }
-    if (a.phase === 'over') return;
+    if (a.phase === 'over') {
+      // Whoever got away sees it slow down and fall back.
+      if (snapshot.fled === null) return;
+      this.free += dt;
+      a.speed *= Math.exp(-dt / 0.55);
+      a.s += a.speed * dt;
+      snapshot.fled = this.free < DIES ? s - car.physics.halfLength - a.s : null;
+      return;
+    }
     if (a.phase === 'chasing') {
       // It means to come as close as `threat` says, and does so behind everybody. Closer than that it runs no faster than
       // a fair driver: only mistakes let it catch the car, by what they cost and by what it gains from them.
@@ -585,6 +597,7 @@ export class SnowHunt {
       if (s >= AVALANCHE.ends) {
         a.phase = 'over';
         this.escaped = true;
+        snapshot.fled = left;
         const close = this.closest < NARROW;
         const points = this.earn(POINTS.escape + (close ? POINTS.close : 0));
         events.emit('snow:avalanche', { phase: close ? 'close' : 'escaped', gap: this.closest, points });

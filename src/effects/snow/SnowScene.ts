@@ -73,7 +73,11 @@ export class SnowScene {
     else if (event.name === 'snow:man') event.payload.phase === 'hit' ? this.man.burst(player) : this.man.wear();
     else if (event.name === 'snow:dig') this.front.shake(player, event.payload.side, event.payload.phase === 'free');
     else if (event.name === 'snow:omen') this.omen[event.payload.phase === 'birds' ? 'rouse' : 'crack']();
-    else if (event.name === 'snow:avalanche' && event.payload.phase === 'buried') this.front.bury(player.position.x, player.position.y, player.position.z);
+    else if (event.name === 'snow:avalanche') {
+      const { phase } = event.payload;
+      if (phase === 'buried') this.front.bury(player.position.x, player.position.y, player.position.z);
+      else if (phase !== 'start') this.front.release(player, phase === 'close');
+    }
   }
 
   /** Beside the road: close by when it has come to meet the car, further up when it only looks. */
@@ -98,7 +102,7 @@ export class SnowScene {
     this.slides.update(dt, s);
     this.prints.update(s, this.met ? this.saola.root.position : null, this.time);
     const seen = path.nearest(eye.x, eye.z, 60, player.position.y)?.s ?? s;
-    this.front.update(dt, hunt.avalanche, seen, hunt.snapshot.danger, player);
+    this.front.update(dt, hunt.avalanche, seen, hunt.snapshot.danger, hunt.snapshot.fled !== null, player);
     this.omen.update(dt);
     this.man.update(dt, player);
     this.saola.update(dt, player.position);
@@ -112,7 +116,7 @@ export class SnowScene {
   /** Points the mirror's camera at the road behind the car. False when there is nothing to see in it. */
   lookBack(player: VehicleTelemetry, aspect: number): boolean {
     const { hunt, path, backward, spot } = this;
-    if (hunt?.avalanche.phase !== 'chasing') return false;
+    if (!hunt || (hunt.snapshot.gap === null && hunt.snapshot.fled === null)) return false;
     path.toWorld(player.s - 2.5, player.d * 0.7, spot);
     backward.position.set(spot.x, spot.y + 2.1, spot.z);
     path.toWorld(Math.max(path.sMin, player.s - 40), 0, spot);
