@@ -5,6 +5,7 @@ import { BOARD_ROWS, DIFFICULTIES, FLOW, PLAYABLE_MODES, SNOW_PLACE, TRACKS, bui
 import type { GraphicsPreset } from '../config/GraphicsConfig';
 import { PAINTS, VEHICLES } from '../config/VehicleConfig';
 import { FEATURE_FLAGS } from '../features/flags';
+import { SetupStore } from '../features/setup/SetupStore';
 import { t } from '../i18n';
 import { Championship } from '../racing/Championship';
 import { findOfDay, paintOpen, SAOLA_PAGE } from '../racing/finds';
@@ -18,7 +19,7 @@ import { anyKind, kindOfDay, weatherOfKind } from '../racing/snowKinds';
 import { hasWorld, loadWorld } from '../tracks/worlds';
 import { readKeyboard } from '../ui/keys';
 import { motion } from '../ui/motion';
-import { UIManager } from '../ui/UIManager';
+import { storage, UIManager } from '../ui/UIManager';
 import { GarageScene } from '../world/GarageScene';
 import { installAtmosphere } from '../world/atmosphere';
 import { AssetManager } from './AssetManager';
@@ -63,6 +64,8 @@ export class Game {
   private readonly audio = new AudioManager({ light: () => this.renderer.quality.level === 'low' });
   private readonly catalog: GameCatalog;
   private readonly raw = createRawInput();
+  /** What the player has set up in the garage, car by car. */
+  private readonly setups = new SetupStore(storage());
   private garage!: GarageScene;
   private ui!: UIManager;
   private backButton!: BackButton;
@@ -143,6 +146,7 @@ export class Game {
       finds: save.finds,
       hats: save.hats,
       hat: () => save.hat,
+      setups: this.setups,
       bestOfDay: (day) => save.bestOf(day),
       logOfDay: (day) => save.logOf(day),
       actions: {
@@ -155,9 +159,9 @@ export class Game {
         pause: () => this.pause(),
         respawn: () => this.onAction('respawn'),
         previewVehicle: (vehicleId, paintId) => void this.showInGarage(vehicleId, paintId),
-        showWinner: (vehicleId, paintHex) => {
+        showWinner: (vehicleId, paintHex, mine) => {
           void this.garage.wear(null);
-          void this.garage.show(VEHICLES.find((v) => v.id === vehicleId) ?? VEHICLES[0], paintHex);
+          void this.garage.show(VEHICLES.find((v) => v.id === vehicleId) ?? VEHICLES[0], paintHex, mine ? this.setups.of(vehicleId) : undefined);
         },
         wearHat: (hat) => {
           save.wear(hat);
@@ -297,7 +301,7 @@ export class Game {
     const spec = VEHICLES.find((v) => v.id === vehicleId) ?? VEHICLES[0];
     const paint = PAINTS.find((p) => p.id === paintId) ?? PAINTS[0];
     void this.garage.wear(this.save.hat);
-    await this.garage.show(spec, paint.hex);
+    await this.garage.show(spec, paint.hex, this.setups.of(spec.id));
   }
 
   // ── Flow ────────────────────────────────────────────────────────────────────────────────────────
@@ -328,9 +332,14 @@ export class Game {
     };
   }
 
+  /** What the player's car brings from the garage. */
+  private own(car: string): Pick<RaceConfig, 'hat' | 'setup'> {
+    return { hat: this.save.hat, ...(FEATURE_FLAGS.F07_SETUP && { setup: this.setups.of(car) }) };
+  }
+
   private async enter(request: RaceConfig): Promise<void> {
     // Every race draws its rivals anew; driving the same one again (restart) keeps them.
-    const config = (this.config = { ...request, hat: this.save.hat, tet: request.mode === 'snow' ? tetOf(request.daily ?? dayOf(new Date())) : null, draw: request.draw ?? (request.daily ? drawOfDay(request.daily) : Math.floor(Math.random() * 1e9)) });
+    const config = (this.config = { ...request, ...this.own(request.vehicleId), tet: request.mode === 'snow' ? tetOf(request.daily ?? dayOf(new Date())) : null, draw: request.draw ?? (request.daily ? drawOfDay(request.daily) : Math.floor(Math.random() * 1e9)) });
     const ticket = ++this.ticket;
     this.stage = 'loading';
     this.setPaused(false);
@@ -457,7 +466,7 @@ export class Game {
       await this.enter(this.seasonConfig(race));
       return;
     }
-    if (race) this.config = this.seasonConfig(race);
+    if (race) this.config = { ...this.seasonConfig(race), ...this.own(this.config.vehicleId) };
     // Snow that has been driven through hides nothing any more, unless it is the one of the day or of a friend.
     if (this.config.mode === 'snow' && !this.config.daily && this.config.duel === undefined) this.config = { ...this.config, draw: Math.floor(Math.random() * 1e9), kind: anyKind(this.config.kind) };
     const ticket = ++this.ticket;

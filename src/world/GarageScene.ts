@@ -40,6 +40,7 @@ import type { AssetManager } from '../core/AssetManager';
 import { slimShadowMap } from '../core/shadowMap';
 import type { Renderer } from '../core/Renderer';
 import type { RoofHat } from '../effects/snow/RoofHat';
+import { NEUTRAL, type CarLooks } from '../features/setup/setup';
 import type { HatId } from '../racing/hats';
 import { VehicleModel } from '../vehicle/VehicleModel';
 import { restingTelemetry } from '../vehicle/restingTelemetry';
@@ -201,11 +202,12 @@ export class GarageScene {
   }
 
   /** Swaps the car or its paint. Later calls win over slower earlier ones. Resolves when the car is there, before it has rolled in. */
-  async show(spec: VehicleSpec, paintHex: string): Promise<void> {
+  async show(spec: VehicleSpec, paintHex: string, looks: CarLooks = NEUTRAL): Promise<void> {
     const { modelPath } = spec;
     const ticket = ++this.wanted;
     if (this.model && this.modelKey === modelPath) {
       this.model.setPaint(paintHex);
+      this.model.setLooks(looks);
       this.forget();
       return;
     }
@@ -214,6 +216,7 @@ export class GarageScene {
       model.dispose();
       return;
     }
+    model.setLooks(looks);
     model.setHeadlights(false);
     this.forget();
     this.next = { model, spec };

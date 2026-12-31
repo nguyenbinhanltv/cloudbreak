@@ -282,6 +282,25 @@ export const en = {
     /** How to get a paint that is still locked. */
     earn: (met: number, needed: number): string => `meet the saola in the snow, ${met}/${needed}`,
   },
+  /** The page where a car is set up. */
+  tune: {
+    title: 'Car setup',
+    /** Each dial has five places, the third is how the car left the works. */
+    dials: {
+      gears: { label: 'Gears', steps: ['Shortest', 'Short', 'Standard', 'Long', 'Longest'], note: 'Short gears pull harder out of bends, long ones run faster at the end of a straight.' },
+      tyres: { label: 'Tires', steps: ['Hardest', 'Hard', 'Standard', 'Soft', 'Softest'], note: 'Soft tires hold better in bends but roll heavier. In races against others they also wear faster.' },
+      brakes: { label: 'Brake balance', steps: ['Far rear', 'Rear', 'Standard', 'Front', 'Far front'], note: 'Towards the front the car stops sooner but turns in less while braking.' },
+      springs: { label: 'Suspension', steps: ['Softest', 'Soft', 'Standard', 'Stiff', 'Stiffest'], note: 'Stiff springs answer the wheel faster, soft ones forgive a wheel beside the asphalt.' },
+    },
+    rims: 'Rims',
+    rimNames: { standard: 'Graphite', silver: 'Silver', gold: 'Gold', white: 'White', black: 'Black', red: 'Red' },
+    livery: 'Livery',
+    liveries: { none: 'None', stripes: 'Twin stripes', wedge: 'Wedge', split: 'Two-tone' },
+    trim: 'Livery color',
+    trims: { white: 'White', black: 'Black', red: 'Red', yellow: 'Yellow', blue: 'Blue' },
+    reset: 'Back to standard',
+    done: 'Done',
+  },
   tracks: {
     title: 'Choose track',
     list: 'Tracks',

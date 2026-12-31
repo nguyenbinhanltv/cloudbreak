@@ -10,6 +10,7 @@ import type { BoardPage } from '../host/Host';
 import type { Quaternion, Vector3 } from 'three';
 import type { VehicleSpec } from '../config/VehicleConfig';
 import type { CarStart, Worn } from '../features/service/Service';
+import type { CarSetup } from '../features/setup/setup';
 import type { Language, LocalText } from '../i18n';
 import type { DayTask } from '../racing/dayTasks';
 import type { HatId } from '../racing/hats';
@@ -164,6 +165,8 @@ export interface RaceConfig {
   paintId: string;
   /** On the roof of the player's car. */
   hat?: HatId | null;
+  /** What the player has set up in the garage. */
+  setup?: CarSetup;
   difficulty: Difficulty;
   opponents: number;
   /** Number of the draw for the rivals: the same one brings the same drivers in the same order, also when the race is driven again. */

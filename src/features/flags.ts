@@ -17,6 +17,8 @@ export const FEATURE_FLAGS = {
   F05_GHOST: true,
   /** Championship: cars keep wear and damage from race to race, and the crew has time for two of three jobs. Needs F02. */
   F06_SERVICE: true,
+  /** Garage: gears, tyres, brakes and springs of each car, its rims and a livery. */
+  F07_SETUP: true,
 };
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS;

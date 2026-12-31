@@ -128,6 +128,7 @@ They are named after animals of Vietnam, and each has a body, an engine sound an
 - **Championship:** one race on every pass against the same seven rivals, with one points table and a ceremony at the end.
 - **Weather:** Golden Sunrise, Tropical Noon, Cloudy Morning, Golden Hour, Rainy Road, Wet Night, Above the Clouds, and First Snow on Ô Quy Hồ. Wet and snowy roads have less grip.
 - **Medals and records:** every track has times for gold, silver and bronze. Records, season and settings stay in your browser; there is no account.
+- **Car setup:** gears, tires, brake balance and suspension of every car in five steps each, with rims and a livery of your choice. Every step gives something and takes something.
 - **Garage and photo mode:** eight paints for every car, a ninth for those who have met the saola three times, and a camera you can move freely around it.
 - **Two languages:** English and Vietnamese, switched at any time, also in the middle of a paused race.
 

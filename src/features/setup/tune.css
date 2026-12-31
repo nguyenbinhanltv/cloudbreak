@@ -1,0 +1,33 @@
+/* The page where a car is set up. The car stands on the right, so the column is as wide as the one of "Choose car". */
+.page-tune .column { width: calc(var(--edge-x) + 660 * var(--u)); }
+.page-tune .heading { margin-bottom: calc(22 * var(--u)); }
+.page-tune .facts dd { min-width: 7.2em; }
+.page-tune .facts small { margin-left: 0.5em; color: var(--faint); font-size: 0.8em; }
+.page-tune .facts small[data-better='true'] { color: #ffb45e; }
+.page-tune .rows { margin-top: calc(10 * var(--u)); }
+.page-tune .row { padding: calc(6 * var(--u)) 0; }
+.page-tune .row-slider { grid-template-columns: calc(190 * var(--u)) minmax(0, 1fr) calc(170 * var(--u)); }
+.page-tune .row-slider output { font-size: var(--t-small); }
+/* Always two lines high, so that nothing below it moves from dial to dial. */
+.tune-note { min-height: 2.8em; margin-top: calc(12 * var(--u)); color: var(--soft); font-size: var(--t-small); line-height: 1.4; text-wrap: pretty; }
+.page-tune .row:has(.options) { grid-template-columns: calc(120 * var(--u)) minmax(0, 1fr); }
+.tune-colours { display: grid; grid-template-columns: 1fr 1fr; gap: calc(40 * var(--u)); }
+.page-tune .paints { margin-top: calc(18 * var(--u)); }
+.page-tune .chip { height: max(40px, calc(60 * var(--u))); }
+.page-tune .paints[data-off='1'] { opacity: 0.35; }
+.page-garage .heading-text { display: flex; align-items: center; gap: calc(34 * var(--u)); }
+
+/* Phones held sideways, and low windows on a computer. */
+@media (max-height: 656px) {
+  .page-tune .column { width: calc(var(--edge-x) + 380 * var(--k)); }
+  .page-tune .heading { margin-bottom: calc(6 * var(--k)); }
+  .page-garage .heading-text { gap: calc(20 * var(--k)); }
+  .page-tune .fact { display: flex; align-items: baseline; gap: calc(8 * var(--k)); }
+  .page-tune .facts dd { min-width: 6em; }
+  .page-tune .rows { margin-top: calc(2 * var(--k)); }
+  .tune-note { min-height: 0; margin-top: calc(6 * var(--k)); }
+  .page-tune .row-slider { grid-template-columns: calc(96 * var(--k)) minmax(0, 1fr) calc(84 * var(--k)); padding: calc(1 * var(--k)) 0; }
+  .page-tune .row:has(.options) { grid-template-columns: calc(60 * var(--k)) minmax(0, 1fr); }
+  .tune-colours { gap: calc(20 * var(--k)); }
+  .page-tune .chip { min-width: 0; }
+}

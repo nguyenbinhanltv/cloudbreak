@@ -3,6 +3,8 @@ import './styles.css';
 import './hud.css';
 import './season.css';
 import type { VehicleSpec } from '../config/VehicleConfig';
+import type { SetupStore } from '../features/setup/SetupStore';
+import { TuneScreen } from '../features/setup/TuneScreen';
 import type { Store } from '../host/Host';
 import { language, setLanguage, t, type Language } from '../i18n';
 import type { Championship } from '../racing/Championship';
@@ -54,7 +56,8 @@ export interface UIActions {
   /** The 3D garage behind the menu shows this car. */
   previewVehicle(vehicleId: string, paintId: string): void;
   /** The garage shows this car in this colour, whoever drives it. */
-  showWinner(vehicleId: string, paintHex: string): void;
+  /** `mine`: it is the player's, with everything from the garage. */
+  showWinner(vehicleId: string, paintHex: string, mine: boolean): void;
   /** Puts a hat on the roof of the player's car, or none. */
   wearHat(hat: HatId | null): void;
   /** Where the garage camera stands: car beside the menu, beside the car page's figures, alone, or with the trophy. */
@@ -80,6 +83,7 @@ export interface UIOptions {
   finds: Readonly<Record<string, number>>;
   hats: readonly HatId[];
   hat: () => HatId | null;
+  setups: SetupStore;
   bestOfDay: (day: string) => number | null;
   logOfDay: (day: string) => DayLog;
 }
@@ -96,7 +100,7 @@ function storedTouchChoice(): boolean {
 }
 
 /** Reading the property alone can fail where a browser forbids to store anything. */
-function storage(): Store | null {
+export function storage(): Store | null {
   try {
     return host.store ?? localStorage;
   } catch {
@@ -189,6 +193,7 @@ export class UIManager {
       finds: o.finds,
       hats: o.hats,
       hat: o.hat,
+      setups: o.setups,
       bestOfDay: o.bestOfDay,
       logOfDay: o.logOfDay,
       snowToday: true,
@@ -272,6 +277,7 @@ export class UIManager {
       setup: new SetupScreen(shell),
       vehicles: new VehiclesScreen(shell),
       garage: new GarageScreen(shell),
+      tune: new TuneScreen(shell),
       challenges: new ChallengesScreen(shell, (mode) => {
         if (mode === 'championship') {
           this.open('season');

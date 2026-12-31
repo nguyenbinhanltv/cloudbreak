@@ -17,6 +17,7 @@ import type { DayRun, GameEventMap, GameEventName, HuntResults, Postcard, RaceCo
 import { EffectsSystem, type EffectsFrame } from '../effects/EffectsSystem';
 import type { RunRecorder } from '../features/ghost/RunRecorder';
 import { SessionFeatures } from '../features/SessionFeatures';
+import { NEUTRAL } from '../features/setup/setup';
 import { RoofHat } from '../effects/snow/RoofHat';
 import { SnowScene } from '../effects/snow/SnowScene';
 import { mirrorBox } from '../ui/mirrorBox';
@@ -158,6 +159,7 @@ export class RaceSession {
           this.bodies.set(vehicle.id, body);
           this.scene.add(model.root);
         } else body.model.setPaint(paintHex);
+        if (vehicle.isPlayer) body.model.setLooks(config.setup ?? NEUTRAL);
         const { headlights } = this.environment.weather.preset;
         body.model.setHeadlights(headlights > 0, headlights);
         this.exhausts.set(vehicle.id, [new Vector3(), new Vector3()]);

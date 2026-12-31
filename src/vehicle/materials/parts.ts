@@ -16,6 +16,8 @@ export interface Parts {
   /** Turns the wheels make while the shutter is open: smears the pattern of tyres and discs. */
   turn: { value: number };
   setPaint(mix: PaintMix): void;
+  /** Another colour for the rims; null: the dark ones. */
+  setRims(hex: string | null): void;
 }
 
 const table = lookUniforms();
@@ -30,10 +32,11 @@ export function createParts(patterns: DataArrayTexture): Parts {
   const turn = { value: 0 };
   const paint = { value: new Vector4(0, 0, 0, 0.4) };
   const paintMetal = { value: 0.4 };
+  const lookA = { value: table.a };
   const color = new Color();
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
-      uPatterns: { value: patterns }, uLookA: { value: table.a }, uLookB: { value: table.b }, uLookC: { value: table.c },
+      uPatterns: { value: patterns }, uLookA: lookA, uLookB: { value: table.b }, uLookC: { value: table.c },
       uHeat: heat, uWet: wet, uPlate: plate, uGlow: glow, uTurn: turn, uPaint: paint, uPaintMetal: paintMetal,
     });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', INFO_VERTEX_PARS).replace('#include <uv_vertex>', INFO_VERTEX);
@@ -139,6 +142,12 @@ ${OCCLUSION}`,
       color.copy(mix.color);
       paint.value.set(color.r, color.g, color.b, mix.roughness);
       paintMetal.value = mix.metalness;
+    },
+    setRims: (hex) => {
+      const rim = lookIndex('rim');
+      if (hex) color.set(hex);
+      // The table belongs to every car: this one gets a copy.
+      lookA.value = hex ? table.a.map((row, i) => (i === rim ? new Vector4(color.r, color.g, color.b, row.w) : row)) : table.a;
     },
   };
 }

@@ -144,6 +144,11 @@ no rule of it counts; with all of them off, a race ends to the last digit as it 
   the state of all cars with each race, so a race that is driven again starts with the same car. Nothing makes a car better than new: records stay comparable.
 - **Time trial** (`ghost/`): runs are packed with an arithmetic coder into a seventh of the room, and the ghost shows its brakes and its boost. Old
   recordings are still read. The gap to the best run stands in the corner all the time, compared at the same place of the road.
+- **Car setup** (`setup/`): four dials of five places for each car, rims and a livery, stored under `vetnang.setup.v1`. `tuned(spec, setup)` makes a copy of
+  the car with other numbers, and is the very same object while every dial stands in the middle. A dial at its end moves a lap by less than a hundredth, less
+  than the choice of the car, so records keep one table. The field of rivals is drawn by the car as it left the works. On the snow, which is the same for
+  everybody, only the looks count. The livery is drawn by the paint from where a point lies on the car, and rims are a row in the table of the parts: neither
+  needs a picture, a draw call or a new program.
 - **Racing line:** the same `RacingLine` the rivals drive by, for the car of the player and the weather of the day, painted on the road ahead. Off until
   the player wants it (L, up on the D-pad, or the settings).
 

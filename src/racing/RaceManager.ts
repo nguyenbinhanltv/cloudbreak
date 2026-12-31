@@ -21,6 +21,7 @@ import { RaceRules } from '../features/RaceRules';
 import { Band } from '../features/rivals/Band';
 import { Temper } from '../features/rivals/Temper';
 import { FULL_START } from '../features/service/Service';
+import { counts, STEPS, tuned } from '../features/setup/setup';
 import { paceOn } from '../features/tyres/Tyres';
 import { overlaps, resolveVehicleCollisions, Vehicle } from '../vehicle/Vehicle';
 import { VehicleController } from '../vehicle/VehicleController';
@@ -130,9 +131,10 @@ export class RaceManager {
     // the same drivers faster.
     const draw = config.season?.seed ?? [...path.def.id].reduce((n, c) => Math.imul(n, 31) + c.charCodeAt(0), config.draw ?? 0) >>> 0;
     const random = createRandom(draw);
-    const line = lineOf(path, spec, soak);
+    const car = counts(config.mode) ? tuned(spec, config.setup) : spec;
+    const line = lineOf(path, car, soak);
     // The player starts at the back of the grid: the race is about coming through.
-    this.player = make(0, true, spec);
+    this.player = make(0, true, car);
     const playerPaint = PAINTS.find((p) => p.id === config.paintId) ?? PAINTS[0];
     const free = PAINTS.filter((p) => p.id !== playerPaint.id && !p.saola);
     const drivers = mixField(shuffled(PERSONALITIES, random), spec);
@@ -165,6 +167,7 @@ export class RaceManager {
     this.checkpoints = new CheckpointSystem(path, this.gate, reference);
     this.overtakes = new OvertakeSystem(this.gate);
     this.rules = RaceRules.of(this.gate, this.cars.length);
+    if (config.setup && car !== spec) this.rules?.tyres?.fit(this.player.id, config.setup.tyres / STEPS);
     for (const { vehicle, driver, ai } of this.entries) {
       const car = config.season?.cars?.[driver];
       if (!car) continue;

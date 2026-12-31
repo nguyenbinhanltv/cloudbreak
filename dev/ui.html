@@ -33,6 +33,7 @@ import { buildCatalog, pathOf, TRACKS } from '/src/config/GameConfig.ts';
 import { createRawInput, InputManager } from '/src/core/InputManager.ts';
 import { RIVALS as FIELD } from '/src/config/Rivals.ts';
 import { Championship, PLAYER, readChampionship, seasonRoute } from '/src/racing/Championship.ts';
+import { SetupStore } from '/src/features/setup/SetupStore.ts';
 import { setLanguage, t } from '/src/i18n/index.ts';
 
 // Photo-like stand-in for the game picture: a raymarched pass road at sunrise, and a dark garage.
@@ -223,7 +224,7 @@ const actions = {
 const saved = readChampionship(null);
 const championship = new Championship({ tracks: catalog.tracks, vehicles: catalog.vehicles, saved, save: log('save') });
 const ui = new UIManager(document.querySelector('#ui'), { catalog, actions, settings, selection, championship, weathers: {}, paints: {}, records: (id, mode) => (id === track.id ? records[mode] ?? null : null),
-  finds: {}, hats: [], hat: () => null, bestOfDay: () => null, logOfDay: (day) => ({ day, done: [], streak: 0 }) });
+  finds: {}, hats: [], hat: () => null, setups: new SetupStore(null), bestOfDay: () => null, logOfDay: (day) => ({ day, done: [], streak: 0 }) });
 // The game's own input, so that keys, gamepad and touch meet the interface exactly as they do in a race.
 const input = new InputManager();
 const raw = createRawInput();

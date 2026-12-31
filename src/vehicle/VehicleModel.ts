@@ -15,6 +15,9 @@ import type { GraphicsPreset } from '../config/GraphicsConfig';
 import type { AssetManager } from '../core/AssetManager';
 import { within } from '../core/patience';
 import type { VehicleTelemetry } from '../core/types';
+import { FEATURE_FLAGS } from '../features/flags';
+import { addLivery } from '../features/setup/livery';
+import { RIMS, type CarLooks } from '../features/setup/setup';
 import { assemble, CORNERS, type CarGeometry, type Detail } from './materials/assemble';
 import { fallbackCar } from './materials/fallback';
 import { createGlass } from './materials/glass';
@@ -221,6 +224,7 @@ export class VehicleModel {
   private readonly paint;
   private readonly parts;
   private readonly glass;
+  private readonly livery: ((looks: CarLooks) => void) | null = null;
 
   private constructor(
     private readonly geometry: CarGeometry[],
@@ -233,6 +237,7 @@ export class VehicleModel {
     this.paint = createPaint(patterns, o.detail !== 'opponent' || fine);
     this.parts = createParts(patterns);
     this.glass = createGlass(this.parts.turn);
+    if (FEATURE_FLAGS.F07_SETUP && o.detail !== 'opponent') this.livery = addLivery(this.paint.material);
     if (o.snowed) {
       settleSnow(this.paint.material, this.snow);
       settleSnow(this.parts.material, this.snow, WHEELS.map((name) => `look == ${lookIndex(name)}`).join(' || '));
@@ -299,6 +304,12 @@ export class VehicleModel {
     mixPaint(hex, this.mix);
     this.paint.set(this.mix);
     this.parts.setPaint(this.mix);
+  }
+
+  /** Rims and livery from the garage. */
+  setLooks(looks: CarLooks): void {
+    this.livery?.(looks);
+    this.parts.setRims(looks.rims && RIMS[looks.rims]);
   }
 
   /** `strength`: of the light on the road, 1 in the night. The lamps themselves look the same by day. */

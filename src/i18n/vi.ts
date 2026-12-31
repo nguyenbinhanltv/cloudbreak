@@ -270,6 +270,23 @@ export const vi: Messages = {
     noHat: 'Không đội mũ',
     earn: (met, needed) => `gặp sao la trong tuyết, ${met}/${needed}`,
   },
+  tune: {
+    title: 'Chỉnh xe',
+    dials: {
+      gears: { label: 'Hộp số', steps: ['Ngắn nhất', 'Ngắn', 'Chuẩn', 'Dài', 'Dài nhất'], note: 'Số ngắn thoát cua mạnh hơn, số dài chạy nhanh hơn ở cuối đoạn thẳng.' },
+      tyres: { label: 'Lốp', steps: ['Cứng nhất', 'Cứng', 'Chuẩn', 'Mềm', 'Mềm nhất'], note: 'Lốp mềm bám cua tốt hơn nhưng lăn nặng hơn. Khi đua với xe khác, lốp mềm cũng nhanh mòn hơn.' },
+      brakes: { label: 'Cân bằng phanh', steps: ['Dồn hẳn sau', 'Sau', 'Chuẩn', 'Trước', 'Dồn hẳn trước'], note: 'Dồn về trước thì xe dừng nhanh hơn, nhưng khó vào cua khi đang phanh.' },
+      springs: { label: 'Hệ thống treo', steps: ['Mềm nhất', 'Mềm', 'Chuẩn', 'Cứng', 'Cứng nhất'], note: 'Treo cứng nghe tay lái hơn, treo mềm dễ chịu hơn khi bánh xe trượt ra lề.' },
+    },
+    rims: 'Mâm',
+    rimNames: { standard: 'Xám than', silver: 'Bạc', gold: 'Vàng đồng', white: 'Trắng', black: 'Đen', red: 'Đỏ' },
+    livery: 'Tem xe',
+    liveries: { none: 'Không', stripes: 'Sọc đôi', wedge: 'Mũi nêm', split: 'Hai màu' },
+    trim: 'Màu tem',
+    trims: { white: 'Trắng', black: 'Đen', red: 'Đỏ', yellow: 'Vàng', blue: 'Xanh' },
+    reset: 'Về chuẩn',
+    done: 'Xong',
+  },
   tracks: {
     title: 'Chọn đường đua',
     list: 'Đường đua',
