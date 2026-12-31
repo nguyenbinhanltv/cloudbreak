@@ -290,9 +290,10 @@ export interface UIActions {
   pageOpened(): void;                                         // one more page to go back from
   previewVehicle(vehicleId: string, paintId: string): void;   // the 3D garage behind the menu shows this car
   showWinner(vehicleId: string, paintHex: string): void;      // any car in any colour, for the ceremony
-  setGarage(pose: 'menu' | 'cars' | 'garage' | 'podium'): void;   // where the garage camera stands; 'podium' brings the trophy
+  setGarage(pose: 'menu' | 'cars' | 'tune' | 'garage' | 'podium'): void;   // where the garage camera stands; 'podium' brings the trophy
   applySettings(settings: Settings): void;
   photoMode(on: boolean): void; capturePhoto(): void;
+  hasReplay(): boolean; openReplay(): ReplayControls | null; closeReplay(): void;   // from the results
   uiSound(kind: 'move' | 'select' | 'back' | 'start'): void;
 }
 export class UIManager {
@@ -303,7 +304,7 @@ export class UIManager {
   showRaceIntro(track: TrackCard, config: RaceConfig): void;   // lower-third during the cinematic
   showHUD(): void; hideHUD(): void;
   setMinimap(road: MapRoad): void;                         // world x, z along the centreline, and whether legs are stacked
-  updateHUD(snapshot: RaceSnapshot, dt: number): void;     // every frame; must not allocate or touch layout needlessly
+  updateHUD(snapshot: RaceSnapshot, dt: number, dash?: Dash): void;   // every frame; must not allocate or touch layout needlessly
   onEvent<K extends GameEventName>(name: K, payload: GameEventMap[K]): void;
   showPause(): void; hidePause(): void;
   readonly depth: number; goBack(): boolean;               // pages below the open one; the same as Escape, false on the main menu
