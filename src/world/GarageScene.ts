@@ -43,7 +43,8 @@ import type { HatId } from '../racing/hats';
 import { VehicleModel } from '../vehicle/VehicleModel';
 import { restingTelemetry } from '../vehicle/restingTelemetry';
 import { createRandom, getNoiseTexture } from './road/noise';
-import { loadSurface } from './road/surfaces';
+import type { AsphaltTextures } from './road/asphaltMaterial';
+import { earlySurface, loadSurface } from './road/surfaces';
 import { buildTrophy, type Trophy } from './Trophy';
 
 const DOOR_Z = -7.6;
@@ -96,6 +97,10 @@ export class GarageScene {
   private floor!: Mesh;
   private motes!: Points;
   private readonly owned: { dispose(): void }[] = [];
+  /** What wears the concrete, with the repeats across and up. */
+  private readonly walls: { material: MeshStandardMaterial; across: number; up: number }[] = [];
+  /** The concrete the menu opens with, until settle() has the kind that spares the graphics card. */
+  private early: AsphaltTextures | null = null;
   private readonly mirror: WebGLRenderTarget;
   private readonly resolution = { value: new Vector2(1, 1) };
   private model: VehicleModel | null = null;
@@ -108,6 +113,11 @@ export class GarageScene {
   private telemetry = restingTelemetry(VEHICLES[0], -0.34);
   /** The car that comes next, and the seconds since the light began to go; after ROLL nothing moves any more. */
   private next: { model: VehicleModel; spec: VehicleSpec } | null = null;
+  /**
+   * The car that has left. All cars are painted by the same programs, and three.js throws a program away with its last user: if this
+   * one went before the next has been drawn, the graphics card would have to build them all again.
+   */
+  private last: VehicleModel | null = null;
   private change = Infinity;
   private readonly lights: { light: Light; power: number }[] = [];
   /** Shadow under the car: half width, half length and setback of the body, half track and wheelbase, metres; and how far from its place it is. */
@@ -146,10 +156,47 @@ export class GarageScene {
   }
 
   async load(): Promise<void> {
-    const concrete = await loadSurface(this.assets, 'concrete');
+    this.early = await earlySurface(this.assets, 'concrete');
+    const concrete = this.early ?? (await loadSurface(this.assets, 'concrete'));
     this.buildEnvironment();
-    this.buildRoom(concrete);
+    this.buildRoom();
+    this.dress(concrete);
     this.buildLight();
+  }
+
+  /**
+   * The compressed concrete takes the place of the early one. It is five times as many bytes, so nobody waits for it before the menu
+   * is there; every road wants the same pictures and then has them.
+   */
+  async settle(): Promise<void> {
+    const { early } = this;
+    if (!early) return;
+    this.early = null;
+    this.dress(await loadSurface(this.assets, 'concrete'));
+    for (const t of [early.albedo, early.normal, early.orm]) {
+      t?.dispose();
+      (t?.image as Partial<ImageBitmap> | null | undefined)?.close?.();
+    }
+  }
+
+  /** Floor and walls repeat the concrete each in its own way, so each has its own view of the same pictures. */
+  private dress(concrete: AsphaltTextures): void {
+    for (const { material, across, up } of this.walls) {
+      const view = (t: Texture | null): Texture | null => {
+        if (!t) return null;
+        const c = t.clone();
+        c.wrapS = c.wrapT = RepeatWrapping;
+        c.repeat.set(across, up);
+        c.needsUpdate = true;
+        return c;
+      };
+      const worn = [material.map, material.normalMap, material.roughnessMap];
+      material.map = view(concrete.albedo);
+      material.normalMap = view(concrete.normal);
+      material.roughnessMap = view(concrete.orm);
+      material.needsUpdate = true;
+      for (const t of worn) t?.dispose();
+    }
   }
 
   /** Swaps the car or its paint. Later calls win over slower earlier ones. Resolves when the car is there, before it has rolled in. */
@@ -209,13 +256,19 @@ export class GarageScene {
     const { model, spec } = this.next;
     this.next = null;
     this.model?.root.removeFromParent();
-    this.model?.dispose();
+    this.release();
+    this.last = this.model;
     this.model = model;
     this.modelKey = model.whole ? spec.modelPath : '';
     this.telemetry = restingTelemetry(spec, -0.34);
     this.outline(spec.dims);
     this.carRoot.add(model.root);
     this.seat(false);
+  }
+
+  private release(): void {
+    this.last?.dispose();
+    this.last = null;
   }
 
   private outline(d: VehicleDims): void {
@@ -250,7 +303,10 @@ export class GarageScene {
       t.position.z = left;
       t.bodyPitch = -0.011 * Math.sin(Math.PI * Math.min(1, u * 1.35)) * (1 - u) ** 0.5;
       this.under.uRoll.value = left;
-      if (this.change >= DUSK + Math.max(ROLL, DAWN)) this.change = Infinity;
+      if (this.change >= DUSK + Math.max(ROLL, DAWN)) {
+        this.change = Infinity;
+        this.release();
+      }
     }
     const l = this.change === Infinity ? 1 : this.light;
     const k = DARK + (1 - DARK) * l * l * (3 - 2 * l);
@@ -317,7 +373,7 @@ export class GarageScene {
     this.owned.push(target);
   }
 
-  private buildRoom(concrete: { albedo: Texture | null; normal: Texture | null; orm: Texture | null }): void {
+  private buildRoom(): void {
     const own = <T extends { dispose(): void }>(x: T): T => {
       this.owned.push(x);
       return x;
@@ -329,21 +385,10 @@ export class GarageScene {
       parent.add(mesh);
       return mesh;
     };
-    const tiled = (sx: number, sy: number): { map: Texture | null; normalMap: Texture | null; roughnessMap: Texture | null } => {
-      const make = (t: Texture | null): Texture | null => {
-        if (!t) return null;
-        const c = own(t.clone());
-        c.wrapS = c.wrapT = RepeatWrapping;
-        c.repeat.set(sx, sy);
-        c.needsUpdate = true;
-        return c;
-      };
-      return { map: make(concrete.albedo), normalMap: make(concrete.normal), roughnessMap: make(concrete.orm) };
-    };
-
     const floorMaterial = own(
-      new MeshStandardMaterial({ color: 0x3b3c3e, roughness: 0.62, normalScale: new Vector2(0.25, 0.25), ...tiled(10, 10) }),
+      new MeshStandardMaterial({ color: 0x3b3c3e, roughness: 0.62, normalScale: new Vector2(0.25, 0.25) }),
     );
+    this.walls.push({ material: floorMaterial, across: 10, up: 10 });
     floorMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.tMirror = { value: this.mirror.texture };
       shader.uniforms.uResolution = this.resolution;
@@ -378,7 +423,8 @@ outgoingLight *= 1.0 - shade;
     this.floor = add(new PlaneGeometry(40, 40), floorMaterial, 0, 0, 4);
     this.floor.rotation.x = -Math.PI / 2;
 
-    const wall = own(new MeshStandardMaterial({ color: 0x4a4b4c, roughness: 0.92, ...tiled(6, 2.4) }));
+    const wall = own(new MeshStandardMaterial({ color: 0x4a4b4c, roughness: 0.92 }));
+    this.walls.push({ material: wall, across: 6, up: 2.4 });
     const side = add(new PlaneGeometry(30, 6.4), wall, -8.6, 3.2, 4);
     side.rotation.y = Math.PI / 2;
     const other = add(new PlaneGeometry(30, 6.4), wall, 9.4, 3.2, 4);
@@ -543,6 +589,7 @@ outgoingLight *= 1.0 - shade;
 
   /** While a race is on: gives back what the next look into the garage makes anew (35 MB of shadow map and mirror). */
   rest(): void {
+    void this.settle();
     this.mirror.dispose();
     for (const { light } of this.lights) {
       if (!(light instanceof SpotLight) || !light.shadow.map) continue;
@@ -555,8 +602,10 @@ outgoingLight *= 1.0 - shade;
   dispose(): void {
     this.wanted++;
     this.forget();
+    this.release();
     this.model?.dispose();
     this.mirror.dispose();
+    for (const { material } of this.walls) for (const t of [material.map, material.normalMap, material.roughnessMap]) t?.dispose();
     this.hat?.dispose();
     for (const x of this.owned) x.dispose();
     this.scene.clear();

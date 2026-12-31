@@ -32,7 +32,7 @@ run/           bản cho run.world, xem run/README.md
 
 Chép toàn bộ nội dung `dist/` lên máy chủ web bất kỳ, vào thư mục nào cũng được. Tất cả là tệp tĩnh với đường dẫn tương đối, không cần cấu hình gì thêm. Nhấp đúp vào `index.html` thì game không chạy: trình duyệt chỉ tải mã của game từ một máy chủ web. Hãy dùng https: chỉ ở đó (và trên localhost) trình duyệt mới cho phát tiếng động cơ, tiếng lốp và tiếng gió.
 
-Thư mục này nặng khoảng 360 MB. Người chơi tải khoảng 3,5 MB để vào menu, sau đó tải những gì đường đua đã chọn cần: 29 đến 45 MB ở mức Cao, 16 đến 25 MB ở mức Thấp. Địa chỉ của mỗi tệp có kèm phiên bản, nên sau khi cập nhật không ai chạy phải tệp cũ còn trong bộ nhớ trình duyệt.
+Thư mục này nặng khoảng 360 MB. Người chơi tải 1,2 đến 1,6 MB thì menu hiện, sau đó tải những gì đường đua đã chọn cần: 29 đến 45 MB ở mức Cao, 16 đến 25 MB ở mức Thấp. Địa chỉ của mỗi tệp có kèm phiên bản, nên sau khi cập nhật không ai chạy phải tệp cũ còn trong bộ nhớ trình duyệt.
 
 Địa chỉ chính thức của game chạy trên một cluster. Mỗi lần đẩy lên `main`, game được kiểm tra, đóng thành image, chạy thử rồi phát hành, sau đó Argo CD đưa lên cluster. [DEPLOYMENT.md](DEPLOYMENT.md) (tiếng Anh) mô tả đường đi và cách quay về bản trước.
 
