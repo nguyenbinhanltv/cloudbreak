@@ -195,6 +195,7 @@ export const en = {
     buriedAbout: 'Steer left, right, left!',
     man: 'Sorry, snowman!',
     worn: (hat: string): string => `Nice ${hat}!`,
+    hatKept: 'Kept in your garage',
     hats: { beanie: 'bobble hat', pot: 'cooking pot', cone: 'traffic cone', 'top-hat': 'top hat', party: 'party hat', 'non-la': 'leaf hat', helmet: 'helmet' } as Record<HatId, string>,
     free: 'Shaken off!',
     kept: (times: number): string => `×${times} saved`,
@@ -270,6 +271,8 @@ export const en = {
     choose: 'Choose this car',
     against: (car: string): string => `vs ${car}`,
     garage: 'Garage',
+    hat: 'Hat',
+    noHat: 'No hat',
   },
   tracks: {
     title: 'Choose track',

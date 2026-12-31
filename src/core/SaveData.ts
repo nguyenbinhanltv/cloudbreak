@@ -1,6 +1,7 @@
 import { DEFAULT_LANGUAGE } from '../i18n';
 import { GRAPHICS } from '../config/GraphicsConfig';
 import { betterSeason, readChampionship, type ChampionshipSave } from '../racing/Championship';
+import { isHat, type HatId } from '../racing/hats';
 import type { DayLog, DayRun, GameMode, RaceConfig, Settings, TrackRecord } from './types';
 
 const KEY = 'vetnang.save.v1';
@@ -37,6 +38,9 @@ interface SaveFile {
   championship: ChampionshipSave;
   /** What was found in the snow and how often, by id. */
   finds: Record<string, number>;
+  /** Hats that snowmen have lost, in the order in which they came, and the one the car wears. */
+  hats: HatId[];
+  hat: HatId | null;
   /** The best run on the snow of one day. */
   today: DayBest | null;
   /** What was done on the snow of the last day that was played. */
@@ -125,6 +129,8 @@ function goodFinds(stored: unknown): Record<string, number> {
   return Object.fromEntries(Object.entries(stored).filter((e): e is [string, number] => Number.isFinite(e[1]) && e[1] > 0));
 }
 
+const goodHats = (stored: unknown): HatId[] => (Array.isArray(stored) ? [...new Set(stored.filter(isHat))] : []);
+
 function goodLog(stored: unknown): DayLog | null {
   const { day, done, streak } = (typeof stored === 'object' && stored !== null ? stored : {}) as Partial<DayLog>;
   if (typeof day !== 'string' || Number.isNaN(Date.parse(day)) || !Array.isArray(done)) return null;
@@ -141,6 +147,7 @@ function goodDay(stored: unknown): DayBest | null {
 /** The parts another tab may change as well, as this tab last read or wrote them. */
 interface Known {
   settings: string;
+  hat: HatId | null;
   selection: string;
   season: string;
   weathers: Record<string, string>;
@@ -164,6 +171,11 @@ export class SaveData {
   /** The season under way and the best ones. Championship.ts changes it in place. */
   readonly championship: ChampionshipSave;
   readonly finds: Record<string, number>;
+  readonly hats: HatId[];
+  /** On the roof of the car, on every road. */
+  hat: HatId | null;
+  /** A hat has come that is not stored yet. */
+  private loose = false;
   private today: DayBest | null;
   private log: DayLog | null;
   private readonly records: Record<string, TrackRecord>;
@@ -180,6 +192,8 @@ export class SaveData {
     this.records = goodRecords(stored.records);
     this.championship = readChampionship(stored.championship);
     this.finds = goodFinds(stored.finds);
+    this.hats = goodHats(stored.hats);
+    this.hat = this.hats.find((id) => id === stored.hat) ?? null;
     this.today = goodDay(stored.today);
     this.log = goodLog(stored.log);
     this.known = this.present();
@@ -188,7 +202,7 @@ export class SaveData {
   private present(): Known {
     return {
       settings: JSON.stringify(this.settings), selection: JSON.stringify(this.selection), season: JSON.stringify(this.championship.season),
-      weathers: { ...this.weathers }, paints: { ...this.paints },
+      weathers: { ...this.weathers }, paints: { ...this.paints }, hat: this.hat,
     };
   }
 
@@ -226,6 +240,23 @@ export class SaveData {
     for (const id of found) this.finds[id] = (this.finds[id] ?? 0) + 1;
     if (found.length) this.save();
     return fresh;
+  }
+
+  /** A snowman's hat stays with the player. Storing takes a while, so that has to wait for `store`: he is driving. */
+  keepHat(id: HatId): void {
+    if (this.hats.includes(id)) return;
+    this.hats.push(id);
+    this.loose = true;
+  }
+
+  store(): void {
+    if (this.loose) this.save();
+  }
+
+  /** Null: none. */
+  wear(id: HatId | null): void {
+    this.hat = this.hats.find((own) => own === id) ?? null;
+    this.save();
   }
 
   /** The best run on the snow of that day. */
@@ -275,13 +306,14 @@ export class SaveData {
   /** The game may be open in several tabs: each one only writes what was changed in it. */
   save(): void {
     const file = this.adopt();
-    const { known, weathers, paints, records, championship, finds, log } = this;
+    const { known, weathers, paints, records, championship, finds, hats, hat, log } = this;
+    this.loose = false;
     // Every tab goes on with its own settings and its own choice of car and track, but what another one has stored stays stored.
     const settings = JSON.stringify(this.settings) === known.settings && file.settings ? sane(merge(DEFAULT_SETTINGS, file.settings)) : this.settings;
     const selection = JSON.stringify(this.selection) === known.selection && file.selection ? merge(DEFAULT_SELECTION, file.selection) : this.selection;
     const write = (runs: Record<string, TrackRecord>, today: DayBest | null): boolean => {
       try {
-        this.storage?.setItem(KEY, JSON.stringify({ settings, selection, weathers, paints, records: runs, championship, finds, today, log } satisfies SaveFile));
+        this.storage?.setItem(KEY, JSON.stringify({ settings, selection, weathers, paints, records: runs, championship, finds, hats, hat, today, log } satisfies SaveFile));
         return this.storage !== null;
       } catch {
         return false;
@@ -300,6 +332,8 @@ export class SaveData {
     const { known, championship } = this;
     this.adoptRecords(file);
     for (const [id, n] of Object.entries(goodFinds(file.finds))) this.finds[id] = Math.max(this.finds[id] ?? 0, n);
+    for (const id of goodHats(file.hats)) if (!this.hats.includes(id)) this.hats.push(id);
+    if (this.hat === known.hat && file.hats) this.hat = known.hat = this.hats.find((id) => id === file.hat) ?? null;
     const day = goodDay(file.today);
     if (day && (!this.today || day.day > this.today.day || (day.day === this.today.day && day.points > this.today.points))) this.today = day;
     const log = goodLog(file.log);

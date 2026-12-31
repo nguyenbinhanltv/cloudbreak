@@ -3,6 +3,7 @@ import type { Board, Host } from '../host/Host';
 import type { Language } from '../i18n';
 import type { Championship } from '../racing/Championship';
 import type { Duel } from '../racing/duel';
+import type { HatId } from '../racing/hats';
 import type { UIActions } from './UIManager';
 
 export type ScreenName = 'main' | 'tracks' | 'setup' | 'vehicles' | 'garage' | 'challenges' | 'settings' | 'pause' | 'results' | 'photo' | 'season' | 'podium' | 'album' | 'postcard' | 'duel';
@@ -42,6 +43,9 @@ export interface Shell {
   record(trackId: string, mode: GameMode, vehicleId?: string): TrackRecord | null;
   /** The album of the snow mode: how often each thing was found, by id. */
   readonly finds: Readonly<Record<string, number>>;
+  /** Hats that snowmen have lost, and the one on the roof of the car. */
+  readonly hats: readonly HatId[];
+  hat(): HatId | null;
   /** The best run on the snow of a day. */
   bestOfDay(day: string): number | null;
   /** What was done on it. */

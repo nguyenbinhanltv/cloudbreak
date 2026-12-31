@@ -158,6 +158,8 @@ export interface RaceConfig {
   weatherId: string;
   vehicleId: string;
   paintId: string;
+  /** On the roof of the player's car. */
+  hat?: HatId | null;
   difficulty: Difficulty;
   opponents: number;
   /** Number of the draw for the rivals: the same one brings the same drivers in the same order, also when the race is driven again. */

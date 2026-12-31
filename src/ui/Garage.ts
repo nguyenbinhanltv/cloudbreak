@@ -1,9 +1,11 @@
 import type { VehicleCard } from '../core/types';
 import { say, t } from '../i18n';
+import { HATS, type HatId } from '../racing/hats';
 import { chooseCar, compare, STATS } from './cars';
 import { button, heading, optionButton, RadioGroup } from './controls';
 import { fill, h, named } from './dom';
 import { titleCase } from './format';
+import { hatIcon } from './hatIcons';
 import { paintOf, vehicleOf } from './MainMenu';
 import type { Screen, Shell } from './screen';
 
@@ -87,6 +89,32 @@ class PaintPicker {
     const paint = paintOf(this.shell);
     this.group.set(this.shell.catalog.paints.indexOf(paint));
     this.name.textContent = say(paint.name);
+  }
+}
+
+/** The hats of the snowmen, for the roof. Not there before the first one has come; after that the missing ones stand behind as shadows. */
+class HatPicker {
+  readonly el = h('div', 'hats');
+  private readonly name = h('span', 'paint-name');
+
+  constructor(private readonly shell: Shell) {}
+
+  show(): void {
+    const { hats, actions } = this.shell;
+    this.el.hidden = hats.length === 0;
+    if (this.el.hidden) return;
+    const own: (HatId | null)[] = [null, ...HATS.filter((id) => hats.includes(id))];
+    const label = (id: HatId | null): string => (id ? t.snow.hats[id].replace(/^./, (first) => first.toUpperCase()) : t.cars.noHat);
+    const chips = own.map((id) => h('button', { type: 'button', class: 'hat-chip', 'aria-label': label(id), title: label(id), 'data-sound': 'none' }, id ? hatIcon(id) : h('i', 'hat-none')));
+    const missing = HATS.filter((id) => !hats.includes(id)).map((id) => h('span', { class: 'hat-chip', 'data-missing': true, 'aria-hidden': 'true' }, hatIcon(id)));
+    const row = h('div', { class: 'hat-row', 'aria-label': t.cars.hat }, ...chips);
+    const name = (): void => void (this.name.textContent = label(this.shell.hat()));
+    new RadioGroup(row, chips, own.indexOf(this.shell.hat()), (i) => {
+      actions.wearHat(own[i]);
+      name();
+    });
+    name();
+    fill(this.el, h('p', 'paint-label', `${t.cars.hat} ${hats.length}/${HATS.length}`, this.name), h('div', 'hat-shelf', row, ...missing));
   }
 }
 
@@ -187,15 +215,17 @@ export class GarageScreen implements Screen {
   private readonly tagline = h('p', 'car-tagline');
   private readonly cars: CarPicker;
   private readonly paints: PaintPicker;
+  private readonly hats: HatPicker;
 
   constructor(private readonly shell: Shell) {
     this.cars = new CarPicker(shell, () => this.show());
     this.paints = new PaintPicker(shell);
+    this.hats = new HatPicker(shell);
     this.el = h('section', { class: 'page page-garage', 'aria-label': t.cars.garage },
       heading(t.cars.garage, () => shell.back()),
       h('footer', 'garage-foot',
         h('div', 'garage-car', this.cars.el, h('div', { class: 'car-card', 'aria-live': 'polite' }, this.name, this.tagline)),
-        this.paints.el),
+        h('div', 'garage-looks', this.hats.el, this.paints.el)),
     );
   }
 
@@ -205,6 +235,7 @@ export class GarageScreen implements Screen {
 
   opened(): void {
     this.shell.actions.setGarage('garage');
+    this.hats.show();
     this.show();
   }
 
