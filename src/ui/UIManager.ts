@@ -10,7 +10,7 @@ import type { HatId } from '../racing/hats';
 import type { Duel } from '../racing/duel';
 import { dayOf } from '../racing/SnowHunt';
 import type {
-  DayLog, GameCatalog, GameEventMap, GameEventName, GameMode, QualityLevel, RaceConfig, RaceResults, RaceSnapshot, RawInput, Settings, TrackCard, TrackRecord,
+  DayLog, HuntResults, GameCatalog, GameEventMap, GameEventName, GameMode, QualityLevel, RaceConfig, RaceResults, RaceSnapshot, RawInput, Settings, TrackCard, TrackRecord,
 } from '../core/types';
 import { AlbumScreen } from './AlbumScreen';
 import { CeremonyScreen } from './CeremonyScreen';
@@ -82,6 +82,7 @@ export interface UIOptions {
   hat: () => HatId | null;
   bestOfDay: (day: string) => number | null;
   logOfDay: (day: string) => DayLog;
+  huntNow: () => { run: HuntResults; day: string | null } | null;
 }
 
 /** Set once the player has chosen about automatic acceleration on the touch controls of this device. */
@@ -191,6 +192,7 @@ export class UIManager {
       hat: o.hat,
       bestOfDay: o.bestOfDay,
       logOfDay: o.logOfDay,
+      huntNow: o.huntNow,
       snowToday: true,
       board: host.board,
       remind: host.remind,
