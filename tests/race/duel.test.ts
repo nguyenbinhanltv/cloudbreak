@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { TRACKS } from '../../src/config/GameConfig';
 import { readDuel, RULES, snowOf, writeDuel, type Snow } from '../../src/racing/duel';
-import { AVALANCHE, drawOfDay, layOut, LUNGE, MOST, NARROW, POINTS, SAOLA, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
+import { AVALANCHE, drawOfDay, layOut, LUNGE, MOST, NARROW, POINTS, SAOLA, SECOND, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
 import { kindOfDay, SNOW_KINDS } from '../../src/racing/snowKinds';
 import { RoadPath } from '../../src/world/RoadPath';
 
@@ -59,6 +59,12 @@ describe('the link of a challenge', () => {
 
   it('says so when it was made with other rules', () => {
     expect(read(writeDuel({ day: '2027-01-05' }, 500, null, RULES + 1))).toEqual({ points: 500, marks: null, snow: null });
+    // Restless days have a second avalanche since rules 4. All other snow is what it was.
+    expect(kindOfDay('2027-01-04')).toBe('restless');
+    for (const [snow, stays] of [[{ day: '2027-01-04' }, false], [{ day: '2027-01-05' }, true], [{ draw: 5, kind: 'restless' }, false], [{ draw: 5, kind: 'night' }, true]] as const) {
+      expect(read(writeDuel(snow, 500, null, 3))!.snow).toEqual(stays ? snow : null);
+      expect(read(writeDuel(snow, 500, null, 4))!.snow).toEqual(snow);
+    }
   });
 
   it('is the snow of the day on its own day, and the same snow without the day afterwards', () => {
@@ -73,9 +79,9 @@ describe('the link of a challenge', () => {
     const text = JSON.stringify([
       [1, 2, 3, 999, 123_456_789].flatMap((seed) => SNOW_KINDS.map((kind) => layOut(path, seed, kind))),
       Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10)).map((day) => [drawOfDay(day), kindOfDay(day)]),
-      POINTS, MOST, TRAILS_NEEDED, AVALANCHE, LUNGE, NARROW, SAOLA,
+      POINTS, MOST, TRAILS_NEEDED, AVALANCHE, LUNGE, NARROW, SAOLA, SECOND,
     ], (_, value) => (typeof value === 'number' ? Number(value.toFixed(2)) : value));
     const mark = [...text].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0;
-    expect([RULES, mark], 'the snow or its points have changed: raise RULES in src/racing/duel.ts by one and write the new mark here').toEqual([3, 1125298448]);
+    expect([RULES, mark], 'the snow or its points have changed: raise RULES in src/racing/duel.ts by one and write the new mark here').toEqual([4, 1620260786]);
   });
 });

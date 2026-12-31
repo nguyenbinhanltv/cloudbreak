@@ -273,7 +273,7 @@ export class SnowHUD {
       }
       case 'snow:avalanche': {
         const e = payload as GameEventMap['snow:avalanche'];
-        if (e.phase === 'start') this.say(4, 'bad', null, snow.avalanche, snow.avalancheAbout);
+        if (e.phase === 'start') this.say(4, 'bad', null, e.again ? snow.again : snow.avalanche, snow.avalancheAbout);
         else if (e.phase === 'buried') this.say(4, 'bad', null, snow.buried, snow.buriedAbout);
         else this.say(4, 'gold', null, snow.escaped, e.phase === 'close' ? snow.close(formatInt(Math.max(1, e.gap))) : '', e.points);
         break;

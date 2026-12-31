@@ -7,8 +7,8 @@ import { vi } from '../../src/i18n/vi';
 import { ALBUM, DAY_FINDS, daysUntil, findOfDay, FINDS } from '../../src/racing/finds';
 import { readDuel, writeDuel } from '../../src/racing/duel';
 import { HATS, hatOfDay } from '../../src/racing/hats';
-import { SNOW_KINDS } from '../../src/racing/snowKinds';
-import { AVALANCHE, DIG, dayOf, drawOfDay, HUNT_MEDALS, layOut, MEDALS, medalsFor, MOST, NARROW, OMEN, POINTS, SAOLA, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SNOWMAN, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
+import { SNOW_KINDS, type SnowKind } from '../../src/racing/snowKinds';
+import { AVALANCHE, DIG, dayOf, drawOfDay, HUNT_MEDALS, layOut, MEDALS, medalsFor, MOST, NARROW, OMEN, POINTS, SAOLA, SECOND, SLIDE_HALF, slideEdge, slideReach, SLIDE_TIME, SNOWMAN, SnowHunt, TRAILS_NEEDED } from '../../src/racing/SnowHunt';
 import { Vehicle } from '../../src/vehicle/Vehicle';
 import { RoadPath } from '../../src/world/RoadPath';
 import { DT, NEUTRAL, Recorder } from '../../tools/sim-kit';
@@ -17,11 +17,11 @@ const def = TRACKS.find((t) => t.id === 'oquyho')!;
 const path = new RoadPath(def);
 
 /** A run in which the car is simply moved along the road. */
-function run(seed = 7, start = 0) {
+function run(seed = 7, start = 0, kind: SnowKind = 'first') {
   const events = new Recorder();
   const car = new Vehicle({ id: 0, isPlayer: true, spec: VEHICLES[0], path, events, wetnessAt: () => 0 });
   car.reset(start, 0, 0);
-  const hunt = new SnowHunt(path, events, car, seed, () => 30, () => 0.4);
+  const hunt = new SnowHunt(path, events, car, seed, () => 30, () => 0.4, kind);
   let time = 0;
   /** Drives on at `speed` to `to`; `lane` says where on the road. */
   const drive = (to: number, lane: (s: number) => number, speed = 35): void => {
@@ -324,6 +324,29 @@ describe('the rules', () => {
     expect(one.avalanche).toBe('escaped');
     expect(one.closest!).toBeLessThan(clean.closest! - 2.5);
     expect(many.avalanche).toBe('buried');
+  });
+
+  it('send a second avalanche on a restless day, short and worth less, and nowhere else', () => {
+    const drive = (kind: SnowKind, mistakes: number) => {
+      const { hunt, drive: on, events } = run(7, 2400, kind);
+      on(3800, () => -4.2, 31);
+      for (let i = 0; i < mistakes; i++) hunt.bumped(9);
+      on(4000, () => -4.2, 31);
+      const said = events.of('snow:avalanche').map((e) => e.data);
+      return { ...hunt.results(100), after: hunt.snapshot, said };
+    };
+    const [plain, twice, caught] = [drive('first', 0), drive('restless', 0), drive('restless', 7)];
+    expect([plain.escapes, plain.said.length]).toEqual([1, 2]);
+    expect(twice.said.map((e) => [e.phase, e.again ?? false])).toEqual([['start', false], ['escaped', false], ['start', true], ['escaped', false]]);
+    expect(twice).toMatchObject({ escapes: 2, avalanche: 'escaped' });
+    // Each is measured by itself, and the second one is worth less than half.
+    expect(twice.closest).toBeCloseTo(Math.min(twice.said[1].gap, twice.said[3].gap));
+    expect(POINTS.again + POINTS.closeAgain).toBeLessThan((POINTS.escape + POINTS.close) / 2);
+    // Got away from the first, not from the second: that is no escape.
+    expect(caught).toMatchObject({ escapes: 1, avalanche: 'buried' });
+    // There is time between the two, and before the saola.
+    expect(SECOND.wakes - AVALANCHE.ends).toBeGreaterThan(130);
+    expect(SAOLA.meets - SECOND.ends).toBeGreaterThan(100);
   });
 
   it('tell of a task of the day once, when it is done', () => {

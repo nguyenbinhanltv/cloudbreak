@@ -7,7 +7,7 @@ import { weatherById } from '../../src/config/WeatherPresets';
 import type { VehicleTelemetry } from '../../src/core/types';
 import { en } from '../../src/i18n/en';
 import { vi } from '../../src/i18n/vi';
-import { AVALANCHE, drawOfDay, layOut, MOST_SLIDES, SLIDE_HALF, SLIDE_TIME, slideEdge } from '../../src/racing/SnowHunt';
+import { AVALANCHE, drawOfDay, layOut, MOST_SLIDES, SECOND, SLIDE_HALF, SLIDE_TIME, slideEdge } from '../../src/racing/SnowHunt';
 import { anyKind, kindOfDay, SNOW_KINDS, weatherOfKind } from '../../src/racing/snowKinds';
 import { RoadPath } from '../../src/world/RoadPath';
 
@@ -54,7 +54,8 @@ describe('the kind of a day', () => {
       for (const slide of slides) {
         for (const p of piles) expect(Math.abs(p.s - slide.s)).toBeGreaterThan(SLIDE_HALF);
         for (const t of trails) expect(slide.s + SLIDE_HALF < t.from || slide.s - SLIDE_HALF > t.to).toBe(true);
-        expect(slide.early).toBe(slide.s < AVALANCHE.wakes || slide.s > AVALANCHE.ends);
+        const chased = (kind === 'restless' ? [AVALANCHE, SECOND] : [AVALANCHE]).some(({ wakes, ends }) => slide.s > wakes && slide.s < ends);
+        expect(slide.early).toBe(!chased);
         const edge = slideEdge(path, { ...slide, age: SLIDE_TIME });
         expect(edge + path.lookup(path.halfLeft, slide.s)).toBeGreaterThan(slide.early ? 4.6 : 2.6);
       }
