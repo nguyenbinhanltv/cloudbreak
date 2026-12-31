@@ -1,6 +1,7 @@
 import type { GameEventMap, GameEventName, HuntSnapshot } from '../core/types';
 import { t } from '../i18n';
 import { DAY_FINDS } from '../racing/finds';
+import { HUNT_MEDALS, MEDALS, medalsFor } from '../racing/SnowHunt';
 import { fill, h, svg, type Child } from './dom';
 import { Digits } from './digits';
 import { EMBER, findPicture, HOOF, RIVAL, SNOWMAN } from './findIcons';
@@ -37,7 +38,8 @@ export class SnowHUD {
   private readonly leadEl = h('b', 'snow-lead', svg(RIVAL), this.lead);
   private readonly goal = document.createTextNode('');
   private readonly goalName = document.createTextNode('');
-  private readonly goalEl = h('b', 'snow-goal', h('small', null, this.goalName), this.goal);
+  private readonly sun = h('i', 'sun');
+  private readonly goalEl = h('b', 'snow-goal', this.sun, h('small', null, this.goalName), this.goal);
   private readonly metres = new Digits('000');
   private readonly bar: StyleSlot;
   private readonly label = document.createTextNode('');
@@ -52,6 +54,10 @@ export class SnowHUD {
   private shownTrails = -1;
   private shownLead: number | null = null;
   private shownGoal: number | null = null;
+  /** The medal that comes next, 3 when all are reached. */
+  private next = 0;
+  /** A low screen: the messages begin right behind the row below the points. */
+  private low = false;
   private past = false;
   private shownFrost = -1;
   private chased = false;
@@ -87,7 +93,7 @@ export class SnowHUD {
 
   relabel(): void {
     this.label.data = t.snow.behind;
-    this.goalName.data = t.snow.duel.goal;
+    if (this.goalName.data) this.goalName.data = t.snow.duel.goal;
   }
 
   /** `glass`: the renderer draws a picture into the frame. `known`: what the album holds already. */
@@ -107,6 +113,7 @@ export class SnowHUD {
     this.shownLead = null;
     this.leadEl.hidden = this.goalEl.hidden = true;
     this.shownGoal = null;
+    this.next = 0;
     this.past = false;
     this.goalEl.dataset.past = '';
     this.chased = this.buried = false;
@@ -116,6 +123,7 @@ export class SnowHUD {
   /** Puts the frame where the renderer puts the picture. */
   place(): void {
     const box = mirrorBox(window.innerWidth, window.innerHeight);
+    this.low = window.innerHeight <= 656;
     const { style } = this.front;
     style.setProperty('--mx', `${box.x}px`);
     style.setProperty('--my', `${box.y}px`);
@@ -150,10 +158,20 @@ export class SnowHUD {
         this.leadEl.dataset.trend = s.lead < 0 ? 'loss' : 'gain';
       }
     }
-    if (s.goal !== this.shownGoal) {
-      this.shownGoal = s.goal;
-      this.goalEl.hidden = s.goal === null;
-      this.goal.data = s.goal === null ? '' : formatInt(s.goal);
+    const reached = medalsFor(s.points);
+    if (reached !== this.next) {
+      this.next = reached;
+      const [medal, then] = [MEDALS[reached - 1], MEDALS[reached]];
+      if (medal) this.say(3, 'gold', h('i', `sun sun-${medal}`), t.medals[medal], then ? `${t.medalsShort[then]} ${formatInt(HUNT_MEDALS[then])}` : '');
+    }
+    // What a friend has comes before the medals.
+    const goal = s.goal ?? (reached < MEDALS.length ? HUNT_MEDALS[MEDALS[reached]] : null);
+    if (goal !== this.shownGoal) {
+      this.shownGoal = goal;
+      this.goalEl.hidden = goal === null;
+      this.goal.data = goal === null ? '' : s.goal === null && this.low ? `${goal / 1000}k` : formatInt(goal);
+      this.goalName.data = s.goal === null ? '' : t.snow.duel.goal;
+      this.sun.className = s.goal === null && goal !== null ? `sun sun-${MEDALS[reached]}` : '';
     }
     if (s.goal !== null && s.points > s.goal && !this.past) {
       this.past = true;

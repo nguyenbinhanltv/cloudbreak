@@ -69,6 +69,9 @@ export interface Avalanche {
 export const POINTS = { gift: 100, boost: 50, gold: 400, man: 300, trail: 150, dodge: 100, escape: 500, close: 250, saola: 1000 } as const;
 /** Medals of this mode. */
 export const HUNT_MEDALS = { gold: 16000, silver: 10000, bronze: 5000 } as const;
+export const MEDALS = ['bronze', 'silver', 'gold'] as const;
+/** How many of them so many points are worth. */
+export const medalsFor = (points: number): number => MEDALS.filter((medal) => points >= HUNT_MEDALS[medal]).length;
 /** Trails to follow before the saola shows itself. */
 export const TRAILS_NEEDED = 4;
 /** Good things for the next step of the multiplier, and the highest one. */
@@ -693,9 +696,8 @@ export class SnowHunt {
   results(time: number): HuntResults {
     const timeBonus = Math.round(Math.max(0, PAR - time) * PER_SECOND);
     const points = this.snapshot.points + timeBonus;
-    const { gold, silver, bronze } = HUNT_MEDALS;
     return {
-      kind: this.kind, points, timeBonus, medal: points >= gold ? 'gold' : points >= silver ? 'silver' : points >= bronze ? 'bronze' : null,
+      kind: this.kind, points, timeBonus, medal: MEDALS[medalsFor(points) - 1] ?? null,
       opened: this.opened, heaps: this.piles.filter((p) => p.kind !== 'rock' && p.kind !== 'ice').length, stones: this.stones,
       treasures: this.treasures, trails: this.snapshot.trails, laid: this.trails.length, dodged: this.dodged, slides: this.slides.length,
       avalanche: this.escaped ? 'escaped' : this.wasBuried ? 'buried' : 'none', closest: Number.isFinite(this.closest) ? Math.max(0, this.closest) : null,
