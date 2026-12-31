@@ -154,6 +154,8 @@ They are named after animals of Vietnam, and each has a body, an engine sound an
 
 On a phone, turn the device sideways. The touch buttons appear by themselves. You can set their opacity and an automatic gas pedal in **Settings**. A **Reset car** button appears when the car is stuck or faces the wrong way.
 
+Gamepads, and phones whose browser allows it, shake with what happens on the road. The closer the avalanche, the harder. You can turn this off in **Settings → Driving**.
+
 **Drift:** above roughly 60 to 75 km/h, depending on the car, steer and hold Space. **Boost** fills up with drifts and clean exits from them, overtakes, close passes, straight landings and clean lines. On a full meter, hold Shift to climb from *Breakaway* to *Windrunner* to *Limit Break*.
 
 ## Run it

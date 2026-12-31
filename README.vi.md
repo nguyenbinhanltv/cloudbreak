@@ -154,6 +154,8 @@ Xe mang tên các loài vật của Việt Nam. Mỗi chiếc có dáng, tiếng
 
 Trên điện thoại, xoay ngang máy. Nút cảm ứng tự hiện ra. Độ đậm của nút và chế độ tự động lên ga chỉnh trong **Cài đặt**. Khi xe bị kẹt hoặc quay ngược chiều, nút **Đưa xe về đường** sẽ hiện ra.
 
+Tay cầm, và điện thoại nào có trình duyệt cho phép, rung theo những gì xảy ra trên đường. Trận lở càng gần thì rung càng mạnh. Tắt được trong **Cài đặt → Điều khiển**.
+
 **Drift:** khi xe chạy nhanh hơn khoảng 60 đến 75 km/h (tùy xe), đánh lái rồi giữ Space. **Đà** đầy lên nhờ drift, ra cua gọn, vượt xe, lướt sát đối thủ, tiếp đất thẳng và giữ line. Khi đà đầy, giữ Shift để đi từ *Bứt Tốc* lên *Vượt Gió* rồi *Phá Giới Hạn*.
 
 ## Chạy trên máy của bạn

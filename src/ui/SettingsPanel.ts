@@ -151,6 +151,7 @@ export class SettingsScreen implements Screen {
     return h('div', 'rows',
       this.choice(t.settings.autoGas, onOff(), () => this.shell.autoAccelerates(), (_, v) => this.shell.setAutoAccelerate(v)),
       this.choice(t.settings.lessons, onOff(), (s) => s.lessons, (s, v) => (s.lessons = v), t.settings.lessonsNote),
+      this.choice(t.settings.vibration, onOff(), (s) => s.vibration, (s, v) => (s.vibration = v), t.settings.vibrationNote),
       this.slider(t.settings.steerAssist, 0, 1, (s) => s.controls.steerAssist, (s, v) => (s.controls.steerAssist = v)),
       this.choice<boolean | null>(t.settings.touch, [{ value: null, label: t.common.auto }, { value: true, label: t.settings.touchAlways }, { value: false, label: t.settings.touchNever }],
         (s) => s.controls.touch, (s, v) => (s.controls.touch = v)),

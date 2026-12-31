@@ -489,6 +489,8 @@ export const en = {
     autoGas: 'Automatic gas',
     lessons: 'Driving hints',
     lessonsNote: 'Turn off and on again to see them from the beginning.',
+    vibration: 'Vibration',
+    vibrationNote: 'With gamepads and phones that can do it.',
     steerAssist: 'Steering assist',
     touch: 'Touch buttons',
     touchAlways: 'Always show',
