@@ -1,7 +1,7 @@
 /**
  * Plays the snow mode with keyboard humans of different skill and prints what they reach, to set points, medals and the
  * avalanche: npx tsx tools/snow-hunt.ts [seeds] [first seed]. About a quarter of a second for each seed.
- * With `kinds` behind it: the points of every kind of day next to those of a plain one.
+ * With a kind of day behind it (restless, storm, ...): the same on such days. With `kinds`: the points of all of them next to those of a plain one.
  */
 import { TRACKS } from '../src/config/GameConfig';
 import { VEHICLES } from '../src/config/VehicleConfig';
@@ -176,7 +176,7 @@ if (process.argv[4] === 'kinds') {
   process.exit();
 }
 for (const who of Object.keys(PLAYERS) as Who[]) {
-  const runs = Array.from({ length: seeds }, (_, i) => play(who, first + i * 37));
+  const runs = Array.from({ length: seeds }, (_, i) => play(who, first + i * 37, SNOW_KINDS.find((kind) => kind === process.argv[4])));
   type Run = (typeof runs)[number];
   const at = (f: (r: Run) => number, q = 0.5): number => runs.map(f).sort((a, b) => a - b)[Math.min(seeds - 1, Math.floor(q * seeds))];
   const mean = (f: (r: Run) => number): number => runs.reduce((n, r) => n + f(r), 0) / seeds;
@@ -204,7 +204,7 @@ for (const who of Object.keys(PLAYERS) as Who[]) {
   );
   console.log(`  first slide after ${at((r) => r.early).toFixed(1)} s, early ones hit ${Math.round((100 * mean((r) => r.cut.early)) / mean((r) => r.stirs))}%`);
   console.log(
-    `  avalanche after ${at((r) => r.woke).toFixed(0)} s, ${Math.round(100 * at((r) => r.before / r.points))}% of the points before it, buried ${share((r) => r.avalanche === 'buried')}, closest ${at((r) => r.closest ?? 99).toFixed(0)} m, dodged ${at((r) => r.dodged)}/${runs[0].slides}`,
+    `  avalanche after ${at((r) => r.woke).toFixed(0)} s, ${Math.round(100 * at((r) => r.before / r.points))}% of the points before it, buried ${share((r) => r.avalanche === 'buried')}, away ${mean((r) => r.escapes).toFixed(2)} times, closest ${at((r) => r.closest ?? 99).toFixed(0)} m, dodged ${at((r) => r.dodged)}/${runs[0].slides}`,
     `| album: ${at((r) => new Set(r.finds).size + (r.saola ? 1 : 0))} pages at once, 12 after ${album(12)} runs`,
   );
 }

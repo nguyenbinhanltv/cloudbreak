@@ -217,7 +217,7 @@ export class ResultsScreen implements Screen {
     fill(this.figures,
       stat(text.heaps, `${hunt.opened}/${hunt.heaps}`),
       stat(text.trails, `${hunt.trails}/${hunt.laid}`),
-      stat(text.avalanche, hunt.avalanche === 'buried' ? text.buried : text.escaped, hunt.avalanche === 'escaped' && hunt.closest !== null ? `(${formatInt(hunt.closest)} m)` : ''),
+      stat(text.avalanche, hunt.avalanche === 'buried' ? text.buried : hunt.escapes > 1 ? `${text.escaped} ×${hunt.escapes}` : text.escaped, hunt.avalanche === 'escaped' && hunt.closest !== null ? `(${formatInt(hunt.closest)} m)` : ''),
       stat(text.saola, hunt.saola ? text.met : text.unseen));
     this.el.dataset.solo = '1';
     this.shell.card = hunt.card ? { card: hunt.card, hunt, code: duelOf(r, hunt) } : null;
