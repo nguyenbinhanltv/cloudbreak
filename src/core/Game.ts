@@ -2,6 +2,7 @@ import host from 'virtual:host';
 import { AudioManager } from '../audio/AudioManager';
 import type { BoardPage } from '../host/Host';
 import { BOARD_ROWS, DIFFICULTIES, FLOW, PLAYABLE_MODES, SNOW_PLACE, TRACKS, buildCatalog, pathOf } from '../config/GameConfig';
+import type { GraphicsPreset } from '../config/GraphicsConfig';
 import { PAINTS, VEHICLES } from '../config/VehicleConfig';
 import { t } from '../i18n';
 import { Championship } from '../racing/Championship';
@@ -84,6 +85,7 @@ export class Game {
   private refusalTold = false;
   /** Seconds the picture has stuttered on the road, and the levels for which something was said about it. */
   private strain = 0;
+  private strainOn: GraphicsPreset | null = null;
   private readonly strainTold = new Set<QualityLevel>();
 
   constructor(
@@ -354,6 +356,7 @@ export class Game {
     let session: RaceSession | null = null;
     let fetched = false;
     try {
+      this.renderer.arrive();
       const best = this.save.reference(track.id, bookOf(config.mode), config.vehicleId);
       const key = `${track.id}|${config.weatherId}|${this.renderer.quality.level}`;
       if (this.session && this.sessionKey === key) {
@@ -479,6 +482,7 @@ export class Game {
     this.audio.menuAmbience(true);
     this.save.store();
     this.garage.setPose('menu');
+    this.renderer.arrive();
     this.renderer.post.setGrade(GarageScene.grade);
     void this.showInGarage(this.config.vehicleId, this.config.paintId);
     this.ui.hideHUD();
@@ -603,13 +607,8 @@ export class Game {
     this.save.save();
     this.audio.setVolumes(settings.volume);
     this.session?.setSettings(this.save.settings);
-    const before = this.renderer.quality;
-    this.renderer.setQuality(settings.quality);
-    if (this.renderer.quality !== before) {
-      this.strain = 0;
-      // Resolution, shadows and post effects change at once; plants and terrain detail with the next race.
-      this.renderer.post.setGrade(this.session && this.stage !== 'menu' ? this.session.environment.weather.preset : GarageScene.grade);
-    }
+    // Resolution and post effects change now, on the road without a standstill; shadows, plants and terrain detail with the next race.
+    this.renderer.setQuality(settings.quality, this.session && this.stage !== 'menu' && this.stage !== 'loading' ? this.session : undefined);
   }
 
   private setPhoto(on: boolean): void {
@@ -671,7 +670,8 @@ export class Game {
   /** "Auto" goes by what the device says about itself. The road shows what it can do, so the next lower level is offered there, once. */
   private watchPace(dt: number): void {
     const { quality, strained } = this.renderer;
-    this.strain = strained ? this.strain + dt : 0;
+    this.strain = strained && quality === this.strainOn ? this.strain + dt : 0;
+    this.strainOn = quality;
     const lower = LOWER[quality.level];
     // Who took the first offer is no longer on "Auto" and may get a second one.
     const asked = this.save.settings.quality === 'auto' || this.strainTold.size > 0;
