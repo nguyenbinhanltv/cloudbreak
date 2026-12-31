@@ -1,7 +1,7 @@
-import { Color, DoubleSide, MeshStandardMaterial, Vector2, type Texture } from 'three';
+import { Color, DoubleSide, MeshStandardMaterial, Vector2, Vector3, type Texture } from 'three';
 import type { MasonryLook, Rgb } from '../plans/road';
 import { packedOrm, type AsphaltTextures } from './asphaltMaterial';
-import { num, vec3 } from './glsl';
+import { num } from './glsl';
 import { muralFragment } from './mural';
 import { getNoiseTexture } from './noise';
 import { SURFACES, type SurfaceName } from './surfaces';
@@ -47,7 +47,9 @@ ${panels ? /* glsl */ `  // Joints between the panels and the lifts of the formw
 
 /**
  * Concrete, stone and rock along the road. Vertex colour carries paint and baked shade; alpha carries how much
- * of the colour is paint (1) or bare material (0). UVs are metres.
+ * of the colour is paint (1) or bare material (0). UVs are metres. What tells one stone from another is numbers and pictures,
+ * not code: all of a road share one program (two where some of the pictures are packed), as each one more is a wait before
+ * the first race on a new machine. Tall walls have drains and a mural of their own.
  */
 export function createRoadsideMaterial(part: RoadsidePart, surface: SurfaceName, textures: AsphaltTextures, look: MasonryLook = {}, tint?: Rgb): MeshStandardMaterial {
   const { moss: wet = 0.4, stains = 0.6, mossColour = [0.055, 0.075, 0.022] } = look;
@@ -62,18 +64,23 @@ export function createRoadsideMaterial(part: RoadsidePart, surface: SurfaceName,
     roughness: 1,
     vertexColors: true,
   });
-  const moss = num(MOSS[part] * wet);
+  const uniforms = {
+    uTile: { value: tile },
+    uMoss: { value: MOSS[part] * wet },
+    uMossColour: { value: new Vector3(...mossColour) },
+    uStains: { value: stains },
+  };
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uNoise = { value: getNoiseTexture() };
+    Object.assign(shader.uniforms, uniforms, { uNoise: { value: getNoiseTexture() } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vMetres;\nvarying vec3 vSideWorld;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvMetres = uv;\nvSideWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vMetres;\nvarying vec3 vSideWorld;\nuniform sampler2D uNoise;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vMetres;\nvarying vec3 vSideWorld;\nuniform sampler2D uNoise;\nuniform float uTile;\nuniform float uMoss;\nuniform vec3 uMossColour;\nuniform float uStains;')
       .replace(
         '#include <map_fragment>',
         /* glsl */ `
-vec2 uvS = vMetres / ${num(tile)};
+vec2 uvS = vMetres / uTile;
 vec4 sideN = texture2D(uNoise, vMetres / 9.0);
 vec4 sideF = texture2D(uNoise, vMetres / 2.3 + 0.4);
 vec4 sideColour = texture2D(map, uvS);
@@ -93,9 +100,9 @@ vec3 bare = diffuseColor.rgb * mix(vec3(dot(vColor.rgb, vec3(0.333))), vColor.rg
 diffuseColor.rgb = mix(bare, vColor.rgb * (0.82 + 0.3 * sideN.g), painted * 0.9);
 // Damp streaks and moss: from the foot upwards, in the joints, and wherever the noise lets them settle.
 float streak = smoothstep(0.52, 0.74, texture2D(uNoise, vec2(vMetres.x / 3.1, vMetres.y / 21.0)).r);
-float mossy = smoothstep(0.42, 0.72, sideN.g * 0.65 + (1.0 - sideOrm.b) * 0.34) * ${moss} * (1.0 - painted * 0.55);
-diffuseColor.rgb *= 1.0 - ${num(0.42 * stains)} * streak;
-diffuseColor.rgb = mix(diffuseColor.rgb, ${vec3(mossColour)} * (0.6 + sideF.r), mossy);
+float mossy = smoothstep(0.42, 0.72, sideN.g * 0.65 + (1.0 - sideOrm.b) * 0.34) * uMoss * (1.0 - painted * 0.55);
+diffuseColor.rgb *= 1.0 - 0.42 * uStains * streak;
+diffuseColor.rgb = mix(diffuseColor.rgb, uMossColour * (0.6 + sideF.r), mossy);
 ${walled && look.mural ? muralFragment(look.mural) : ''}${walled ? drains(wet, stains, look.concreteWall === 'panels') : ''}diffuseColor.a = 1.0;
 `,
       )
@@ -103,7 +110,7 @@ ${walled && look.mural ? muralFragment(look.mural) : ''}${walled ? drains(wet, s
         '#include <roughnessmap_fragment>',
         /* glsl */ `
 float roughnessFactor = roughness * sideOrm.g;
-roughnessFactor = mix(roughnessFactor, 0.42, streak * ${num(0.75 * stains)});
+roughnessFactor = mix(roughnessFactor, 0.42, streak * 0.75 * uStains);
 ${walled ? `roughnessFactor = mix(roughnessFactor, 0.36, drainWet * ${num(0.6 * wet)});` : ''}
 `,
       )
@@ -117,7 +124,7 @@ normal = normalize(tbn * mapN);
       )
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= sideOrm.r;\nreflectedLight.indirectSpecular *= sideOrm.r;');
   };
-  material.customProgramCacheKey = () => `roadside-${part}-${tile}${textures.packed ? 'p' : ''}-${JSON.stringify([wet, stains, mossColour, walled && look.concreteWall, ...(walled && look.mural ? [look.mural] : [])])}`;
+  material.customProgramCacheKey = () => `roadside${textures.packed ? '-p' : ''}${walled ? `-wall-${JSON.stringify([wet, stains, look.concreteWall, look.mural])}` : ''}`;
   return material;
 }
 
