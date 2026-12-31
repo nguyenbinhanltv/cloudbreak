@@ -210,6 +210,7 @@ export class UIManager {
       board: host.board,
       remind: host.remind,
       share: host.share,
+      home: host.home,
       saves: !host.framed,
       card: null,
       duel: null,

@@ -74,8 +74,8 @@ export function assetManifest(): Plugin {
   };
 }
 
-/** `virtual:host`: what the game asks of the place it runs in (src/host/). Only the build for RUN takes the other one (run/vite.config.ts). */
-export function hostOf(place: 'web' | 'run'): Plugin {
+/** `virtual:host`: what the game asks of the place it runs in (src/host/). The builds for itch.io and RUN take theirs (itch/vite.config.ts, run/vite.config.ts). */
+export function hostOf(place: 'web' | 'itch' | 'run'): Plugin {
   return { name: 'host', resolveId: (source) => (source === 'virtual:host' ? join(import.meta.dirname, 'src/host', `${place}.ts`) : null) };
 }
 

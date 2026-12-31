@@ -197,6 +197,7 @@ describe('the version of the open web', () => {
     const place = ((config as { plugins: unknown }).plugins as { name: string; resolveId?: (source: string) => string | null }[]).find((plugin) => plugin.name === 'host')!;
     expect(place.resolveId!('virtual:host')).toMatch(/src\/host\/web\.ts$/);
     expect((hostOf('run') as unknown as typeof place).resolveId!('virtual:host')).toMatch(/src\/host\/run\.ts$/);
+    expect((hostOf('itch') as unknown as typeof place).resolveId!('virtual:host')).toMatch(/src\/host\/itch\.ts$/);
   });
 });
 

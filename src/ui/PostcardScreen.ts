@@ -47,8 +47,8 @@ export class PostcardScreen implements Screen {
 
   private async draw(): Promise<void> {
     const { card, hunt } = this.shell.card!;
-    // Where the game stands in the frame of somebody else, its own address has no place on the card.
-    const sheet = await drawPostcard(card, hunt, titleCase(TRACKS.find((track) => track.id === 'oquyho')!.name), this.shell.saves ? location.host : null);
+    const { home } = this.shell;
+    const sheet = await drawPostcard(card, hunt, titleCase(TRACKS.find((track) => track.id === 'oquyho')!.name), home && new URL(home).host);
     const blob = await new Promise<Blob | null>((done) => sheet.toBlob(done, 'image/jpeg', 0.9));
     if (!blob) return;
     URL.revokeObjectURL(this.picture.src);

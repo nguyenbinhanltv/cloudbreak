@@ -25,7 +25,7 @@ Everything else is built on these. A change here reaches all six tracks: run `np
 | `src/core/types.ts` | contracts: `DriverInput`, `VehicleTelemetry`, `GameEventMap`, `RaceSnapshot`, `RaceResults`, `Settings` |
 | `src/core/EventBus.ts` | typed events |
 | `src/core/AssetManager.ts` | `model`, `texture`, `layers`, `binary`, `json`; missing files resolve to `null`. See "Files and downloads" |
-| `src/host/` | what the game asks of the place it runs in: save, addresses of files, list of the day, edges of the screen. `virtual:host` is `web.ts`, in the build for RUN `run.ts` (`run/README.md`) |
+| `src/host/` | what the game asks of the place it runs in: save, addresses of files, list of the day, edges of the screen. `virtual:host` is `web.ts`, in the build for itch.io `itch.ts` (`itch/README.md`), in the one for RUN `run.ts` (`run/README.md`) |
 | `src/config/GraphicsConfig.ts` | `GRAPHICS[low|medium|high|ultra]` |
 | `src/tracks/types.ts`, `src/tracks/<Name>.ts` | the road of a track and what the menu shows of it: `TrackDefinition`. Listed in `src/config/GameConfig.ts` |
 | `src/tracks/world.ts`, `src/tracks/<id>/world.ts` | everything else about a place: `TrackWorld`. Found by its file name, loaded with the race (`src/tracks/worlds.ts`) |
