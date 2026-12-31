@@ -38,6 +38,7 @@ export class VehicleController {
 
 // racing/RacingLine.ts, racing/OpponentAI.ts, racing/OvertakeSystem.ts
 export class RacingLine { constructor(path: RoadPath, spec: VehicleSpec, soak?: number); offsetAt(s: number): number; speedAt(s: number): number }
+export function lineOf(path: RoadPath, spec: VehicleSpec, soak?: number): RacingLine;   // the same one in every race
 export class OpponentAI {
   constructor(o: { vehicle: Vehicle; path: RoadPath; line: RacingLine; personality: Personality; difficulty: Difficulty; seed: number;
                    form?: number });                        // 0..1, place in the form of the day: on Easy the last ones are clearly slower

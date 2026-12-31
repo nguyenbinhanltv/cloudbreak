@@ -19,6 +19,19 @@ export interface Commitment {
   brake: number;
 }
 
+const known = new WeakMap<RoadPath, { spec: VehicleSpec; soak: number; line: RacingLine }[]>();
+
+/** The line of a car on a road in this weather. It never changes, so every race after the first one finds it done. */
+export function lineOf(path: RoadPath, spec: VehicleSpec, soak = 1): RacingLine {
+  let lines = known.get(path);
+  if (!lines) known.set(path, (lines = []));
+  const found = lines.find((l) => l.spec === spec && l.soak === soak);
+  if (found) return found.line;
+  const line = new RacingLine(path, spec, soak);
+  lines.push({ spec, soak, line });
+  return line;
+}
+
 /**
  * The quick way along a road, worked out once: the offset that bends least within the asphalt (outside, apex, outside
  * falls out of that by itself), and the speed a car can carry along it with its real grip, engine and brakes.
