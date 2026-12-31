@@ -77,6 +77,7 @@ export const vi: Messages = {
   snow: {
     row: 'Lớp tuyết',
     today: 'Tuyết hôm nay',
+    tet: (since) => (since < 0 ? `Còn ${-since} ngày là Tết` : `Mùng ${['Một', 'Hai', 'Ba', 'Bốn'][since]} Tết`),
     fresh: 'Tuyết mới',
     kinds: {
       first: { name: 'Sáng trong', about: 'Tuyết mới và chút nắng nhạt.' },

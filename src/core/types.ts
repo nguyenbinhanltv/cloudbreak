@@ -166,6 +166,8 @@ export interface RaceConfig {
   draw?: number;
   /** Snow mode only: the day (YYYY-MM-DD) whose snow this is. Everybody meets the same heaps on that day. */
   daily?: string;
+  /** Snow mode only: days since the first day of Tết, in the week around it. */
+  tet?: number | null;
   /** Snow mode only: what this snow is like. */
   kind?: SnowKind;
   /** Snow mode only: the points of a friend on this same snow, and those at every mark of the road where the link told them. */
