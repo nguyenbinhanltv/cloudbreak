@@ -61,7 +61,8 @@ function three(n: number, around: readonly (readonly DayTask[])[] = []): readonl
   return [pick(EASY, n, [hard, middle], around.map((day) => day[0])), middle, hard];
 }
 
-export const taskDone = (task: DayTask, run: Counts): boolean => COUNT[task.id](run) >= task.need;
+export const taskCount = (task: DayTask, run: Counts): number => COUNT[task.id](run);
+export const taskDone = (task: DayTask, run: Counts): boolean => taskCount(task, run) >= task.need;
 
 /** How it is stored. With the number, so that a task that was changed on the same day is not taken for the one that was done. */
 export const taskKey = ({ id, need }: DayTask): string => `${id}${need}`;

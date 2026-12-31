@@ -144,6 +144,10 @@ export class Game {
       hat: () => save.hat,
       bestOfDay: (day) => save.bestOf(day),
       logOfDay: (day) => save.logOf(day),
+      huntNow: () => {
+        const run = this.session?.race.hunt?.results(Infinity);
+        return run ? { run, day: this.config.daily ?? null } : null;
+      },
       actions: {
         startRace: (config) => void this.startRace(config),
         startSeasonRace: (next) => void this.startSeasonRace(next),
