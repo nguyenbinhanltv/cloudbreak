@@ -260,7 +260,7 @@ export class RaceSession {
   /** The snow of a new run, and the player's own hat back on the roof. */
   private dress(): void {
     const { model } = this.bodies.get(this.race.player.id)!;
-    this.snow?.start(this.race.hunt, model);
+    this.snow?.start(this.race.hunt, model, this.ghost?.run);
     const { hat } = this.race.config;
     if (hat) {
       this.hat ??= new RoofHat();
@@ -479,10 +479,10 @@ export class RaceSession {
     lens.fov = fov;
     lens.updateMatrixWorld();
     // The run of before has nothing to do on this one's postcard.
-    const shown = ghost?.root.visible;
-    if (ghost) ghost.root.visible = false;
+    const past = [ghost?.root, this.snow?.best.mesh].filter((part) => part?.visible);
+    for (const part of past) part!.visible = false;
     this.renderer.photograph(this.scene, lens).then((picture) => photographer!.keep(subject, picture), () => undefined);
-    if (ghost) ghost.root.visible = shown!;
+    for (const part of past) part!.visible = true;
   }
 
   /** The best moment of the run just driven. */

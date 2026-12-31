@@ -65,6 +65,23 @@ flames, contacts and the drivers' distances read `spec.dims` (`VehicleTelemetry.
 - **Hat:** `SaveData.hats` holds those that snowmen have lost, `SaveData.hat` the one that is worn, on every car and road (`RaceConfig.hat`). `RoofHat` puts it on `VehicleModel.roof`, in the garage and in a race.
 - **Records:** one for each road, mode and car; see "Every car has records of its own" below.
 
+### What hands feel
+
+`Rumble` (`src/core/Rumble.ts`) shakes the gamepad that is played on, or else the phone (`Host.buzz`, `Host.hush`). `touchOf` in `Game.ts` says which event is
+which knock; what comes closer, such as the avalanche, is `RaceSession.menace`, 0..1, once a frame. No effect is longer than a third of a second, so a page that is
+put away cannot leave a gamepad shaking. `settings.vibration` turns all of it off.
+
+### The best run of the day in the snow
+
+`RaceSession` keeps it as a `GhostRun`. `GhostCar` drives it again and `BestTracks` (`src/effects/snow/`) lays its two grooves at the start of the run. Both
+take the same run, so they come and go together; the postcard leaves both out.
+
+### The silver pheasant
+
+`flightOf` (`src/racing/pheasant.ts`) plans its way before the start, from the heaps and the prints of the day: a function from station to lane that no car needs
+to brake for. The rules read it (`SnowHunt.chase`), `effects/snow/Pheasant.ts` draws it. A change to that way changes everybody's snow: count `RULES` up and make
+the table of hard tasks anew (`tools/snow-hunt.ts hard`).
+
 ## Car model — `src/vehicle/VehicleModel.ts`
 
 ```ts
