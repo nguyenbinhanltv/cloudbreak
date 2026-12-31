@@ -65,6 +65,8 @@ export interface Shell {
   readonly remind: Host['remind'];
   /** Sends a picture to somebody, where the place can. */
   readonly share: Host['share'];
+  /** The address people open the game with. Null where it stands in the frame of somebody else. */
+  readonly home: Host['home'];
   /** Files can be saved from the page. */
   readonly saves: boolean;
   /** Of the run just driven. */

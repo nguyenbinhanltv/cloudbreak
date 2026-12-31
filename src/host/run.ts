@@ -156,6 +156,7 @@ const host: Host = {
       console.warn('RUN does not answer', error);
     }
   },
+  home: null,
   store,
   locate: addresses.locate,
   board,

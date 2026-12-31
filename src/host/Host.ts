@@ -2,11 +2,14 @@ import type { GameMode } from '../core/types';
 
 /**
  * What the game asks of the place it runs in, beyond what every browser gives. `virtual:host` is the one of the build
- * (vite.config.ts): the open web (web.ts), or the frame of RUN (run.ts), which keeps saves, files and lists by itself.
+ * (vite.config.ts): the open web (web.ts), the page on itch.io (itch.ts), or the frame of RUN (run.ts), which keeps
+ * saves, files and lists by itself.
  */
 export interface Host {
   /** Before anything of the game exists. Never rejects, and never takes long. */
   open(): Promise<void>;
+  /** The address people open the game with, for links and on the postcard. Null where only the place itself can make one. */
+  readonly home: string | null;
   /** Where the save lives. Null: in the browser. */
   readonly store: Store | null;
   /** Address of a file below public/. Null: the files lie beside the page. */
