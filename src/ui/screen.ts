@@ -53,6 +53,8 @@ export interface Shell {
   bestOfDay(day: string): number | null;
   /** What was done on it. */
   logOfDay(day: string): DayLog;
+  /** The snow run that is going on, as far as it has come, and the day whose snow it is. */
+  huntNow(): { run: HuntResults; day: string | null } | null;
   /** Snow mode: the snow that everybody has today, or a new one each time. */
   snowToday: boolean;
   /** The best of everybody today, where somebody keeps such a list. */

@@ -13,6 +13,22 @@ export const AIR_FULL = 37;
 /** Mist banks near the camera that are drawn at a time. */
 export const AIR_BANKS = 4;
 
+/** Value noise, 0..1. Part of the air, and for whoever draws in a place without any. */
+export const AIR_NOISE = /* glsl */ `float airHash( vec2 p ) {
+	vec3 q = fract( vec3( p.xyx ) * 0.1031 );
+	q += dot( q, q.yzx + 33.33 );
+	return fract( ( q.x + q.y ) * q.z );
+}
+
+float airNoise( vec2 p ) {
+	vec2 i = floor( p );
+	vec2 f = p - i;
+	f = f * f * ( 3.0 - 2.0 * f );
+	return mix(
+		mix( airHash( i ), airHash( i + vec2( 1.0, 0.0 ) ), f.x ),
+		mix( airHash( i + vec2( 0.0, 1.0 ) ), airHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
+}`;
+
 /** Declarations and functions, valid in vertex and fragment shaders. */
 export const AIR_COMMON = /* glsl */ `
 #ifndef AIR_COMMON
@@ -26,20 +42,7 @@ export const AIR_COMMON = /* glsl */ `
 #define airSun fogNear[ 0 ].xyz
 #define airTime fogNear[ 0 ].w
 
-float airHash( vec2 p ) {
-	vec3 q = fract( vec3( p.xyx ) * 0.1031 );
-	q += dot( q, q.yzx + 33.33 );
-	return fract( ( q.x + q.y ) * q.z );
-}
-
-float airNoise( vec2 p ) {
-	vec2 i = floor( p );
-	vec2 f = p - i;
-	f = f * f * ( 3.0 - 2.0 * f );
-	return mix(
-		mix( airHash( i ), airHash( i + vec2( 1.0, 0.0 ) ), f.x ),
-		mix( airHash( i + vec2( 0.0, 1.0 ) ), airHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
-}
+${AIR_NOISE}
 
 /** Direct sun that passes the broken clouds, 0..1. Large soft patches that leave the road around the camera alone. */
 float airSunlight( vec3 world ) {

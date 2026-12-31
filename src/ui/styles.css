@@ -457,11 +457,22 @@
 .task[data-done] { color: var(--white); }
 .row-tasks .row-label { flex-direction: column; align-items: flex-start; justify-content: center; }
 .row-tasks .row-label b { color: var(--white); font-weight: 560; }
+.row-tasks .row-label small { color: var(--faint); font-size: inherit; }
 .row-list { display: flex; align-items: center; min-height: max(38px, calc(52 * var(--u))); padding: calc(13 * var(--u)) 0; }
 .event .ray { right: 0; bottom: 0; left: 0; }
 .page-pause > .menu { position: absolute; top: calc(330 * var(--u)); left: 0; }
 .pause-head { position: absolute; top: calc(128 * var(--u)); left: var(--edge-x); }
 .pause-head h2 { font-size: calc(88 * var(--u)); }
+.pause-snow { position: absolute; top: calc(150 * var(--u)); right: var(--edge-r); width: calc(700 * var(--u)); padding: calc(28 * var(--u)) calc(34 * var(--u)) calc(30 * var(--u)); background: rgb(10 12 14 / 0.5); }
+.pause-tasks { margin-bottom: calc(24 * var(--u)); padding-bottom: calc(24 * var(--u)); border-bottom: 1px solid var(--line); }
+.pause-tasks h3 { margin-bottom: calc(14 * var(--u)); color: var(--soft); font-size: var(--t-small); font-weight: 400; font-stretch: 100%; letter-spacing: 0; }
+.pause-tasks .task b { margin-left: auto; color: var(--white); font: 560 1em / 1.3 var(--figures); font-variant-numeric: tabular-nums; }
+.pause-key { display: grid; grid-auto-rows: calc(52 * var(--u)); gap: calc(4 * var(--u)); margin: 0; padding: 0; list-style: none; }
+.pause-key li { display: grid; grid-template-columns: calc(54 * var(--u)) 1fr; align-items: center; gap: calc(20 * var(--u)); color: var(--white); font-size: var(--t-small); line-height: 1.3; }
+.pause-key :is(.find, .hoof) { width: 100%; height: auto; }
+.pause-key .find { margin-top: -18%; }
+.pause-key .hoof { width: 68%; margin: auto; color: #ffc774; }
+.pause-key b { color: var(--amber); font-size: 1.15em; font-weight: 640; text-align: center; }
 .pause-status { display: flex; margin-top: calc(14 * var(--u)); color: var(--soft); font: 500 var(--t-body) / 1.4 var(--figures); font-variant-numeric: tabular-nums; }
 
 /* Facts in one line, parted by thin uprights. */
@@ -1044,6 +1055,12 @@
   .page-pause > .menu { top: calc(108 * var(--k)); }
   .pause-head { top: calc(22 * var(--k)); }
   .pause-head h2 { font-size: calc(40 * var(--k)); }
+  .pause-snow { top: var(--edge-y); width: 44%; padding: calc(12 * var(--k)) calc(14 * var(--k)); }
+  .pause-tasks { margin-bottom: calc(10 * var(--k)); padding-bottom: calc(10 * var(--k)); }
+  .pause-tasks h3 { margin-bottom: calc(4 * var(--k)); }
+  .pause-tasks .tasks { gap: calc(3 * var(--k)); }
+  .pause-key { grid-auto-rows: calc(27 * var(--k)); gap: calc(2 * var(--k)); }
+  .pause-key li { grid-template-columns: calc(26 * var(--k)) 1fr; gap: calc(10 * var(--k)); }
   .pause-status { margin-top: calc(2 * var(--k)); }
 
   .result-main { top: var(--edge-y); width: 46%; }

@@ -6,7 +6,7 @@
 import { TRACKS } from '../src/config/GameConfig';
 import { VEHICLES } from '../src/config/VehicleConfig';
 import { soakOf, weatherOf } from '../src/config/WeatherPresets';
-import { taskDone, taskKey, tasksOfDay } from '../src/racing/dayTasks';
+import { hardIdeas, taskDone, taskKey, tasksOfDay, type DayTask, type TaskId } from '../src/racing/dayTasks';
 import { ALBUM, findOfDay, SAOLA_PAGE, type FindId } from '../src/racing/finds';
 import { RacingLine } from '../src/racing/RacingLine';
 import { FAIR } from '../src/racing/RaceManager';
@@ -31,6 +31,7 @@ const PLAYERS = {
   excellent: { human: { corner: 0.85, brake: 0.7, drift: false, reaction: 0.15 }, eyes: 1, ahead: 2.8, greed: 10, calm: 0.65, room: 0.8, lifts: true },
 };
 type Who = keyof typeof PLAYERS;
+type Run = ReturnType<typeof play>;
 /** Metres a heap can be told from the road in a storm. */
 const STORM_SIGHT = 75;
 /** What a kind of heap is worth to somebody who has read it. */
@@ -131,6 +132,31 @@ if (process.argv[2] === 'days') {
     const runs = (['beginner', 'average', 'good'] as const).map((who) => Array.from({ length: drivers }, (_, k) => play(who, drawOfDay(day), kindOfDay(day), 5000 + k * 131)));
     const cells = tasksOfDay(day).map((task) => `${taskKey(task)} ${runs.map((list) => Math.round((100 * list.filter((r) => taskDone(task, r)).length) / drivers)).join('/')}`);
     console.log(day, kindOfDay(day).padEnd(9), cells.join('  |  '));
+  }
+  process.exit();
+}
+if (process.argv[2] === 'hard') {
+  // npx tsx tools/snow-hunt.ts hard <first day> <days> <drivers>: the third task of each day, as src/racing/hardTasks.ts keeps it. With the
+  // number that about two in three good drivers reach on the snow of that very day. Behind it how many did, and how many of 32 others.
+  const [from, days, drivers] = [Date.parse(process.argv[3]), Number(process.argv[4]), Number(process.argv[5])];
+  const steps: Partial<Record<TaskId, readonly number[]>> = {
+    chain: [4, 5], saola: [1], treasures: [3, 4, 5, 6, 7, 8], trails: [4, 5, 6, 7, 8], dodge: [9, 10, 11, 12, 13, 14, 15, 16], things: [10, 11, 12, 13],
+    // Never as much as a gold medal takes.
+    points: Array.from({ length: 9 }, (_, i) => 7000 + i * 1000),
+  };
+  let last = '';
+  for (let i = 0; i < days; i++) {
+    const day = dayOf(new Date(from + i * 864e5));
+    const kind = kindOfDay(day);
+    const drive = (n: number, first: number): Run[] => Array.from({ length: n }, (_, k) => play('good', drawOfDay(day), kind, first + k * 131));
+    const share = (task: DayTask, runs: Run[]): number => runs.filter((r) => taskDone(task, r)).length / runs.length;
+    const runs = drive(drivers, 5000);
+    const off = (task: DayTask): number => Math.abs(share(task, runs) - 0.66);
+    // The first idea that comes near enough, or else whatever comes nearest.
+    const best = hardIdeas(day).map((id) => steps[id]!.map((need) => ({ id, need })).filter((task) => taskKey(task) !== last).sort((a, b) => off(a) - off(b))[0]).filter(Boolean);
+    const task = best.find((idea) => off(idea) <= 0.16) ?? best.sort((a, b) => off(a) - off(b))[0];
+    last = taskKey(task);
+    console.log(day, last, kind, Math.round(100 * share(task, runs)), Math.round(100 * share(task, drive(32, 90000))));
   }
   process.exit();
 }

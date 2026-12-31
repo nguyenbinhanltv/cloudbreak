@@ -1,4 +1,5 @@
 import type { MeshStandardMaterial } from 'three';
+import { AIR_NOISE } from '../../world/shaders/air';
 import { SNOW_COLOUR } from '../../world/shaders/snow';
 
 /**
@@ -16,7 +17,7 @@ export function settleSnow(material: MeshStandardMaterial, amount: { value: numb
       // The noise keeps to the car, the height of the normal to the world: a wheel turns, a wing tilts.
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSettle = vec4( position, dot( vec3( modelMatrix[ 0 ].y, modelMatrix[ 1 ].y, modelMatrix[ 2 ].y ), normal ) );');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uSettled;\nvarying vec4 vSettle;')
+      .replace('#include <common>', `#include <common>\nuniform float uSettled;\nvarying vec4 vSettle;\n// The garage has no fog, and so no air that brings its noise along.\n#ifndef USE_FOG\n${AIR_NOISE}\n#endif`)
       .replace(
         '#include <lights_physical_fragment>',
         /* glsl */ `

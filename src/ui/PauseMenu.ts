@@ -1,8 +1,10 @@
 import type { RaceSnapshot } from '../core/types';
 import { t } from '../i18n';
-import { h } from './dom';
+import { fill, h, svg } from './dom';
+import { HEAPS, HOOF } from './findIcons';
 import { formatDistance, formatTime } from './format';
 import type { Screen, Shell } from './screen';
+import { taskList } from './TaskList';
 import { MODES } from './text';
 
 interface Entry {
@@ -15,6 +17,8 @@ interface Entry {
 export class PauseScreen implements Screen {
   readonly el: HTMLElement;
   private readonly status = h('p', 'pause-status');
+  /** Snow mode: what the day asks for, and what to look out for. */
+  private readonly snow = h('aside', 'pause-snow');
   private readonly buttons: HTMLButtonElement[];
   private readonly leave: HTMLButtonElement;
   private asked = false;
@@ -40,7 +44,7 @@ export class PauseScreen implements Screen {
     this.leave.addEventListener('blur', () => this.ask(false));
     this.el = h('section', { class: 'page page-pause', 'aria-label': t.common.paused },
       h('header', 'pause-head', h('h2', null, t.common.paused), this.status),
-      h('nav', { class: 'menu', 'aria-label': t.common.paused }, ...this.buttons));
+      h('nav', { class: 'menu', 'aria-label': t.common.paused }, ...this.buttons), this.snow);
   }
 
   describe(s: RaceSnapshot | null): void {
@@ -51,6 +55,23 @@ export class PauseScreen implements Screen {
     const left = Math.max(0, s.length - s.distance);
     parts.push(t.pause.toGo(formatDistance(left >= 1000 ? Math.ceil(left / 100) * 100 : left)));
     this.status.replaceChildren(...parts.map((p) => h('span', null, p)));
+    this.tellSnow();
+  }
+
+  private tellSnow(): void {
+    const hunt = this.shell.huntNow();
+    this.snow.hidden = !hunt;
+    if (!hunt) return;
+    const { lessons, tasksRow } = t.snow;
+    const { day, run } = hunt;
+    fill(this.snow,
+      day && h('div', 'pause-tasks', h('h3', null, tasksRow), taskList(this.shell.logOfDay(day), undefined, run)),
+      h('ul', 'pause-key',
+        h('li', null, svg(HEAPS.gift), lessons.gift),
+        h('li', null, svg(HOOF), lessons.trail),
+        h('li', null, h('b', null, '×2'), lessons.double),
+        h('li', null, svg(HEAPS.rock), lessons.rock),
+        h('li', null, svg(HEAPS.ice), lessons.ice)));
   }
 
   first(): HTMLElement | null {

@@ -15,7 +15,7 @@ import type { HatId } from '../racing/hats';
 import type { Duel } from '../racing/duel';
 import { dayOf } from '../racing/SnowHunt';
 import type {
-  DayLog, GameCatalog, GameEventMap, GameEventName, GameMode, QualityLevel, RaceConfig, RaceResults, RaceSnapshot, RacingLineHelp, RawInput, Settings, TrackCard, TrackRecord,
+  DayLog, HuntResults, GameCatalog, GameEventMap, GameEventName, GameMode, QualityLevel, RaceConfig, RaceResults, RaceSnapshot, RacingLineHelp, RawInput, Settings, TrackCard, TrackRecord,
 } from '../core/types';
 import { AlbumScreen } from './AlbumScreen';
 import { CeremonyScreen } from './CeremonyScreen';
@@ -94,6 +94,7 @@ export interface UIOptions {
   setups: SetupStore;
   bestOfDay: (day: string) => number | null;
   logOfDay: (day: string) => DayLog;
+  huntNow: () => { run: HuntResults; day: string | null } | null;
 }
 
 /** Set once the player has chosen about automatic acceleration on the touch controls of this device. */
@@ -204,6 +205,7 @@ export class UIManager {
       setups: o.setups,
       bestOfDay: o.bestOfDay,
       logOfDay: o.logOfDay,
+      huntNow: o.huntNow,
       snowToday: true,
       board: host.board,
       remind: host.remind,
@@ -503,8 +505,7 @@ export class UIManager {
     this.drift.setRoad(road);
   }
 
-  /** Every frame. */
-  /** `dash`: pedals, wheel and forces, for the display that some players want. */
+  /** Every frame. `dash`: pedals, wheel and forces, for the display that some players want. */
   updateHUD(snapshot: RaceSnapshot, dt: number, dash?: Dash): void {
     this.snapshot = snapshot;
     if (!this.hudOn) return;

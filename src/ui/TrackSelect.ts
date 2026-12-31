@@ -14,7 +14,7 @@ import type { Screen, Shell } from './screen';
 import { Still } from './Still';
 import { streakText, taskList } from './TaskList';
 import { difficulties, MODES, RACE_MODES, type Medal } from './text';
-import { dayName } from './today';
+import { dayAfter, dayName, ticking, timeTo } from './today';
 import { tetOf } from '../racing/tet';
 
 /** Medal times as three small suns. */
@@ -219,7 +219,12 @@ export class SetupScreen implements Screen {
     if (!this.shell.snowToday) return this.snow.setNote(t.snow.freshNote);
     const today = dayOf(new Date());
     const log = this.shell.logOfDay(today);
-    fill(this.tasks, h('div', 'row-label', h('span', null, t.snow.tasksRow), streakText(log) && h('b', null, streakText(log))), h('div', 'row-list', taskList(log)),
+    const left = ticking('small', null, () => {
+      // The new snow has come while the player was looking.
+      if (this.el.dataset.open === '1' && dayOf(new Date()) !== today) queueMicrotask(() => this.sync());
+      return t.snow.tasksLeft(timeTo(dayAfter(today)) ?? t.snow.minutes(1));
+    });
+    fill(this.tasks, h('div', 'row-label', h('span', null, t.snow.tasksRow), left, streakText(log) && h('b', null, streakText(log))), h('div', 'row-list', taskList(log)),
       h('p', 'row-note', t.snow.tasksNote));
     const best = this.shell.bestOfDay(today);
     const { name, about } = t.snow.kinds[kindOfDay(today)];
