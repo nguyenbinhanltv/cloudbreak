@@ -179,6 +179,7 @@ export class EnvironmentManager {
     this.weather.update(dt, camera, player.position, this.path.lookup(this.path.mist, player.s), player.s);
     v.lamps = this.weather.lampLight;
     v.rain = this.weather.rain;
+    v.gale = this.weather.gale;
     for (const system of this.systems) system.update(dt, v);
     this.chunks.update(player.free ? null : player.s);
     this.packed?.update();

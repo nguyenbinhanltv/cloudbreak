@@ -55,14 +55,15 @@ export class Soundscape {
     return sum / BLEND.length;
   }
 
-  /** Writes everything the place decides into the frame. `rain` and the camera of the frame have to be set already. */
-  listen(f: AudioFrame): void {
+  /** Writes everything the place decides into the frame. `rain` and the camera of the frame have to be set already. `gale`: a snowstorm. */
+  listen(f: AudioFrame, gale = 0): void {
     const { path } = this;
     const { s, d } = f.player;
     const canopy = path.lookup(path.canopy, s);
     const height = clamp(1 - (f.camera.position.y - 20) / 260, 0.12, 1);
     f.ocean = this.level('sea', s) * (height * (1 - canopy * 0.75));
-    f.forest = this.level('forest', s) * (0.2 + canopy * 0.8);
+    // No bird sings in a storm.
+    f.forest = this.level('forest', s) * (0.2 + canopy * 0.8) * (1 - gale);
 
     const left = this.wall(s, 'left', path.lookup(path.halfLeft, s) + d);
     const right = this.wall(s, 'right', path.lookup(path.halfRight, s) - d);
@@ -77,8 +78,8 @@ export class Soundscape {
     const dry = 1 - 0.85 * f.rain;
     p.cicadas = this.level('cicadas', s) * dry;
     p.crickets = this.level('crickets', s) * dry;
-    p.pines = this.level('pines', s);
-    p.wind = this.level('wind', s);
+    p.pines = Math.max(this.level('pines', s), 0.7 * gale * canopy);
+    p.wind = Math.max(this.level('wind', s), 0.85 * gale);
     p.river = this.level('river', s);
     this.points(f, p);
   }

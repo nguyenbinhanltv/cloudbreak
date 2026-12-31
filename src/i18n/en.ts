@@ -70,6 +70,7 @@ export const en = {
     'first-snow': 'First Snow',
     'snow-night': 'Snowy Night',
     'snow-dusk': 'Snowy Dusk',
+    'snow-storm': 'Snowstorm',
   } as Record<string, string>,
 
   boost: { label: 'BOOST', levels: ['', 'BREAKAWAY', 'WINDRUNNER', 'LIMIT BREAK'] as readonly string[] },
@@ -93,6 +94,7 @@ export const en = {
       trails: { name: 'Saola Trails', about: 'Hoofprints nearly everywhere. Perhaps you meet it today.' },
       night: { name: 'Moonlit Night', about: 'The hoofprints glow brighter in the dark.' },
       dusk: { name: 'Last Light', about: 'Pink snow, and the day is almost over.' },
+      storm: { name: 'Snowstorm', about: 'You see little. Read the road, and listen.' },
     },
     tomorrow: 'Tomorrow: ',
     tasksRow: 'For today',

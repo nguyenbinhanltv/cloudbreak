@@ -45,9 +45,13 @@ export class CinematicCamera {
     this.index = this.shots.length;
   }
 
-  /** The track's aerial shots, then the car: low past the nose, then round the rear wheel. */
-  playIntro(): void {
-    const aerial = this.path.def.intro.map((shot): Shot => {
+  /**
+   * The track's aerial shots, then the car: low past the nose, then round the rear wheel. `sight`: metres after which this
+   * weather shows nothing but white. A shot that looks further is left out.
+   */
+  playIntro(sight = Infinity): void {
+    const seen = this.path.def.intro.filter(({ eye: [from], target: [to] }) => Math.hypot(from[0] - to[0], from[1] - to[1], from[2] - to[2]) < sight);
+    const aerial = seen.map((shot): Shot => {
       const curve = (points: readonly (readonly [number, number, number])[]): ((u: number, out: Vector3) => void) => {
         const list = points.map((p) => new Vector3(...p));
         if (list.length === 2) return (u, out) => out.lerpVectors(list[0], list[1], u);

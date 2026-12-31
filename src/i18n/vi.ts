@@ -62,6 +62,7 @@ export const vi: Messages = {
     'first-snow': 'Tuyết đầu mùa',
     'snow-night': 'Đêm tuyết',
     'snow-dusk': 'Chiều tuyết',
+    'snow-storm': 'Bão tuyết',
   },
 
   boost: { label: 'ĐÀ', levels: ['', 'BỨT TỐC', 'VƯỢT GIÓ', 'PHÁ GIỚI HẠN'] },
@@ -84,6 +85,7 @@ export const vi: Messages = {
       trails: { name: 'Đường sao la', about: 'Dấu chân ở khắp nơi. Biết đâu hôm nay bạn gặp nó.' },
       night: { name: 'Đêm trăng', about: 'Trong đêm, dấu chân sáng rực hơn.' },
       dusk: { name: 'Chiều tà', about: 'Tuyết hồng lên trong chút nắng cuối ngày.' },
+      storm: { name: 'Bão tuyết', about: 'Nhìn không xa. Đọc đường, và lắng tai nghe.' },
     },
     tomorrow: 'Ngày mai: ',
     tasksRow: 'Việc hôm nay',

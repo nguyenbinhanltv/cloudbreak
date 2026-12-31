@@ -7,7 +7,7 @@ import { SNOW_KINDS, weatherOfKind } from '../../src/racing/snowKinds';
 import { stillOf } from '../../src/ui/Still';
 
 /** Weathers that turn a road into another place have a picture of their own. */
-const SNOW = ['first-snow', 'snow-night', 'snow-dusk'].map((weather) => `oquyho-${weather}`);
+const SNOW = ['first-snow', 'snow-night', 'snow-dusk', 'snow-storm'].map((weather) => `oquyho-${weather}`);
 const FOLDER = new URL('../../src/ui/stills/', import.meta.url);
 
 describe('the picture of each place', () => {

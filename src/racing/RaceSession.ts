@@ -86,7 +86,7 @@ export class RaceSession {
     this.scene.add(this.camera);
     this.effectsFrame = {
       camera: this.camera, vehicles: this.vehicles, player: null as unknown as VehicleTelemetry, exhausts: this.exhausts,
-      taillights: this.taillights, sunDirection: this.environment.weather.sunDirection, rain: 0, snow: 0, canopy: 0, reducedMotion: false, mirror: null,
+      taillights: this.taillights, sunDirection: this.environment.weather.sunDirection, rain: 0, snow: 0, gale: 0, canopy: 0, reducedMotion: false, mirror: null,
     };
     this.audioFrame = {
       camera: this.camera, player: null as unknown as VehicleTelemetry, opponents: this.opponents, ocean: 0, forest: 0, rain: 0, tunnel: 0,
@@ -336,6 +336,7 @@ export class RaceSession {
     e.canopy = canopy;
     e.rain = environment.weather.rain;
     e.snow = environment.weather.snowfall;
+    e.gale = environment.weather.gale;
     e.reducedMotion = reduced;
     e.mirror = this.glass > 0 && this.snow ? this.snow.backward : null;
     this.effects.update(dt, e);
@@ -400,7 +401,7 @@ export class RaceSession {
   audio(paused: boolean): AudioFrame {
     const f = this.audioFrame;
     f.rain = this.environment.weather.rain;
-    this.soundscape.listen(f);
+    this.soundscape.listen(f, this.environment.weather.gale);
     f.avalanche = this.race.hunt?.snapshot.gap == null ? null : this.race.hunt.snapshot.danger;
     f.train = this.environment.landmarks.trainPosition;
     f.paused = paused;
