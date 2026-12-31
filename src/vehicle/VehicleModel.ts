@@ -175,7 +175,7 @@ export class VehicleModel {
   readonly snow = { value: 0 };
 
   private readonly rigs: Rig[] = [];
-  private readonly mix: PaintMix = { color: new Color(), metalness: 0, roughness: 0, flake: 0 };
+  private readonly mix: PaintMix = { color: new Color(), metalness: 0, roughness: 0, flake: 0, edge: new Color(), pearl: 0 };
   private readonly lamps = createLamps();
   private level = 0;
   private headlights = false;

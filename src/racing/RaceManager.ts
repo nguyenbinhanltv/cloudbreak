@@ -127,7 +127,7 @@ export class RaceManager {
     // The player starts at the back of the grid: the race is about coming through.
     this.player = make(0, true, spec);
     const playerPaint = PAINTS.find((p) => p.id === config.paintId) ?? PAINTS[0];
-    const free = PAINTS.filter((p) => p.id !== playerPaint.id);
+    const free = PAINTS.filter((p) => p.id !== playerPaint.id && !p.saola);
     const drivers = mixField(shuffled(PERSONALITIES, random), spec);
     const forms = shuffled([...Array(rivals).keys()], random);
     for (let i = 0; i < rivals; i++) {

@@ -1,9 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Color } from 'three';
 import { PAINTS, VEHICLES } from '../../src/config/VehicleConfig';
 import { DEFAULT_SELECTION, SaveData } from '../../src/core/SaveData';
 import type { VehicleCard } from '../../src/core/types';
 import { language, setLanguage, type Language } from '../../src/i18n';
 import { chooseCar, compare, STATS } from '../../src/ui/cars';
+import { paintOpen, SAOLA_PAGE } from '../../src/racing/finds';
+import { mixPaint } from '../../src/vehicle/materials/paint';
 
 const car = (id: string): VehicleCard => VEHICLES.find((v) => v.id === id)!;
 const SPEED = 0, SPRINT = 1;
@@ -55,6 +58,20 @@ describe('paints', () => {
   it('every car has its own first one', () => {
     expect(new Set(VEHICLES.map((v) => v.paintId)).size).toBe(VEHICLES.length);
     for (const v of VEHICLES) expect(PAINTS.some((p) => p.id === v.paintId), v.name).toBe(true);
+  });
+
+  it('has one that is earned, and that nobody starts with', () => {
+    const earned = PAINTS.filter((p) => p.saola);
+    expect(earned).toHaveLength(1);
+    for (const v of VEHICLES) expect(v.paintId).not.toBe(earned[0].id);
+    expect([0, 1, 2, 3, 9].map((times) => paintOpen(earned[0], { [SAOLA_PAGE]: times }))).toEqual([false, false, false, true, true]);
+    expect(PAINTS.filter((p) => paintOpen(p, {}))).toHaveLength(PAINTS.length - 1);
+    // It is a pearl. All others stay the colour that they are.
+    const mix = (hex: string) => mixPaint(hex, { color: new Color(), metalness: 0, roughness: 0, flake: 0, edge: new Color(), pearl: 0 });
+    for (const p of PAINTS) {
+      const { pearl, edge, color } = mix(p.hex);
+      expect([pearl, edge.equals(color)], p.id).toEqual(p.edge ? [1, false] : [0, true]);
+    }
   });
 
   it('every car keeps the one the player gave it', () => {
