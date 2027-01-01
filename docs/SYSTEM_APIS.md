@@ -50,15 +50,21 @@ export const PERSONALITIES: readonly Personality[];        // 7, covering aggres
 export class OvertakeSystem { constructor(events: EventSink); update(dt: number, cars: readonly Vehicle[]): void; reset(): void }
 ```
 
-### The four cars, and how to add a fifth
+### The eight cars, and how to add a ninth
 
 A car is one entry in `VEHICLES`. Nothing else in the code knows how many there are or how large they are: cameras, tyre marks, dust, shadows,
 flames, contacts and the drivers' distances read `spec.dims` (`VehicleTelemetry.spec` carries the car to everything that only sees telemetry).
 
 - **Model:** `public/models/vehicles/<id>.glb` with `_lod1` and `_lod2`. Only cars that stand in the garage or on the grid are loaded. `dims` are measured
   on the model: body without mirrors, wheels at their nodes, `tyreFront/Rear` about three quarters of the tyre's width, `setback` for a long tail.
+- **Parts that move:** `dims.moves` names nodes of the model and what drives them: brake, boost, speed or steering (`Move` in `VehicleConfig.ts`). Each part
+  costs a draw call on the finest model only; the coarser ones have them in the body. In the garage they show themselves. Flag F12.
+- **Building one:** `blender/vehicles/kit/` makes a shell out of curves and keeps to the seams, the lamps, the floor and the names of parts and materials
+  the game expects. `blender/vehicles/<id>/` holds the shape, and `blender/vehicles/check.py` measures the result: triangles of each level, holes, wheels, names.
+- **Who drives what:** `carFor` in `src/racing/field.ts` gives every driver a car that suits him, and no two the same while there are enough. Four kinds of
+  finest models at most are loaded before the start; the others begin with the middle one and are refined when a race gives time for it.
 - **Tune:** starts from the one of the SAO LA. All forces are per unit of mass; `mass` only decides who gives way in a contact.
-- **Balance:** `npx tsx tools/balance.ts` drives every car over every road (32 s) and prints true numbers for the card. `tests/driving/cars.test.ts` holds the
+- **Balance:** `npx tsx tools/balance.ts` drives every car over every road (about a minute) and prints true numbers for the card. `tests/driving/cars.test.ts` holds the
   rules: best laps within a percent of each other on average, every car the quickest somewhere, and cards that tell the truth.
 - **Voice:** `voice` names an engine in `src/audio/dsp/engineProfiles.ts`, for the player and for rivals. All voices cost the same.
 - **Paint:** `paintId` is worn until the player chooses another one; every car remembers its own (`SaveData.paints`). One with `saola` has to be earned (`paintOpen` in `src/racing/finds.ts`): the garage shows the car in it, but does not choose it. `edge` makes it a pearl. Two-tone parts have the material `paint_dark`.
@@ -188,6 +194,17 @@ no rule of it counts; with all of them off, a race ends to the last digit as it 
   let go, in `SessionFeature.light`, which runs just before the effects are drawn.
 - **Racing line:** the same `RacingLine` the rivals drive by, for the car of the player and the weather of the day, painted on the road ahead. Off until
   the player wants it (L, up on the D-pad, or the settings).
+- **Lacquer** (`surface/`, F11): cars mirror the wall, the rail and the road they pass, out of a table of both roadsides that is built once (`Roadsides`), and
+  `CarSkin` keeps what each of them has picked up: drops, dust, the heat of its brake discs. Only for the eye.
+- **Great moments** (`spectacle/`, F13, F14, F16 to F20): each is a `SessionFeature`, is fed from the events of the race, and draws with the layers of
+  `EffectsSystem.shared`. None is built on Low. What only the picture knows and the ears should hear goes out as the event `moment`.
+  - *Clouds to tear:* `gates.ts` lists one or two clouds for every road, where it is straight after them and no jump lands; `tests/features/spectacle.test.ts`
+    holds that. They are mist banks with billows in the same formula as the air (`airEgg` in `shaders/air.ts`), so every material, sprite and the sky agree
+    about them. A car subtracts an egg of its own from them, its tunnel; two cars at a time can. A road without other mist gets by with one bank in the small
+    array of the air, and only clouds within 420 m are asked for.
+  - *Third level, beams, vapor:* `ShellSystem` draws hollow cones, all in one call and never more than 22. Beams need something in the air to fall on.
+  - *Sparks, paper, gust:* the glints, the pool of `DebrisSystem`, and the streaks of `SpeedEffects` with a side.
+  Cost on High (1600x900): 0.1 to 0.2 ms, and up to 0.6 ms for the second in which a cloud fills the picture.
 
 ## Pages and the Back button — `src/core/Game.ts`, `src/core/BackButton.ts`
 
@@ -205,7 +222,7 @@ export function soakOf(id: string, plan?: WeatherPlan): number;                /
 // atmosphere.ts — replaces three's fog chunks once, before any material compiles, so EVERY material gets the same aerial perspective
 export function installAtmosphere(): void;
 export class WeatherSystem {
-  constructor(renderer: WebGLRenderer, scene: Scene, quality: GraphicsPreset, plan?: WeatherPlan);
+  constructor(renderer: WebGLRenderer, scene: Scene, quality: GraphicsPreset, plan?: WeatherPlan, trackId?: string);   // the id brings the clouds across that road
   readonly sun: DirectionalLight; readonly sunDirection: Vector3;      // towards the sun
   readonly preset: WeatherPreset; readonly wetness: number; readonly rain: number;
   load(presetId: string): Promise<void>;                               // sky, environment map, lights, air

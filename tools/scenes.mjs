@@ -1,7 +1,7 @@
 /**
  * The moments of a race the design asks to be judged by, photographed from the running game.
  *   DEV_URL=http://127.0.0.1:5317 tools/heavy.sh node tools/scenes.mjs <outDir> [scene ...] [--track haivan] [--size 1920x1080]
- *       [--quality high] [--weather id] [--url <address of a built game, instead of DEV_URL>]
+ *       [--quality high] [--query "f11=0"] [--weather id] [--url <address of a built game, instead of DEV_URL>]
  * Without names every scene is taken. Scenes are independent of each other: each one starts from a fresh grid.
  *
  * Every track has: menu grid launch straight hairpin drift nitro signature finish photo results, and jump and landing
@@ -18,7 +18,7 @@ import { chromium } from 'playwright-core';
 import { devUrl } from './dev-url.mjs';
 
 const args = process.argv.slice(2);
-const opt = { size: '1920x1080', url: '', quality: '', weather: '', opponents: '3', track: 'haivan' };
+const opt = { size: '1920x1080', url: '', quality: '', weather: '', opponents: '3', track: 'haivan', query: '' };
 const names = [];
 const out = args.shift();
 while (args.length) {
@@ -122,7 +122,7 @@ export const removeStyle=(i)=>{s.get(i)?.remove();s.delete(i)};export const inje
   if (opt.quality) await page.addInitScript((q) => {
     localStorage.setItem('vetnang.save.v1', JSON.stringify({ settings: { quality: q } }));
   }, opt.quality);
-  await page.goto(`${opt.url}?debug`, { waitUntil: 'load', timeout: 30000 });
+  await page.goto(`${opt.url}?debug${opt.query && `&${opt.query}`}`, { waitUntil: 'load', timeout: 30000 });
   await page.waitForFunction('document.documentElement.dataset.ready === "true"', null, { timeout: 30000 });
   const at = await page.evaluate(`(${derive.toString()})(window.vetnang.road(${JSON.stringify(opt.track)}), ${JSON.stringify(own)})`);
   for (const name of Object.keys(at.places ?? {})) SCENES[name] = async (v, { places }) => { await v.race(); v.auto(); v.until(places[v.scene]); };

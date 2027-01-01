@@ -1,4 +1,4 @@
-import { DataArrayTexture, ShaderLib, Vector3 } from 'three';
+import { DataArrayTexture, ShaderLib } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { pathOf, TRACKS } from '../../src/config/GameConfig';
 import { VEHICLES } from '../../src/config/VehicleConfig';
@@ -31,7 +31,7 @@ describe('the livery', () => {
     const patterns = new DataArrayTexture();
     const [paint, parts] = [createPaint(patterns, true).material, createParts(patterns).material];
     const before = paint.customProgramCacheKey();
-    addLivery(paint, parts, new Vector3(0, 0.9, 1.95));
+    addLivery(paint, parts);
     expect(paint.customProgramCacheKey()).not.toBe(before);
     for (const material of [paint, parts]) {
       const shader = { uniforms: {} as Record<string, unknown>, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
@@ -40,8 +40,8 @@ describe('the livery', () => {
       expect(shader.vertexShader.match(/vLivery/g)).toHaveLength(2);
       expect(shader.fragmentShader).toContain('uLivery.rgb, liveryShare )');
       expect(shader.fragmentShader.split('float liveryShare = 0.0;')).toHaveLength(2);
+      expect(shader.vertexShader).toContain('vLivery = position;');
       if (material === paint) expect(shader.fragmentShader).toContain('( 1.0 - liveryShare ) * uPearl.a');
-      else expect(shader.vertexShader).toContain('vLivery = position + uHinge;');
     }
   });
 });

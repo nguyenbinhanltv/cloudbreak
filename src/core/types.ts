@@ -131,6 +131,8 @@ export interface GameEventMap {
   jump: { vehicle: VehicleId };
   land: { vehicle: VehicleId; airTime: number; distance: number; /** m/s vertical. */ impact: number; clean: boolean };
   gear: { vehicle: VehicleId; gear: number; up: boolean };
+  /** Something that only the picture knows, told for the ears: a car goes into a cloud, paper flies at the finish. `force` 0..1. */
+  moment: { vehicle: VehicleId; kind: 'cloud' | 'paper'; force: number };
   respawn: { vehicle: VehicleId };
   /** Snow mode: the car went through a heap. `points` already holds the multiplier. */
   'snow:pile': { vehicle: VehicleId; kind: PileKind; find: string | null; points: number; multiplier: number; s: number; d: number };

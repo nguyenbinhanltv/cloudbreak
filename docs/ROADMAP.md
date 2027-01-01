@@ -7,8 +7,8 @@ What CLOUDBREAK has now, and what comes next.
 ## In the game now
 
 - **Six passes:** Hải Vân, Khau Phạ, Vĩnh Hy, Ô Quy Hồ, Ngoạn Mục and Mã Pì Lèng, 3.2 to 4.5 km long. Each has its own landscape and buildings, and can be driven in seven weathers.
-- **Four cars:** SAO LA, BÁO GẤM, TRĨ SAO and BÒ TÓT, each with a body, an engine sound and a way of driving of its own. Eight paints.
-- **Driving:** drift, boost in three levels, a jump on Hải Vân, and three camera views.
+- **Eight cars:** SAO LA, BÁO GẤM, TRĨ SAO, BÒ TÓT, CẮT LỚN, HỔ MANG CHÚA, CÁ BUỒM and TÊ TÊ, each with a body, an engine sound and a way of driving of its own. The last four move as they drive: flaps, a hood, a fin and scales. Eight paints.
+- **Driving:** drift, boost in three levels, a jump on Hải Vân, clouds across every road that a car tears open, and three camera views.
 - **Six ways to play:** Quick Race with up to seven opponents at four levels of difficulty, Time Trial against your own best run, Drift Challenge, Free Drive, Snow Secrets on a snowy Ô Quy Hồ with a new snow every day, and a Championship over all six passes.
 - **Medals and records:** gold, silver and bronze times on every track, and a record for every car.
 - **Photo mode:** stop the race and move the camera around the car.

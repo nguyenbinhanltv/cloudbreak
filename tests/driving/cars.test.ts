@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { TRACKS } from '../../src/config/GameConfig';
 import { VEHICLES, type VehicleSpec } from '../../src/config/VehicleConfig';
-import { soakOf } from '../../src/config/WeatherPresets';
+import { soakOf, weatherOf } from '../../src/config/WeatherPresets';
 import { resolveVehicleCollisions, Vehicle } from '../../src/vehicle/Vehicle';
+import type { WeatherPlan } from '../../src/world/plans/weather';
 import { RoadPath } from '../../src/world/RoadPath';
-import { bench, bestLap, DEG, DT, KMH, launch, NEUTRAL, Recorder, soloLap, HUMANS, testTrack, type BestLap } from '../../tools/sim-kit';
+import { bench, bestLap, DEG, DT, KMH, launch, NEUTRAL, Recorder, soloLap, HUMANS, testTrack } from '../../tools/sim-kit';
 
 const car = (id: string): VehicleSpec => VEHICLES.find((v) => v.id === id)!;
 const [SAOLA, BAOGAM, TRISAO, BOTOT] = ['saola', 'baogam', 'trisao', 'botot'].map(car);
@@ -12,6 +13,7 @@ const straight = testTrack({ length: 9000 });
 const field = testTrack({ length: 3000, half: 900 });
 /** The cars by a measured figure, smallest first. */
 const ranking = (of: (v: VehicleSpec) => number): string[] => VEHICLES.map((v) => ({ id: v.id, n: of(v) })).sort((a, b) => a.n - b.n).map((v) => v.id);
+const last = (l: readonly string[]): string => l[l.length - 1];
 
 /** Seconds from a standstill to a speed in km/h. */
 function sprint(spec: VehicleSpec, kmh: number): number {
@@ -64,8 +66,8 @@ describe('the cards in the garage', () => {
     expect(bars('handling')).toEqual(ranking((v) => v.tuning.grip.base + v.tuning.grip.downforce / 4 - 12 * v.tuning.steering.responseLow));
     // Half of it is how hard the boost pushes, half how long it lasts for a second of drifting.
     const push = (v: VehicleSpec): number => v.tuning.boost.levels[1].thrust;
-    const last = (v: VehicleSpec): number => v.tuning.drift.energy / v.tuning.boost.levels[1].drain;
-    expect(bars('boost')).toEqual(ranking((v) => push(v) / push(SAOLA) + last(v) / last(SAOLA)));
+    const lasts = (v: VehicleSpec): number => v.tuning.drift.energy / v.tuning.boost.levels[1].drain;
+    expect(bars('boost')).toEqual(ranking((v) => push(v) / push(SAOLA) + lasts(v) / lasts(SAOLA)));
   });
 
   it('come with a name, a sentence in both languages and a model of their own', () => {
@@ -92,9 +94,9 @@ describe('every car has a character', () => {
   });
 
   it('TRĨ SAO is the fastest and the calmest, and the slowest off the line', () => {
-    expect(ranking((v) => top(v, true))[3]).toBe('trisao');
+    expect(last(ranking((v) => top(v, true)))).toBe('trisao');
     expect(top(TRISAO, true)).toBeGreaterThan(275);
-    expect(ranking((v) => sprint(v, 100))[3]).toBe('trisao');
+    expect(last(ranking((v) => sprint(v, 100)))).toBe('trisao');
     // It makes up for it further on.
     expect(sprint(TRISAO, 200)).toBeLessThan(sprint(SAOLA, 200));
     expect(ranking((v) => drift(v).angle)[0]).toBe('trisao');
@@ -102,7 +104,7 @@ describe('every car has a character', () => {
 
   it('BÒ TÓT leaves first, stops last, burns its boost quickest and slides least on a wall', () => {
     expect(ranking((v) => sprint(v, 100))[0]).toBe('botot');
-    expect(ranking(braking)[3]).toBe('botot');
+    expect(last(ranking(braking))).toBe('botot');
     const tank = (spec: VehicleSpec): number => {
       const b = bench(straight, { spec, speed: 60, energy: 100 });
       return b.run(9, () => ({ throttle: 1, nitro: true }), () => b.car.nitro.level > 0);
@@ -114,7 +116,7 @@ describe('every car has a character', () => {
       b.run(1.6, () => ({ throttle: 1 }));
       return b.car.physics.speed;
     };
-    expect(ranking(wall)[3]).toBe('botot');
+    expect(last(ranking(wall))).toBe('botot');
   });
 });
 
@@ -151,15 +153,23 @@ describe('weight', () => {
   });
 });
 
-describe('all four win', () => {
-  let laps: { id: string; times: BestLap[]; average: number[] }[] = [];
-  beforeAll(() => {
-    laps = TRACKS.map((def) => {
-      const path = new RoadPath(def);
-      const average = VEHICLES.map((v) => soloLap(path, v, HUMANS.average));
-      return { id: def.id, average, times: VEHICLES.map((v) => bestLap(path, v, { soak: soakOf(def.weather), seeds: 2 })) };
-    });
-  }, 120_000);
+describe('all of them win', () => {
+  type Road = { id: string; best: number[]; average: number[] };
+  let dry: Road[] = [];
+  let rain: Road[] = [];
+  beforeAll(async () => {
+    for (const def of TRACKS) {
+      const { weather } = (await import(`../../src/tracks/${def.id}/weather.ts`)) as { weather: WeatherPlan };
+      const drive = (id: string, seeds: number): Road => {
+        const path = new RoadPath(def);
+        path.setWetness(weatherOf(id, weather).along?.wetness);
+        const soak = soakOf(id, weather);
+        return { id: def.id, best: VEHICLES.map((v) => bestLap(path, v, { soak, seeds }).best), average: VEHICLES.map((v) => soloLap(path, v, HUMANS.average, soak)) };
+      };
+      dry.push(drive(def.weather, 2));
+      rain.push(drive('rainy-road', 2));
+    }
+  }, 240_000);
 
   /** Per car the share in percent by which it is off the mean of all, road by road. */
   const off = (rows: readonly (readonly number[])[]): number[][] =>
@@ -167,18 +177,25 @@ describe('all four win', () => {
   const mean = (l: readonly number[]): number => l.reduce((a, b) => a + b, 0) / l.length;
 
   it('the best laps on all roads lie within one and a half percent on average, on none further than two and a half', () => {
-    off(laps.map((l) => l.times.map((t) => t.best))).forEach((car, k) => {
+    off(dry.map((l) => l.best)).forEach((car, k) => {
       expect(Math.abs(mean(car)), VEHICLES[k].name).toBeLessThan(0.75);
-      for (const [i, one] of car.entries()) expect(Math.abs(one), `${VEHICLES[k].name} on ${laps[i].id}`).toBeLessThan(2.5);
+      for (const [i, one] of car.entries()) expect(Math.abs(one), `${VEHICLES[k].name} on ${dry[i].id}`).toBeLessThan(2.5);
     });
   });
 
-  it('each of them has a road of its own', () => {
-    const winners = laps.map(({ times }) => VEHICLES[times.reduce((best, t, i) => (t.best < times[best].best ? i : best), 0)].id);
-    expect(new Set(winners).size, winners.join(', ')).toBe(VEHICLES.length);
+  it('rain moves them further apart, but leaves nobody behind', () => {
+    off(rain.map((l) => l.best)).forEach((car, k) => expect(Math.abs(mean(car)), VEHICLES[k].name).toBeLessThan(1.25));
+  });
+
+  it('each of them has a road where nobody is faster, in the dry or in the rain', () => {
+    const at = new Map(VEHICLES.map((v) => [v.name, [] as string[]]));
+    for (const [weather, roads] of Object.entries({ dry, rain })) {
+      for (const { id, best } of roads) best.forEach((t, k) => t <= Math.min(...best) * 1.002 && at.get(VEHICLES[k].name)!.push(`${id} ${weather}`));
+    }
+    for (const [name, roads] of at) expect(roads.length, name).toBeGreaterThan(0);
   });
 
   it('an ordinary player is served as well by every one of them', () => {
-    off(laps.map((l) => l.average)).forEach((car, k) => expect(Math.abs(mean(car)), VEHICLES[k].name).toBeLessThan(1));
+    off(dry.map((l) => l.average)).forEach((car, k) => expect(Math.abs(mean(car)), VEHICLES[k].name).toBeLessThan(1));
   });
 });

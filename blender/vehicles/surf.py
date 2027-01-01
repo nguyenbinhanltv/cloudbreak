@@ -296,6 +296,7 @@ class Mesh:
     spoke = False
     line = None
     across = None
+    least = 0                       # occlusion never goes below it: the inside of a lamp has light of its own
 
     def __init__(self, p, n, f, uv=None, mat='paint'):
         self.p, self.n = np.asarray(p, float).reshape(-1, 3), np.asarray(n, float).reshape(-1, 3)
@@ -305,7 +306,7 @@ class Mesh:
 
     def _like(self, p, n, f, turn=np.eye(3)):
         m = Mesh(p, n, f, self.uv.copy(), self.mat)
-        m.spoke, m.line = self.spoke, self.line
+        m.spoke, m.line, m.least = self.spoke, self.line, self.least
         m.across = None if self.across is None else self.across @ turn.T
         return m
 

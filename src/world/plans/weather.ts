@@ -83,6 +83,8 @@ export interface MistBank {
   density: number;
   /** Degrees it is turned clockwise against the road. Default 0. */
   turn?: number;
+  /** A cloud with billows instead of smooth mist. */
+  billows?: boolean;
 }
 
 /** What changes on the way. All values follow the car of the player. */
