@@ -68,7 +68,7 @@ describe('the snow of a run', () => {
       const { piles, trails, slides } = layOut(path, drawOfDay(dayOf(new Date(Date.UTC(2027, 0, 1 + day)))));
       const heaps = piles.reduce((sum, { kind }) => sum + (kind in POINTS ? POINTS[kind as 'gift' | 'boost' | 'gold'] : 0), 0);
       // Everything on the road at the highest multiplier, at a speed no car reaches.
-      best = Math.max(best, MOST * (heaps + trails.length * POINTS.trail + slides.length * POINTS.dodge + POINTS.escape + POINTS.close) + 16 * POINTS.feather + POINTS.bird + POINTS.saola + 6000);
+      best = Math.max(best, MOST * (heaps + trails.length * POINTS.trail + slides.length * POINTS.dodge + POINTS.escape + POINTS.close) + 16 * POINTS.feather + POINTS.bird + POINTS.gate + POINTS.scale + POINTS.saola + 6000);
     }
     expect(maxScore).toBeGreaterThan(best);
     expect(maxScore).toBeLessThan(best * 1.6);
@@ -230,7 +230,7 @@ describe('the rules', () => {
     expect(told.every((e) => e.phase === 'rises' || e.points === (e.phase === 'feather' ? POINTS.feather : POINTS.bird))).toBe(true);
     // Whatever went into the chain came from the heaps and the prints.
     const good = [...along.events.of('snow:pile'), ...along.events.of('snow:trail'), ...along.events.of('snow:man')].reduce((sum, e) => sum + e.data.points, 0);
-    expect(along.hunt.snapshot.points).toBe(good + length * POINTS.feather + POINTS.bird);
+    expect(along.hunt.snapshot.points).toBe(good + length * POINTS.feather + POINTS.bird + POINTS.gate);
 
     const aside = run(7, 1700);
     aside.drive(BIRD.to + 5, (s) => (aside.hunt.flight.at(s + 1.6) > 0 ? -4.6 : 4.6));

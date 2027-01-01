@@ -9,12 +9,14 @@ export interface View {
   fov: number;
 }
 
-type Subject = 'saola' | 'avalanche' | 'treasure';
+type Subject = 'saola' | 'dragon' | 'avalanche' | 'treasure';
 
 /** Seconds after a treasure was hit: the lid is off and the snow still in the air. */
 const BURST = 0.12;
 /** Metres between car and avalanche for the first picture, and for better ones. */
 const NEAR = [40, 24, 15] as const;
+/** Share of the dragon that has come over the road when its picture is taken. */
+const OVER = 0.34;
 /** Metres before the saola. */
 const BESIDE = 13;
 
@@ -29,6 +31,7 @@ export class Photographer {
   private treasure = false;
   private near = 0;
   private met = false;
+  private flew = false;
 
   constructor(
     private readonly hunt: SnowHunt,
@@ -49,6 +52,11 @@ export class Photographer {
       this.burst = Infinity;
       return 'treasure';
     }
+    // Its head is over the road, and the car not yet below it.
+    if (!this.flew && (this.hunt.dragon.gate ?? 0) > OVER) {
+      this.flew = true;
+      return 'dragon';
+    }
     if (gap !== null && this.near < NEAR.length && gap < NEAR[this.near]) {
       while (this.near < NEAR.length && gap < NEAR[this.near]) this.near++;
       return 'avalanche';
@@ -64,6 +72,8 @@ export class Photographer {
   view(subject: Subject, s: number, d: number): View {
     // From behind, with the animal before the sky.
     if (subject === 'saola') return { at: [-2.5, 1.3, -6.2], look: [-0.7, 1.1, 12], fov: 54 };
+    // From low behind the car, with the whole of it in the air.
+    if (subject === 'dragon') return { at: [-1.5, 0.95, -6.6], look: [1.2, 4.1, 14], fov: 62 };
     // From the front, on the side where there is more road, unless a heap stands there.
     const far = subject === 'avalanche' ? 9 : 7.5;
     const wide = subject === 'avalanche' ? 2.7 : 2.4;
@@ -81,11 +91,12 @@ export class Photographer {
     this.pictures.set(subject, picture);
   }
 
-  /** The best of the run: to meet the saola is rarer than to get away, and that is more than a treasure. */
-  best({ saola, avalanche }: Pick<HuntResults, 'saola' | 'avalanche'>): Postcard | null {
+  /** The best of the run: to meet the saola is rarer than the dragon, which nobody believes without a picture; then to get away, and that is more than a treasure. */
+  best({ saola, avalanche, gate }: Pick<HuntResults, 'saola' | 'avalanche' | 'gate'>): Postcard | null {
     const { pictures } = this;
     const list: [Postcard['moment'], HTMLCanvasElement | undefined | false][] = [
       ['saola', saola && pictures.get('saola')],
+      ['dragon', gate && pictures.get('dragon')],
       ['escaped', avalanche === 'escaped' && pictures.get('avalanche')],
       ['treasure', pictures.get('treasure')],
       ['buried', pictures.get('avalanche')],

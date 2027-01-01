@@ -148,6 +148,7 @@ export const en = {
       title: 'Postcard',
       moments: {
         saola: () => 'I met the saola',
+        dragon: () => 'I drove under a dragon',
         escaped: (metres) => (metres ? `The avalanche missed me by ${metres} m` : 'I outran the avalanche'),
         treasure: () => 'There was treasure under the snow',
         buried: () => 'The avalanche was faster',
@@ -191,6 +192,21 @@ export const en = {
     feathers: (n: number, of: number): string => `Feathers ${n}/${of}`,
     birdThanks: 'It has shown you the way',
     birdGone: 'The pheasant is gone',
+    /** Made up for this game. What sleeps under the snow, and the scales it leaves. */
+    dragon: {
+      stirs: 'Something moves under the snow',
+      gate: 'Through the dragon’s gate!',
+      breath: 'Its breath fills your boost',
+      scale: (n: number, all: number): string => `Ice scale ${n}/${all}`,
+      first: 'A cloud follows your car now',
+      more: 'The cloud behind your car grows',
+      all: 'All of them! A young dragon flies with you',
+      again: 'One a day. Come back tomorrow',
+      missing: 'Ice scale: outrun the avalanche',
+      wake: 'Dragon cloud',
+      on: 'It follows your car',
+      off: 'Off',
+    },
     lessons: {
       gift: 'Drive through heaps with a ribbon',
       rock: 'Dark stone: steer around it',
@@ -242,6 +258,7 @@ export const en = {
       'Follow the glowing hoofprints. Four trails, and something waits for you before the finish.',
       'The avalanche breaks loose after the hairpin. Every crash brings it closer: watch the mirror and keep your foot down.',
       'Snow slides come from the right. Stay left, and stay calm.',
+      'Something sleeps under the snow. Outrun the avalanche, and it leaves you a scale of ice, one a day.',
       'In deep snow, brake early and steer gently. The tires find less grip the higher you get.',
     ] as readonly string[],
   },

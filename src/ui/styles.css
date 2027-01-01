@@ -757,6 +757,8 @@
 .garage-looks { flex: 0 0 calc(720 * var(--u)); }
 .garage-looks .paints { margin: 0; }
 .hats { margin-bottom: calc(26 * var(--u)); }
+.hats .paint-label { justify-content: flex-start; gap: calc(18 * var(--u)); }
+.garage-looks .paint-label { text-shadow: 0 1px 6px rgb(0 0 0 / 0.55); }
 .hat-shelf, .hat-row { display: flex; gap: calc(9 * var(--u)); }
 .hat-shelf { margin-top: calc(12 * var(--u)); }
 .vn .hat-chip { position: relative; display: grid; place-items: center; width: calc(82 * var(--u)); min-width: 34px; height: max(44px, calc(82 * var(--u))); padding: 0; background: rgb(255 255 255 / 0.07); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12); transition: background-color 0.15s linear; }
@@ -765,6 +767,12 @@
 .vn button.hat-chip:focus { outline: max(2px, calc(3 * var(--u))) solid var(--white); outline-offset: 2px; }
 .vn .hat-chip[data-missing] { background: none; box-shadow: none; }
 .hat-chip[data-missing] .hat { filter: brightness(0) invert(1); opacity: 0.16; }
+.vn .scale-switch { display: flex; align-items: center; gap: calc(6 * var(--u)); margin-top: calc(12 * var(--u)); min-height: 44px; padding: calc(8 * var(--u)) calc(16 * var(--u)); background: rgb(255 255 255 / 0.07); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12); }
+.vn .scale-switch[aria-checked='true'] { background: rgb(255 255 255 / 0.2); box-shadow: inset 0 0 0 max(2px, calc(3 * var(--u))) var(--red); }
+.vn .scale-switch:focus { outline: max(2px, calc(3 * var(--u))) solid var(--white); outline-offset: 2px; }
+.scale-mark { display: block; width: max(20px, calc(44 * var(--u))); }
+.scale-mark .find { display: block; width: 100%; }
+.scale-mark[data-missing] .find { filter: brightness(0) invert(1); opacity: 0.18; }
 .hat-none { width: 44%; height: max(2px, calc(3 * var(--u))); background: var(--faint); transform: rotate(-45deg); }
 
 /* ── Settings: keys ────────────────────────────────────────────────────────────────────────────── */

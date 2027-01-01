@@ -49,6 +49,9 @@ export interface Shell {
   /** Hats that snowmen have lost, and the one on the roof of the car. */
   readonly hats: readonly HatId[];
   hat(): HatId | null;
+  /** The days that brought a scale of the dragon, and whether its cloud follows the car. */
+  readonly scales: readonly string[];
+  wake(): boolean;
   /** How each car is set up. */
   readonly setups: SetupStore;
   /** The best run on the snow of a day. */

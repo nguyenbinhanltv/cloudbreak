@@ -20,7 +20,7 @@ const settings = (racingLine: RacingLineHelp) => ({ ...DEFAULT_SETTINGS, racingL
 function lay(path: RoadPath, help: RacingLineHelp = 'full') {
   const scene = new Scene();
   const uniforms = createFxUniforms(new Texture(), new Texture());
-  const place: Place = { scene, path, camera: new PerspectiveCamera(), chase: {} as ChaseCamera, quality: GRAPHICS.high, events: new EventBus(), beams: () => 0, effects: { shared: { uniforms } } as unknown as EffectsSystem };
+  const place: Place = { scene, path, camera: new PerspectiveCamera(), chase: {} as ChaseCamera, quality: GRAPHICS.high, events: new EventBus(), beams: () => 0, youngDragon: async () => null, effects: { shared: { uniforms } } as unknown as EffectsSystem };
   const ribbon = new LineRibbon(place, settings(help));
   const race = (config: Partial<RaceConfig> = {}): RaceManager => {
     const r = new RaceManager(path, new EventBus(), { ...DEFAULT_SELECTION, trackId: path.def.id, opponents: 1, ...config }, DEFAULT_SETTINGS, null);

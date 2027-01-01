@@ -710,6 +710,19 @@ export class AudioManager {
         else if (e.phase === 'feather') this.hit('feather', -9, null, 1 + 0.045 * (e.caught - 1));
         else if (e.phase === 'followed') this.cue('trail', -7, 3, 0.6, 1.12);
         break;
+      case 'snow:dragon':
+        if (e.phase === 'swims') this.hit('delve', -6, null);
+        else if (e.phase === 'leaps') {
+          this.hit('roar', -3, null);
+          mixer!.engine.dip(6, 1.4, 0.7);
+        } else if (e.phase === 'gate') {
+          this.hit('pass', -3, null, 0.7);
+          this.cue('escaped', -5, 3, 0.6, 0.84);
+        } else if (e.phase === 'leaves') {
+          this.hit('roar', -5, null, 1.12);
+          mixer!.engine.dip(4, 1, 0.7);
+        } else if (e.phase === 'scale') this.cue('scale', -4, 4, 0.8);
+        break;
       case 'snow:saola':
         if (e.phase === 'met') {
           this.cueFree = 0;

@@ -86,7 +86,7 @@ describe('the lessons in the snow', () => {
   it('introduce the car of the best run when there is one, after what is more urgent', () => {
     const lesson = new SnowLesson(null);
     const at = (lead: number | null, rock: number): RaceSnapshot =>
-      ({ phase: 'racing', speedKmh: 100, wrongWay: false, hunt: { gap: null, buried: false, multiplier: 1, lead, ahead: { gift: 400, rock, ice: 400, trail: 400 } } }) as RaceSnapshot;
+      ({ phase: 'racing', speedKmh: 100, wrongWay: false, hunt: { gap: null, fled: null, leaps: false, buried: false, multiplier: 1, lead, ahead: { gift: 400, rock, ice: 400, trail: 400 } } }) as RaceSnapshot;
     expect(lesson.update(at(null, 400), DT)).toBeNull();
     expect(lesson.update(at(-50, 60), DT)).toBe('rock');
     lesson.restart();
@@ -98,8 +98,12 @@ describe('the lessons in the snow', () => {
     const at = (hunt: unknown): RaceSnapshot => ({ phase: 'racing', speedKmh: 100, wrongWay: false, hunt }) as RaceSnapshot;
     const ahead = { gift: 60, rock: 60, ice: 60, trail: 60 };
     expect(lesson.update(at(null), DT)).toBeNull();
-    expect(lesson.update(at({ gap: 30, buried: false, multiplier: 2, ahead }), DT)).toBeNull();
-    expect(lesson.update(at({ gap: null, buried: false, multiplier: 1, ahead }), DT)).toBe('rock');
+    const calm = { gap: null, fled: null, leaps: false, buried: false, multiplier: 1, ahead };
+    expect(lesson.update(at({ ...calm, gap: 30, multiplier: 2 }), DT)).toBeNull();
+    // Nor while it still rolls out behind somebody who got away, or with a dragon in the air.
+    expect(lesson.update(at({ ...calm, fled: 40 }), DT)).toBeNull();
+    expect(lesson.update(at({ ...calm, leaps: true }), DT)).toBeNull();
+    expect(lesson.update(at(calm), DT)).toBe('rock');
   });
 
   it('are short enough to be read at speed, in every language', () => {

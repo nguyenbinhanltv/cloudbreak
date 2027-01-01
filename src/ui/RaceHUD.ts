@@ -73,7 +73,6 @@ function buildBeam(): { el: SVGSVGElement; fills: SVGRectElement[] } {
 export class RaceHUD {
   readonly el: HTMLElement;
   readonly map = new Minimap();
-  private readonly snow = new SnowHUD();
   private readonly condition = new ConditionHUD();
   readonly telemetry = FEATURE_FLAGS.F09_TELEMETRY ? new TelemetryPanel() : null;
 
@@ -88,6 +87,7 @@ export class RaceHUD {
   private readonly trackFill: StyleSlot;
   private readonly toGo = new Digits('00.0', 2);
   private readonly clock = new Digits('00:00.00', 5);
+  private readonly snow = new SnowHUD(this.clock.el);
   private readonly best = document.createTextNode('');
   private readonly bestEl: HTMLElement;
   private readonly speed = new Digits('000');
@@ -213,9 +213,9 @@ export class RaceHUD {
   }
 
   /** Call when the HUD is shown for a new race. `need`: the boost thresholds of the player's car, if it has its own. The rest is for the snow mode. */
-  start(need: readonly number[] | undefined, mirror: boolean, known: ReadonlySet<string>, hats: readonly HatId[]): void {
+  start(need: readonly number[] | undefined, mirror: boolean, known: ReadonlySet<string>, hats: readonly HatId[], scales: readonly string[]): void {
     if (need) this.need = need;
-    this.snow.start(mirror, known, hats);
+    this.snow.start(mirror, known, hats, scales);
     this.begin();
   }
 

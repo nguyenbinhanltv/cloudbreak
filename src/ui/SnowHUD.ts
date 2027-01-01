@@ -1,11 +1,12 @@
 import type { GameEventMap, GameEventName, HuntSnapshot } from '../core/types';
 import { t } from '../i18n';
+import { SCALES } from '../racing/dragon';
 import { DAY_FINDS } from '../racing/finds';
 import type { HatId } from '../racing/hats';
-import { HUNT_MEDALS, MEDALS, medalsFor } from '../racing/SnowHunt';
+import { dayOf, HUNT_MEDALS, MEDALS, medalsFor } from '../racing/SnowHunt';
 import { fill, h, svg, type Child } from './dom';
 import { Digits } from './digits';
-import { EMBER, FEATHER, findPicture, HOOF, PHEASANT, RIVAL, SNOWMAN } from './findIcons';
+import { EMBER, FEATHER, findPicture, HOOF, PHEASANT, RIVAL, SCALE, SNOWMAN } from './findIcons';
 import { taskText } from './TaskList';
 import { formatInt } from './format';
 import { mirrorBox } from './mirrorBox';
@@ -15,6 +16,8 @@ import { reveal, StyleSlot } from './steps';
 /** Seconds that a message stays, and a rare one. */
 const SHORT = 1.7;
 const LONG = 3.2;
+/** Pixels that a message keeps from what stands beside it. */
+const GAP = 8;
 /** Links of the chain for one step of the multiplier. */
 const LINKS = 4;
 const HIGHEST = 5;
@@ -50,6 +53,13 @@ export class SnowHUD {
 
   private known: ReadonlySet<string> = new Set();
   private hats: readonly HatId[] = [];
+  /** Days with a scale of the dragon. */
+  private scales: readonly string[] = [];
+  /** While the dragon is in the air, whatever else has to be said waits until the car is through. */
+  private leaping = false;
+  private waiting: (() => void) | null = null;
+  /** It was told once in this run that something moves. */
+  private stirred = false;
   private glass = false;
   private shownTimes = 0;
   private shownChain = -1;
@@ -73,7 +83,8 @@ export class SnowHUD {
   private noteLeft = 0;
   private noteRank = 0;
 
-  constructor() {
+  /** `clock`: what stands on the right of the messages. */
+  constructor(private readonly clock: HTMLElement) {
     this.timesEl = h('b', 'snow-times', this.times);
     this.links = Array.from({ length: LINKS }, () => h('i', null));
     this.hooves = Array.from({ length: 4 }, () => h('i', 'snow-hoof', svg(HOOF)));
@@ -102,9 +113,10 @@ export class SnowHUD {
 
   /** `glass`: the renderer draws a picture into the frame. `known`: what the album holds already. */
   /** `known`: what is in the album. `hats`: those in the garage. */
-  start(glass: boolean, known: ReadonlySet<string>, hats: readonly HatId[]): void {
+  start(glass: boolean, known: ReadonlySet<string>, hats: readonly HatId[], scales: readonly string[]): void {
     this.known = known;
     this.hats = hats;
+    this.scales = scales;
     this.glass = glass;
     this.mirror.dataset.glass = glass ? '1' : '';
     this.restart();
@@ -112,8 +124,10 @@ export class SnowHUD {
   }
 
   restart(): void {
+    this.leaping = this.stirred = false;
+    this.waiting = null;
     this.noteLeft = 0;
-    this.note.dataset.on = '';
+    this.note.dataset.on = this.corner.dataset.under = '';
     this.shownTimes = 0;
     this.shownChain = this.shownTrails = this.shownFrost = -1;
     this.shownLead = null;
@@ -216,20 +230,40 @@ export class SnowHUD {
     }
     if (s.buried) this.dug.transform(reveal(s.dug));
     if (this.noteLeft > 0 && (this.noteLeft -= dt) <= 0) {
-      this.note.dataset.on = '';
+      this.note.dataset.on = this.corner.dataset.under = '';
       this.noteRank = 0;
+    }
+    this.leaping = s.leaps;
+    if (this.waiting && !s.leaps && this.noteLeft <= 0) {
+      this.waiting();
+      this.waiting = null;
     }
   }
 
   /** One message at a time. A small one does not push away a big one. */
   private say(rank: number, tone: Tone, picture: Child, title: string, detail: string, points = 0): void {
     if (this.noteLeft > 0.4 && rank < this.noteRank) return;
+    if (this.leaping && rank < 4) return;
     this.noteRank = rank;
     this.noteLeft = rank > 1 ? LONG : SHORT;
     fill(this.note, picture, h('p', null, h('strong', null, title), detail && h('span', null, detail)), points > 0 && h('b', null, `+${formatInt(points)}`));
     this.note.dataset.tone = tone;
     this.note.dataset.on = '1';
+    this.makeRoom();
     play(this.note, [{ transform: 'translate(-50%, -.5em)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], 220);
+  }
+
+  /** On a low screen a message stands as high as the row of good things: between that and the clock, or instead of the row when it is too long. */
+  private makeRoom(): void {
+    const { style } = this.note;
+    style.left = this.corner.dataset.under = '';
+    if (!this.low || this.mirror.dataset.on) return;
+    const width = this.note.offsetWidth;
+    const from = Math.max(...[...this.corner.children].map((el) => el.getBoundingClientRect().right)) + GAP;
+    const to = this.clock.getBoundingClientRect().left - GAP;
+    const long = width > to - from;
+    if (long) this.corner.dataset.under = '1';
+    style.left = `${Math.min(Math.max(window.innerWidth / 2, long ? 0 : from + width / 2), to - width / 2)}px`;
   }
 
   /** Lights the arrow of the side that comes next; before the first turn both. */
@@ -298,10 +332,35 @@ export class SnowHUD {
       case 'snow:bird': {
         const e = payload as GameEventMap['snow:bird'];
         const feathers = snow.feathers(e.caught, e.of);
-        if (e.phase === 'rises') this.say(3, 'gold', svg(PHEASANT), snow.bird, snow.birdAbout);
+        if (e.phase === 'rises') {
+          const tell = (): void => this.say(3, 'gold', svg(PHEASANT), snow.bird, snow.birdAbout);
+          if (this.leaping) this.waiting = tell;
+          else tell();
+        }
         else if (e.phase === 'feather') this.say(0, 'good', svg(FEATHER), feathers, '', e.points);
         else if (e.phase === 'followed') this.say(2, 'gold', svg(PHEASANT), snow.birdThanks, feathers, e.points);
         else this.say(0, 'plain', null, snow.birdGone, feathers);
+        break;
+      }
+      case 'snow:dragon': {
+        const e = payload as GameEventMap['snow:dragon'];
+        const { dragon } = snow;
+        if (e.phase === 'swims' && !this.stirred) {
+          this.stirred = true;
+          this.say(3, 'plain', null, dragon.stirs, '');
+        } else if (e.phase === 'leaps') {
+          this.leaping = true;
+          this.noteLeft = Math.min(this.noteLeft, 0.01);
+        } else if (e.phase === 'gate') {
+          this.leaping = false;
+          this.say(4, 'gold', null, dragon.gate, dragon.breath, e.points);
+        } else if (e.phase === 'scale') {
+          const day = dayOf(new Date());
+          const fresh = !this.scales.includes(day) && this.scales.length < SCALES;
+          if (fresh) this.scales = [...this.scales, day];
+          const n = this.scales.length;
+          this.say(4, 'gold', svg(SCALE), dragon.scale(n, SCALES), !fresh ? (n < SCALES ? dragon.again : '') : n === 1 ? dragon.first : n < SCALES ? dragon.more : dragon.all, e.points);
+        }
         break;
       }
       case 'snow:saola': {

@@ -39,7 +39,8 @@ async function visit(quality) {
   asked = [];
   await page.evaluate((trackId) => window.vetnang.race(trackId === 'oquyho' ? { mode: 'snow', kind: 'first' } : { trackId, mode: 'quick' }, false), track);
   await page.context().close();
-  return [...new Set(asked)].filter((name) => !name.startsWith('assets/') && !name.includes('/vehicles/') && !name.includes('audio/'));
+  // The dragon is only for the snow, and the list for every race there.
+  return [...new Set(asked)].filter((name) => !name.endsWith('/dragon.glb') && !name.startsWith('assets/') && !name.includes('/vehicles/') && !name.includes('audio/'));
 }
 
 // High takes the pictures as WebP, Medium their compressed copies, each in the size of its preset.

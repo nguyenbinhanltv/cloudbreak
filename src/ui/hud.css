@@ -354,6 +354,16 @@
   .snow-corner { gap: calc(11 * var(--k)); margin-top: calc(2 * var(--k)); }
   .snow-note { top: calc(18 * var(--k)); gap: calc(9 * var(--k)); padding: calc(5 * var(--k)) calc(14 * var(--k)) calc(5 * var(--k)) calc(11 * var(--k)); }
   .snow-mirror[data-on='1'] ~ .snow-note { top: calc(var(--my) + var(--mh) + 46px); }
+  /* The line below the title runs on under the points: two lines less high than beside them. */
+  .snow-note { display: grid; grid-template-columns: auto auto auto; gap: 0; }
+  .vn .snow-note p { display: contents; }
+  .snow-note > :not(p, b) { grid-area: 1 / 1 / 3 / 2; margin-right: calc(9 * var(--k)); }
+  .snow-note strong { grid-area: 1 / 2; font-size: max(16px, calc(17 * var(--k))); white-space: normal; text-wrap: balance; }
+  .snow-note span { grid-area: 2 / 2 / 3 / 4; white-space: pre-wrap; text-wrap: balance; }
+  .snow-note > b { grid-area: 1 / 3; justify-self: end; margin-left: calc(9 * var(--k)); }
+  .snow-corner { transition: opacity 0.15s linear; }
+  .snow-corner[data-under='1'] { opacity: 0; }
+  .lesson[data-kind='snow'] { top: calc(80 * var(--k)); max-width: calc(262 * var(--k)); }
   .progress { margin-top: calc(8 * var(--k)); gap: 9px; }
   .progress-line { width: calc(142 * var(--k)); height: 16px; }
   .clock { height: calc(26 * var(--k)); font-size: calc(27 * var(--k)); line-height: calc(26 * var(--k)); }

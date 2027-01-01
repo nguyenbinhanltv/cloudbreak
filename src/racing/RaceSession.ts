@@ -25,6 +25,7 @@ import { CarSkin } from '../features/surface/CarSkin';
 import { Roadsides } from '../features/surface/Roadsides';
 import { SessionFeatures } from '../features/SessionFeatures';
 import { NEUTRAL } from '../features/setup/setup';
+import { Dragon } from '../effects/snow/Dragon';
 import { RoofHat } from '../effects/snow/RoofHat';
 import { SnowScene } from '../effects/snow/SnowScene';
 import { mirrorBox } from '../ui/mirrorBox';
@@ -46,6 +47,10 @@ const overhead = { rain: 0, canopy: 0 };
 const FINE_KINDS = 4;
 /** Seconds the others get for their finest models before the race goes on without them. */
 const FINE_PATIENCE = 1.5;
+/** Size of the dragon that flies round the car of somebody who has all its scales. */
+const YOUNG = 0.115;
+/** And for the dragon under the snow. */
+const DRAGON_PATIENCE = 4;
 interface Body {
   key: string;
   model: VehicleModel;
@@ -87,6 +92,8 @@ export class RaceSession {
   private recorder: Pick<RunRecorder, 'sample' | 'encode'> | null = null;
   /** Snow mode only: heaps, avalanche and saola. */
   private snow: SnowScene | null = null;
+  /** Its model, asked for as soon as snow lies on the road. */
+  private dragon: Promise<Dragon | null> | null = null;
   /** What the player has chosen in the garage for the roof. */
   private hat: RoofHat | null = null;
   /** Snow mode only: takes the picture for the postcard, with a camera of its own. */
@@ -122,7 +129,7 @@ export class RaceSession {
     this.cinematic = new CinematicCamera(this.camera, path);
     this.effects = new EffectsSystem({ scene: this.scene, path, quality, wind: world.wind });
     this.scene.add(this.camera);
-    this.features = new SessionFeatures({ scene: this.scene, camera: this.camera, path, effects: this.effects, chase: this.chase, quality, events, beams: (s) => this.environment.weather.beamsAt(s) }, settings);
+    this.features = new SessionFeatures({ scene: this.scene, camera: this.camera, path, effects: this.effects, chase: this.chase, quality, events, youngDragon: () => Dragon.load(this.assets, YOUNG), beams: (s) => this.environment.weather.beamsAt(s) }, settings);
     this.effectsFrame = {
       camera: this.camera, vehicles: this.vehicles, player: null as unknown as VehicleTelemetry, exhausts: this.exhausts,
       taillights: this.taillights, sunDirection: this.environment.weather.sunDirection, rain: 0, snow: 0, gale: 0, canopy: 0, reducedMotion: false, mirror: null,
@@ -149,6 +156,7 @@ export class RaceSession {
 
   /** Builds the world, then the grid for `config`, then draws the whole route once so that nothing stalls while racing. Rejects as `build` does. */
   async load(config: RaceConfig, best: TrackRecord | null, rival: DayRun | null, onProgress: (fraction: number, label: string) => void, left: () => boolean): Promise<void> {
+    if (config.mode === 'snow') this.dragon ??= Dragon.load(this.assets);
     await this.build(onProgress, left);
     if (left()) throw new Error('left');
     onProgress(WORLD_SHARE, t.loading.grid);
@@ -213,8 +221,10 @@ export class RaceSession {
     const run = await this.prepareGhost(config.mode === 'timeTrial' || daily, daily ? rival : best);
     if (this.race.hunt) this.race.hunt.rival = config.duel ? config.duel.marks : rival?.marks ?? null;
     if (this.race.hunt && !this.snow) {
-      const { level } = this.renderer.quality;
-      this.snow = new SnowScene(this.scene, this.path, this.effects.shared, { heaps: level === 'low' ? 1 : 2 }, (x, z) => this.environment.groundAt(x, z));
+      const { level, post } = this.renderer.quality;
+      // Nobody waits long for it: without the model the run is the same, only that there is nothing to see of it.
+      const dragon = await Promise.race([(this.dragon ??= Dragon.load(this.assets)), new Promise<null>((resolve) => setTimeout(resolve, DRAGON_PATIENCE * 1000, null))]);
+      this.snow = new SnowScene(this.scene, this.path, this.effects.shared, { heaps: level === 'low' ? 1 : 2, mirror: post }, (x, z) => this.environment.groundAt(x, z), dragon);
     }
     this.dress();
     this.features.start(this.race, soak, run);
@@ -320,7 +330,11 @@ export class RaceSession {
       // The wind of it pushes the car out of the picture's middle and lets go.
       else if (phase !== 'start') this.chase.kick(phase === 'close' ? 2.6 : 1.6);
     }
-    else if (name === 'snow:man' && (payload as GameEventMap['snow:man']).phase === 'hit') this.chase.hit(6);
+    else if (name === 'snow:dragon') {
+      const { phase } = payload as GameEventMap['snow:dragon'];
+      const blow = { swims: 2, leaps: 5, gate: 7, missed: 0, leaves: 8, scale: 2 }[phase];
+      if (blow) this.chase.hit(blow);
+    } else if (name === 'snow:man' && (payload as GameEventMap['snow:man']).phase === 'hit') this.chase.hit(6);
     else if (name === 'snow:dig') this.chase.hit((payload as GameEventMap['snow:dig']).phase === 'free' ? 5 : 2.5);
     else if (name === 'snow:omen' && (payload as GameEventMap['snow:omen']).phase === 'crack') this.chase.hit(5);
     const me = this.race?.player.id;
@@ -562,6 +576,8 @@ export class RaceSession {
     this.ghost?.dispose();
     this.ghost = null;
     this.snow?.dispose();
+    // One that came too late stands in no scene.
+    void this.dragon?.then((dragon) => dragon?.dispose());
     this.hat?.dispose();
     this.renderer.putCameraAway();
     this.features.dispose();

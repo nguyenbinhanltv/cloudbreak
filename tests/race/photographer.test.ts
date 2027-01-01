@@ -10,7 +10,7 @@ const path = new RoadPath(TRACKS.find((t) => t.id === 'oquyho')!);
 
 /** As much of a run as the photographer looks at. */
 function run(piles: Pile[] = []) {
-  const state = { snapshot: { gap: null as number | null }, saola: 'waits', piles };
+  const state = { snapshot: { gap: null as number | null }, saola: 'waits', piles, dragon: { gate: null as number | null } };
   return { state, photographer: new Photographer(state as unknown as SnowHunt, path) };
 }
 const picture = (): HTMLCanvasElement => ({}) as HTMLCanvasElement;
@@ -38,6 +38,12 @@ describe('the photographer', () => {
     expect(photographer.due(0.08, 503)).toBe('treasure');
     pile('gold');
     expect(photographer.due(1, 900)).toBeNull();
+  });
+
+  it('takes the dragon once, when its head is over the road and the car not yet below it', () => {
+    const { state, photographer } = run();
+    const at = (gate: number | null): string | null => ((state.dragon.gate = gate), photographer.due(0.016, 1800));
+    expect([null, -0.5, 0, 0.2, 0.4, 0.5, 0.9, null].map(at)).toEqual([null, null, null, null, 'dragon', null, null, null]);
   });
 
   it('takes the saola from beside it, and only when it was met', () => {
@@ -72,21 +78,24 @@ describe('the photographer', () => {
 
   it('keeps the rarest moment, and says only what is true at the end', () => {
     const { photographer } = run();
-    expect(photographer.best({ saola: false, avalanche: 'buried' })).toBeNull();
+    expect(photographer.best({ saola: false, avalanche: 'buried', gate: false })).toBeNull();
     photographer.keep('avalanche', picture());
-    expect(photographer.best({ saola: false, avalanche: 'buried' })?.moment).toBe('buried');
+    expect(photographer.best({ saola: false, avalanche: 'buried', gate: false })?.moment).toBe('buried');
     photographer.keep('treasure', picture());
-    expect(photographer.best({ saola: false, avalanche: 'buried' })?.moment).toBe('treasure');
-    expect(photographer.best({ saola: false, avalanche: 'escaped' })?.moment).toBe('escaped');
+    expect(photographer.best({ saola: false, avalanche: 'buried', gate: false })?.moment).toBe('treasure');
+    expect(photographer.best({ saola: false, avalanche: 'escaped', gate: false })?.moment).toBe('escaped');
+    photographer.keep('dragon', picture());
+    expect(photographer.best({ saola: false, avalanche: 'escaped', gate: false })?.moment).toBe('escaped');
+    expect(photographer.best({ saola: false, avalanche: 'escaped', gate: true })?.moment).toBe('dragon');
     photographer.keep('saola', picture());
-    expect(photographer.best({ saola: true, avalanche: 'escaped' })?.moment).toBe('saola');
-    expect(photographer.best({ saola: false, avalanche: 'escaped' })?.moment).toBe('escaped');
+    expect(photographer.best({ saola: true, avalanche: 'escaped', gate: false })?.moment).toBe('saola');
+    expect(photographer.best({ saola: false, avalanche: 'escaped', gate: false })?.moment).toBe('escaped');
   });
 
   it('has words for every moment in both languages', () => {
     for (const { snow } of [en, vi]) {
       const { moments } = snow.card;
-      expect(Object.keys(moments).sort()).toEqual(['buried', 'escaped', 'saola', 'treasure']);
+      expect(Object.keys(moments).sort()).toEqual(['buried', 'dragon', 'escaped', 'saola', 'treasure']);
       for (const words of Object.values(moments)) for (const metres of [null, '7']) expect(words(metres)).not.toMatch(/null|undefined/);
       expect(moments.escaped('7')).toContain('7 m');
     }

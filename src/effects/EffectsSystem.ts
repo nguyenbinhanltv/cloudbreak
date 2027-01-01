@@ -83,7 +83,7 @@ export class EffectsSystem {
       glints: new GlintSystem(180 + 720 * amount, u),
       flames: new FlameSystem(u),
       ground: new GroundDecals(path, u),
-      trails: new LightTrails(u, FEATURE_FLAGS.F16_VAPOUR ? 800 : 520),
+      trails: new LightTrails(u, FEATURE_FLAGS.F16_VAPOUR ? 912 : 632),
       skids: new SkidMarks(path, (900 + 1500 * amount) * (path.snowy ? 4 : 1), u),
       debris: this.speed.debris,
       eye: new Vector3(),
