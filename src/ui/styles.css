@@ -1117,6 +1117,8 @@
   .duel-note { margin-top: calc(6 * var(--k)); }
   .page-duel > .actions { bottom: max(calc(20 * var(--k)), var(--inset-b)); }
   .page-postcard > .actions { bottom: max(calc(20 * var(--k)), var(--inset-b)); width: 24%; }
+  /* As far as the title and the buttons, also between the bars that RUN puts beside the game. */
+  .postcard { max-width: min(62%, calc(76% - var(--edge-x) - var(--edge-r) - 20 * var(--k))); }
   .postcard-note { top: calc(var(--edge-y) + 60 * var(--k)); width: 24%; font-size: var(--t-small); }
   .album { top: calc(var(--edge-y) + 56 * var(--k)); gap: calc(6 * var(--k)); }
   .vn .album-page { height: calc(62 * var(--k)); min-height: 0; }
@@ -1144,6 +1146,10 @@
 @media (max-height: 335px) { .track-text { display: none; } }
 @media (max-height: 656px) and (max-width: 740px) {
   .vn .page-results > .actions > .btn { padding: 0 1.8vw; }
+  .page-results[data-hunt='1'] .result-facts { font-size: max(10px, calc(11 * var(--k))); white-space: nowrap; }
+  .page-results:has(.result-card button) .medals { gap: calc(7 * var(--k)); }
+  .page-results:has(.result-card button) .medal-time { gap: calc(4 * var(--k)); }
+  .page-results:has(.result-card button) .result-card { width: 14%; }
   .track-text, .standing-car { display: none; }
   .fact:last-child { flex-basis: 100%; }
   .row { grid-template-columns: calc(98 * var(--k)) minmax(0, 1fr); }

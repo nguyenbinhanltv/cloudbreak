@@ -39,4 +39,4 @@ export class BoardPanel {
 }
 
 const row = ({ rank, name, points, me }: BoardRow): HTMLElement =>
-  h('li', { 'data-me': me }, h('span', 'board-rank', formatInt(rank)), h('span', 'board-name', me ? t.you : name), h('b', null, formatInt(points)));
+  h('li', { 'data-me': me }, h('span', 'board-rank', formatInt(rank)), h('span', 'board-name', me ? t.you : name || t.snow.board.guest), h('b', null, formatInt(points)));

@@ -1,4 +1,4 @@
-import { constants, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { constants, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { assetManifest, hostOf } from '../vite.config';
@@ -28,6 +28,14 @@ function forRun(): Plugin {
     generateBundle: {
       order: 'post',
       handler(_, bundle) {
+        // The SDK may only be passed on together with its license.
+        const inside = new Set(Object.values(bundle).flatMap((file) => (file.type === 'chunk' ? file.moduleIds : [])).map((id) => /^.*\/run\/node_modules\/(?:@[^/]+\/)?[^/]+/.exec(id)?.[0]));
+        const licenses = [...inside].filter((folder) => folder !== undefined).map((folder) => {
+          const { name, version, license } = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as Record<string, string>;
+          const file = readdirSync(folder).find((entry) => /^licen[sc]e/i.test(entry));
+          return `${name} ${version}\n\n${file ? readFileSync(join(folder, file), 'utf8') : license}`;
+        });
+        if (licenses.length) this.emitFile({ type: 'asset', fileName: 'assets/RUN-SDK-LICENSE.txt', source: licenses.join('\n\n----\n\n') });
         const page = bundle['index.html'];
         if (page?.type !== 'asset') return;
         // The card that a pasted link shows is that of the site. RUN makes its own.
