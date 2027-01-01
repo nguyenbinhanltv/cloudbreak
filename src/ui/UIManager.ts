@@ -63,6 +63,8 @@ export interface UIActions {
   showWinner(vehicleId: string, paintHex: string, mine: boolean): void;
   /** Puts a hat on the roof of the player's car, or none. */
   wearHat(hat: HatId | null): void;
+  /** Whether the cloud of the dragon follows the player's car. */
+  showWake(on: boolean): void;
   /** Where the garage camera stands: car beside the menu, beside the car page's figures, alone, or with the trophy. */
   setGarage(pose: 'menu' | 'cars' | 'tune' | 'garage' | 'podium'): void;
   applySettings(settings: Settings): void;
@@ -91,6 +93,8 @@ export interface UIOptions {
   finds: Readonly<Record<string, number>>;
   hats: readonly HatId[];
   hat: () => HatId | null;
+  scales: readonly string[];
+  wake: () => boolean;
   setups: SetupStore;
   bestOfDay: (day: string) => number | null;
   logOfDay: (day: string) => DayLog;
@@ -202,6 +206,8 @@ export class UIManager {
       finds: o.finds,
       hats: o.hats,
       hat: o.hat,
+      scales: o.scales,
+      wake: o.wake,
       setups: o.setups,
       bestOfDay: o.bestOfDay,
       logOfDay: o.logOfDay,
@@ -490,7 +496,7 @@ export class UIManager {
     this.setHud(true);
     // The cards of the real catalogue are whole vehicle specifications.
     const car = this.catalog.vehicles.find((v) => v.id === this.selection.vehicleId) as Partial<VehicleSpec> | undefined;
-    this.hud.start(car?.tuning?.boost.need, mirror, new Set(Object.keys(this.shell.finds)), [...this.shell.hats]);
+    this.hud.start(car?.tuning?.boost.need, mirror, new Set(Object.keys(this.shell.finds)), [...this.shell.hats], [...this.shell.scales]);
     this.drift.restart();
     this.snow.restart();
     this.races++;

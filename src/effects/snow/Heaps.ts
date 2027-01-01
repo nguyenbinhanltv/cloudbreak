@@ -157,6 +157,19 @@ export class Heaps {
     }
   }
 
+  /** Only clods, thrown out of the snow at any place, beside the road as well. */
+  toss(x: number, y: number, z: number, wild: number): void {
+    for (let i = Math.round(6 + 9 * this.stage.amount); i > 0; i--) {
+      if (this.loose.length >= CLODS) this.loose.shift();
+      const turn = Math.random() * Math.PI * 2;
+      const push = (2 + Math.random() * 4) * wild;
+      this.loose.push({
+        at: new Vector3(x + Math.cos(turn) * wild, y + 0.3, z + Math.sin(turn) * wild), v: new Vector3(Math.cos(turn) * push, (3 + Math.random() * 5) * wild, Math.sin(turn) * push),
+        size: (0.08 + Math.random() ** 2 * 0.26) * wild, ground: y, spin: Math.random() * 9, age: 0,
+      });
+    }
+  }
+
   /** A car went through. `vx`, `vz`: its velocity. */
   burst(pile: Pile, vx: number, vz: number): void {
     this.scatter(pile.s, pile.d, vx, vz);

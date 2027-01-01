@@ -1,4 +1,4 @@
-import { clamp01, mix, Noise } from './core';
+import { clamp01, mix, Noise, Svf } from './core';
 import { air, bamboo, degree, gong, monochord, pluck, ring, room, soften, swell, warm } from './instruments';
 
 /**
@@ -442,6 +442,51 @@ export const SOUNDS = {
     air(out, fs, n, 0.1, 2.7, 0.7, (x) => 420 - 200 * x, 0.6, swell(0.2, 2.2), 'low');
     warm(out, 1.2);
     return room(out, fs, 0.3, 0.84);
+  },
+  /** The dragon: a voice as deep as a horn, with snow and breath in it, and the valley says it once more. */
+  roar: (fs, n) => {
+    const seconds = 3.2;
+    const out = sketch(fs, seconds + 0.6);
+    const throats = [[430, 2.2, 1], [880, 2.6, 0.8], [1750, 3, 0.4]].map(([hz, q, gain]) => ({ filter: new Svf(fs, hz, q), hz, q, gain }));
+    let [low, high, wild] = [0, 0, 0];
+    for (let i = 0; i < seconds * fs; i++) {
+      const x = i / (seconds * fs);
+      // It opens its mouth, holds, and lets the breath go.
+      const open = Math.min(1, x * 9) * (1 - clamp01((x - 0.55) / 0.45)) ** 1.6;
+      const bend = 1 + 0.55 * Math.sin(Math.PI * Math.min(1, x * 1.5)) - 0.3 * x;
+      wild += 0.004 * (n.white() - wild);
+      low += (62 * bend * (1 + 2.2 * wild)) / fs;
+      high += (93.4 * bend * (1 + 2.6 * wild)) / fs;
+      const flutter = 0.72 + 0.28 * Math.sin(2 * Math.PI * (23 + 9 * x) * x * seconds);
+      const voice = ((low % 1) * 2 - 1) * 0.8 + ((high % 1) * 2 - 1) * 0.5 + 0.5 * n.white();
+      let sum = 0.35 * voice;
+      for (const { filter, hz, q, gain } of throats) {
+        filter.set(hz * (0.7 + 0.5 * open), q).step(voice);
+        sum += gain * filter.band;
+      }
+      out[i] += open * flutter * sum;
+    }
+    ring(out, fs, 0.02, 58, 0.7, 1.1, { to: 41, glide: 0.5, attack: 0.05 });
+    air(out, fs, n, 0, seconds, 0.9, (x) => 700 + 900 * Math.sin(Math.PI * Math.min(1, x * 1.3)), 0.6, swell(0.2, 2));
+    warm(out, 1.5);
+    return room(out, fs, 0.34, 0.86);
+  },
+  /** A long back goes through the snow beside the road. */
+  delve: (fs, n) => {
+    const out = snowfall(fs, n, 2.6, 0.7, 0.3);
+    for (const [t, g] of [[0.1, 1], [0.95, 0.7], [1.7, 0.45]] as const) air(out, fs, n, t, 0.75, 1.3 * g, (x) => 500 + 900 * Math.sin(Math.PI * x), 0.7, swell(0.35, 1.8));
+    ring(out, fs, 0.05, 66, 0.5, 0.7, { to: 48, glide: 0.4, attack: 0.08 });
+    return room(out, fs, 0.2, 0.74);
+  },
+  /** A scale of ice: glass that is struck, and the strings of the zither answer. */
+  scale: (fs, n) => {
+    const out = sketch(fs, 2.4);
+    for (const [t, k] of [[0, 13], [0.09, 15], [0.18, 18], [0.3, 20], [0.44, 23]] as const) {
+      for (const [ratio, level, life] of [[1, 0.42, 0.5], [2.76, 0.2, 0.26], [5.4, 0.1, 0.12]] as const) ring(out, fs, t, degree(k) * ratio, life, level, { attack: 0.002 });
+      pluck(out, fs, n, t, degree(k - 5), 1.4, 0.2, { bright: 0.6 });
+    }
+    gong(out, fs, n, 0.44, degree(8), 1.6, 0.24);
+    return room(out, fs, 0.3, 0.82);
   },
   slide: (fs, n) => {
     const out = snowfall(fs, n, 1.9, 0.6, 0.16);

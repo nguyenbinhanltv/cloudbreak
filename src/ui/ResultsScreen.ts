@@ -1,14 +1,15 @@
 import type { HuntResults, PaintCard, RaceResults, TrackCard } from '../core/types';
 import { say, t } from '../i18n';
+import { SCALES } from '../racing/dragon';
 import { findOfDay, meetings, SAOLA_PAGE } from '../racing/finds';
 import { HUNT_MEDALS, secondsToNewSnow } from '../racing/SnowHunt';
 import { kindOfDay } from '../racing/snowKinds';
 import { pointsOf } from '../racing/Championship';
 import { button } from './controls';
-import { fill, h, named, type Child } from './dom';
+import { fill, h, named, svg, type Child } from './dom';
 import { duelOf, inviteButton } from './invite';
 import { wordsOf } from './postcard';
-import { findPicture } from './findIcons';
+import { findPicture, SCALE } from './findIcons';
 import { formatDecimal, formatDelta, formatInt, formatTime, titleCase } from './format';
 import { albumCount } from './AlbumScreen';
 import { BoardPanel } from './BoardPanel';
@@ -222,6 +223,8 @@ export class ResultsScreen implements Screen {
       h('p', 'found-title', list.length ? text.found : text.nothing),
       h('div', 'found-list', paint && paint.saola === met && h('span', { class: 'found-item', 'data-fresh': true }, paintDrop(paint), h('span', null, t.snow.results.newPaint(say(paint.name))), h('b', null, t.snow.fresher)), ...list.map((id) => h('span', { class: 'found-item', 'data-fresh': fresh.has(id) },
         findPicture(id), h('span', null, t.finds[id].name), fresh.has(id) && h('b', null, t.snow.fresher))),
+        hunt.scales && (hunt.scale || (!hunt.scales.today && hunt.scales.count < SCALES)) && h('span', { class: 'found-item', 'data-fresh': hunt.scales.fresh, 'data-missing': !hunt.scale }, svg(SCALE),
+          h('span', null, hunt.scale ? t.snow.dragon.scale(hunt.scales.count, SCALES) : t.snow.dragon.missing), hunt.scales.fresh && h('b', null, t.snow.fresher)),
         left && h('span', { class: 'found-item', 'data-missing': true }, findPicture(special), h('span', null, t.snow.onlyToday))),
       this.board.el);
     if (this.shell.board && today?.board) void this.board.show(today.board);

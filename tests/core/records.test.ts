@@ -276,6 +276,33 @@ describe('what the snow has given back', () => {
     expect([odd.hats, odd.hat]).toEqual([['cone'], null]);
   });
 
+  it('keeps one scale of the dragon a day, seven at most, and whether its cloud follows the car', () => {
+    const store = memory();
+    const save = new SaveData(store);
+    expect([save.scales, save.wake]).toEqual([[], true]);
+    expect(save.keepScale('2027-01-03')).toBe(true);
+    expect(save.keepScale('2027-01-03')).toBe(false);
+    save.store();
+    expect(new SaveData(store).scales).toEqual(['2027-01-03']);
+    // Two tabs, each with a day of its own.
+    const other = new SaveData(store);
+    other.keepScale('2027-01-04');
+    other.store();
+    save.keepScale('2027-01-05');
+    save.trail(false);
+    expect([[...save.scales].sort(), save.wake]).toEqual([['2027-01-03', '2027-01-04', '2027-01-05'], false]);
+    expect([new SaveData(store).scales.length, new SaveData(store).wake]).toEqual([3, false]);
+    for (let day = 10; day < 20; day++) save.keepScale(`2027-01-${day}`);
+    save.store();
+    expect(new SaveData(store).scales).toHaveLength(7);
+    expect(save.keepScale('2027-02-01')).toBe(false);
+    // Saves from before there were scales, and broken ones.
+    const old = new SaveData(memory('{"hats":["cone"],"hat":"cone"}'));
+    expect([old.scales, old.wake, old.hat]).toEqual([[], true, 'cone']);
+    const odd = new SaveData(memory('{"scales":["2027-01-03",5,"never","2027-01-03"],"wake":"yes"}'));
+    expect([odd.scales, odd.wake]).toEqual([['2027-01-03'], true]);
+  });
+
   it('is not lost to a second tab, an old save or a broken one', () => {
     const store = memory();
     const one = new SaveData(store);

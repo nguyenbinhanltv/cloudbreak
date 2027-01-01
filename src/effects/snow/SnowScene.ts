@@ -6,6 +6,8 @@ import type { GhostRun } from '../../racing/Ghost';
 import { BestTracks } from './BestTracks';
 import { Blossom } from './Blossom';
 import { Coat } from './Coat';
+import type { Dragon } from './Dragon';
+import { DragonShow } from './DragonShow';
 import { Front } from './Front';
 import { Heaps } from './Heaps';
 import { Omen } from './Omen';
@@ -28,6 +30,7 @@ export class SnowScene {
   private readonly coat: Coat;
   private readonly saola = new Saola();
   private readonly bird: Pheasant;
+  private readonly dragon: DragonShow;
   readonly best: BestTracks;
   /** Only made in the week of Tết. */
   private blossom: Blossom | null = null;
@@ -42,8 +45,9 @@ export class SnowScene {
     scene: Scene,
     private readonly path: RoadPath,
     private readonly stage: SnowStage,
-    private readonly detail: { heaps: number },
+    private readonly detail: { heaps: number; mirror: boolean },
     private readonly heightAt: (x: number, z: number) => number,
+    dragon: Dragon | null,
   ) {
     this.group.name = 'snow-secrets';
     this.heaps = new Heaps(path, stage, detail.heaps);
@@ -54,8 +58,9 @@ export class SnowScene {
     this.front = new Front(path, stage);
     this.omen = new Omen(path, stage, Math.round(22 + 26 * stage.amount), heightAt);
     this.bird = new Pheasant(path, this.heaps, stage);
+    this.dragon = new DragonShow(path, stage, this.heaps, dragon, heightAt, detail.mirror);
     this.best = new BestTracks(path, stage.uniforms);
-    this.group.add(this.best.mesh, this.bird.group, this.heaps.group, this.slides.group, this.prints.group, this.front.mesh, this.omen.mesh, this.man.root, this.saola.root);
+    this.group.add(this.best.mesh, this.bird.group, this.dragon.group, this.heaps.group, this.slides.group, this.prints.group, this.front.mesh, this.omen.mesh, this.man.root, this.saola.root);
     scene.add(this.group);
   }
 
@@ -73,6 +78,7 @@ export class SnowScene {
     this.man.start(hunt, car?.roof ?? null);
     this.best.start(hunt && best);
     this.bird.start(hunt?.flight ?? null, hunt?.kind === 'night' ? 2.4 : 1);
+    this.dragon.start(hunt?.dragon ?? null, hunt?.kind === 'night' ? 1 : hunt?.kind === 'dusk' ? 0.4 : 0);
     this.coat.start(hunt && car ? car.snow : null);
     this.omen.start(hunt?.kind === 'night');
     if (hunt?.tet && !this.blossom) this.group.add((this.blossom = new Blossom(this.path, this.stage, this.detail.heaps, this.heightAt)).group);
@@ -131,6 +137,7 @@ export class SnowScene {
     if (hunt.tet) this.blossom?.update(s);
     this.man.update(dt, player);
     this.bird.update(dt, player);
+    this.dragon.update(dt, hunt.avalanche.s, player);
     this.best.update(s);
     this.coat.update(dt, player);
     this.saola.update(dt, player.position);
@@ -161,14 +168,14 @@ export class SnowScene {
   /** Everything once in front of the camera, so that no shader is made and no buffer sent for the first time during the run. */
   showAll(at: Vector3): void {
     if (!this.hunt) return;
-    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.bird]) part.showAll(at);
+    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.bird, this.dragon]) part.showAll(at);
     this.best.showAll();
     this.blossom?.showAll(at);
     this.saola.place(at.x, at.y, at.z, 0);
   }
 
   dispose(): void {
-    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.saola, this.bird, this.best]) part.dispose();
+    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.saola, this.bird, this.dragon, this.best]) part.dispose();
     this.blossom?.dispose();
     this.group.removeFromParent();
   }

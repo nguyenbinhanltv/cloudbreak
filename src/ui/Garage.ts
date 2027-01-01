@@ -1,12 +1,13 @@
 import type { PaintCard, VehicleCard } from '../core/types';
 import { FEATURE_FLAGS } from '../features/flags';
 import { say, t } from '../i18n';
+import { SCALES } from '../racing/dragon';
 import { meetings, paintOpen } from '../racing/finds';
 import { HATS, type HatId } from '../racing/hats';
 import { chooseCar, compare, STATS } from './cars';
 import { button, heading, optionButton, RadioGroup } from './controls';
 import { fill, h, named, svg } from './dom';
-import { HOOF } from './findIcons';
+import { HOOF, SCALE } from './findIcons';
 import { titleCase } from './format';
 import { hatIcon } from './hatIcons';
 import { paintOf, vehicleOf } from './MainMenu';
@@ -152,6 +153,34 @@ class HatPicker {
   }
 }
 
+/** The cloud of the dragon behind the car: one switch that holds the scales that make it. Not there before the first one. */
+class CloudSwitch {
+  readonly el = h('div', 'hats');
+  private readonly name = h('span', 'paint-name');
+
+  constructor(private readonly shell: Shell) {}
+
+  show(): void {
+    const { scales, actions } = this.shell;
+    this.el.hidden = scales.length === 0;
+    if (this.el.hidden) return;
+    const { dragon } = t.snow;
+    const all = Array.from({ length: SCALES }, (_, i) => h('i', { class: 'scale-mark', 'data-missing': i >= scales.length }, svg(SCALE)));
+    const box = h('button', { type: 'button', class: 'scale-switch', role: 'switch', 'aria-label': dragon.wake, 'data-sound': 'select' }, ...all);
+    const tell = (): void => {
+      const on = this.shell.wake();
+      box.setAttribute('aria-checked', String(on));
+      this.name.textContent = on ? dragon.on : dragon.off;
+    };
+    box.addEventListener('click', () => {
+      actions.showWake(!this.shell.wake());
+      tell();
+    });
+    tell();
+    fill(this.el, h('p', 'paint-label', `${dragon.wake} ${scales.length}/${SCALES}`, this.name), box);
+  }
+}
+
 /** Bars and figures of a car. Next to the car that was shown before, every line says what was won or lost. */
 class StatTable {
   readonly el: HTMLElement;
@@ -259,16 +288,18 @@ export class GarageScreen implements Screen {
   private readonly cars: CarPicker;
   private readonly paints: PaintPicker;
   private readonly hats: HatPicker;
+  private readonly cloud: CloudSwitch;
 
   constructor(private readonly shell: Shell) {
     this.cars = new CarPicker(shell, () => this.show());
     this.paints = new PaintPicker(shell);
     this.hats = new HatPicker(shell);
+    this.cloud = new CloudSwitch(shell);
     this.el = h('section', { class: 'page page-garage', 'aria-label': t.cars.garage },
       heading(t.cars.garage, () => shell.back(), tuneButton(shell)),
       h('footer', 'garage-foot',
         h('div', 'garage-car', this.cars.el, h('div', { class: 'car-card', 'aria-live': 'polite' }, this.name, this.tagline)),
-        h('div', 'garage-looks', this.hats.el, this.paints.el)),
+        h('div', 'garage-looks', this.hats.el, this.cloud.el, this.paints.el)),
     );
   }
 
@@ -279,6 +310,7 @@ export class GarageScreen implements Screen {
   opened(): void {
     this.shell.actions.setGarage('garage');
     this.hats.show();
+    this.cloud.show();
     this.show();
   }
 

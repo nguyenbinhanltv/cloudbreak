@@ -4,6 +4,7 @@ import type { GraphicsPreset } from '../config/GraphicsConfig';
 import type { EventSink, GameEventMap, GameEventName, Settings } from '../core/types';
 import type { EffectsFrame, EffectsSystem } from '../effects/EffectsSystem';
 import type { GhostRun } from '../racing/Ghost';
+import type { Dragon } from '../effects/snow/Dragon';
 import type { RaceManager } from '../racing/RaceManager';
 import type { RoadPath } from '../world/RoadPath';
 import { BackfireFlames } from './feedback/BackfireFlames';
@@ -12,6 +13,7 @@ import { FEATURE_FLAGS } from './flags';
 import { TimeTrial } from './ghost/TimeTrial';
 import { LineRibbon } from './racing-line/LineRibbon';
 import { TowLook } from './slipstream/TowLook';
+import { DragonCloud } from './spectacle/DragonCloud';
 import { FinishPaper } from './spectacle/FinishPaper';
 import { LightShafts } from './spectacle/LightShafts';
 import { LimitBreak } from './spectacle/LimitBreak';
@@ -31,6 +33,8 @@ export interface Place {
   quality: GraphicsPreset;
   /** Strength of a car's headlights at a station, 0 when they are off. */
   beams(s: number): number;
+  /** A dragon that is as long as a car. Null when its model does not arrive. */
+  youngDragon(): Promise<Dragon | null>;
   /** For what only the picture knows and the ears should hear. */
   events: EventSink;
 }
@@ -66,6 +70,7 @@ export class SessionFeatures {
       this.add(() => new RoadFeel(place));
       this.add(() => new BackfireFlames(place));
     }
+    this.add(() => new DragonCloud(place));
     // The great moments cost a little each, and the lowest quality is for those who have nothing to spare.
     if (place.quality.level === 'low') return;
     if (FEATURE_FLAGS.F13_TEAR_CLOUDS) this.add(() => new TornClouds(place));

@@ -95,6 +95,8 @@ export class Game {
   private readonly audio = new AudioManager({ light: () => this.renderer.quality.level === 'low' });
   private readonly catalog: GameCatalog;
   private readonly raw = createRawInput();
+  /** The run that is going on has brought a scale that was not there. */
+  private newScale = false;
   /** What the player has set up in the garage, car by car. */
   private readonly setups = new SetupStore(storage());
   private garage!: GarageScene;
@@ -158,6 +160,13 @@ export class Game {
       this.carFeel?.onEvent(name, payload, me);
     });
     this.events.on('snow:man', ({ phase, hat }) => phase === 'worn' && save.keepHat(hat));
+    this.events.on('snow:dragon', ({ phase }) => {
+      const race = this.session?.race;
+      if (phase !== 'scale' || !race) return;
+      this.newScale = save.keepScale(dayOf(new Date()));
+      // It follows the car at once.
+      if (this.newScale && save.wake) race.config.wake = save.scales.length;
+    });
     this.events.on('snow:saola', ({ phase }) => {
       if (phase === 'met' && !motion.reduced) this.wonder = FLOW.wonder;
     });
@@ -189,6 +198,8 @@ export class Game {
       finds: save.finds,
       hats: save.hats,
       hat: () => save.hat,
+      scales: save.scales,
+      wake: () => save.wake,
       setups: this.setups,
       bestOfDay: (day) => save.bestOf(day),
       logOfDay: (day) => save.logOf(day),
@@ -214,6 +225,7 @@ export class Game {
           save.wear(hat);
           void this.garage.wear(save.hat, true);
         },
+        showWake: (on) => save.trail(on),
         setGarage: (pose) => this.garage.setPose(pose),
         applySettings: (settings) => this.applySettings(settings),
         photoMode: (on) => this.setPhoto(on),
@@ -397,8 +409,8 @@ export class Game {
   }
 
   /** What the player's car brings from the garage. */
-  private own(car: string): Pick<RaceConfig, 'hat' | 'setup'> {
-    return { hat: this.save.hat, ...(FEATURE_FLAGS.F07_SETUP && { setup: this.setups.of(car) }) };
+  private own(car: string): Pick<RaceConfig, 'hat' | 'wake' | 'setup'> {
+    return { hat: this.save.hat, wake: this.save.wake ? this.save.scales.length : 0, ...(FEATURE_FLAGS.F07_SETUP && { setup: this.setups.of(car) }) };
   }
 
   private async enter(request: RaceConfig): Promise<void> {
@@ -601,6 +613,7 @@ export class Game {
       hunt.special = findOfDay(daily);
       hunt.hat = hatOfDay(daily);
     }
+    this.newScale = false;
     if (hunt) hunt.snapshot.goal = this.config.duel?.points ?? null;
     this.hudHidden = false;
     this.loop.timeScale = 1;
@@ -744,13 +757,15 @@ export class Game {
       hunt.duel = config.duel?.points;
       hunt.card = this.session!.postcard(hunt);
       hunt.fresh = this.save.collect(hunt.saola ? [...hunt.finds, SAOLA_PAGE] : hunt.finds);
+      const { scales } = this.save;
+      hunt.scales = { count: scales.length, today: scales.includes(dayOf(new Date())), fresh: this.newScale };
       if (config.daily) {
         const before = this.save.logOf(config.daily);
         const log = this.save.playDay(config.daily, tasksOfDay(config.daily).filter((task) => taskDone(task, hunt)).map(taskKey));
         hunt.today = { day: config.daily, before, log, best: this.save.submitDay(config.daily, hunt.points, ghost ? { vehicleId: config.vehicleId, ghost, marks: [...hunt.marks] } : undefined), board: this.enlist(config.daily, hunt, run.time) };
       }
     }
-    host.note('race_finish', { mode: config.mode, track: config.trackId, seconds: Math.round(run.time), ...(hunt && { points: hunt.points, saola: hunt.saola ? 1 : 0, avalanche: hunt.avalanche }) });
+    host.note('race_finish', { mode: config.mode, track: config.trackId, seconds: Math.round(run.time), ...(hunt && { points: hunt.points, saola: hunt.saola ? 1 : 0, avalanche: hunt.avalanche, gate: hunt.gate ? 1 : 0, scale: hunt.scale ? 1 : 0 }) });
     this.ui.hideHUD();
     this.ui.showResults(results);
   }
@@ -951,6 +966,7 @@ function touchOf<K extends GameEventName>(name: K, payload: GameEventMap[K], me:
     case 'snow:slide': return event.payload.phase === 'hit' ? 'medium' : null;
     case 'snow:bird': return event.payload.phase === 'feather' ? 'light' : event.payload.phase === 'followed' ? 'success' : null;
     case 'snow:task': return 'success';
+    case 'snow:dragon': return ({ swims: 'light', leaps: 'medium', gate: 'success', missed: null, leaves: 'heavy', scale: 'success' } as const)[event.payload.phase];
     case 'snow:saola': return event.payload.phase === 'met' ? 'success' : null;
     case 'collision': return event.payload.vehicle === me && event.payload.impact > 4 ? (event.payload.impact > 9 ? 'heavy' : 'medium') : null;
     case 'land': return FEATURE_FLAGS.F10_FEEDBACK && event.payload.vehicle === me && event.payload.impact > 3 ? (event.payload.impact > 7 ? 'heavy' : 'medium') : null;

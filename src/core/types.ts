@@ -152,6 +152,8 @@ export interface GameEventMap {
   /** The silver pheasant, and the feathers it loses. */
   'snow:bird': { phase: 'rises' | 'feather' | 'followed' | 'left'; caught: number; of: number; points: number; s: number; d: number };
   'snow:saola': { phase: 'glimpse' | 'met'; points: number };
+  /** What sleeps under the snow: it comes up beside the road, leaps over it, the car was under it in time or not, it flies off, its scale is caught. */
+  'snow:dragon': { phase: 'swims' | 'leaps' | 'gate' | 'missed' | 'leaves' | 'scale'; points: number; s: number; d: number };
 }
 
 export type GameEventName = keyof GameEventMap;
@@ -171,6 +173,8 @@ export interface RaceConfig {
   paintId: string;
   /** On the roof of the player's car. */
   hat?: HatId | null;
+  /** How many scales of the dragon make the cloud that follows the player's car, 0 for none. */
+  wake?: number;
   /** What the player has set up in the garage. */
   setup?: CarSetup;
   difficulty: Difficulty;
@@ -241,6 +245,8 @@ export interface HuntSnapshot {
   lead: number | null;
   /** Points of a friend to get past, null without one. */
   goal: number | null;
+  /** The dragon is in the air over the road, and the car not yet under it: nothing else is to be read now. */
+  leaps: boolean;
   /** Metres to the next heap of a kind that shows what it is, and to the next trail; Infinity while none is in sight. */
   ahead: Record<'gift' | 'rock' | 'ice' | 'trail', number>;
 }
@@ -267,6 +273,9 @@ export interface HuntResults {
   /** Metres. */
   closest: number | null;
   saola: boolean;
+  /** Driven under the dragon, and caught what it left. */
+  gate: boolean;
+  scale: boolean;
   multiplier: number;
   /** Ids from src/racing/finds.ts, each one once. */
   finds: readonly string[];
@@ -274,6 +283,8 @@ export interface HuntResults {
   marks: readonly number[];
   /** Those among them that the album did not have yet. */
   fresh?: readonly string[];
+  /** The scales of the dragon in the garage by now, and whether this run has brought one. */
+  scales?: { count: number; today: boolean; fresh: boolean };
   /** The points of the friend who sent this snow. */
   duel?: number;
   /** The best moment of the run, for a postcard. */
@@ -284,7 +295,7 @@ export interface HuntResults {
 
 /** A picture taken while driving. */
 export interface Postcard {
-  moment: 'saola' | 'escaped' | 'treasure' | 'buried';
+  moment: 'saola' | 'dragon' | 'escaped' | 'treasure' | 'buried';
   picture: HTMLCanvasElement;
 }
 

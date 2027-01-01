@@ -227,7 +227,7 @@ for (const who of Object.keys(PLAYERS) as Who[]) {
     `| time ${at((r) => r.time).toFixed(1)} s | pace ${at((r) => r.pace).toFixed(2)}`,
   );
   console.log(
-    `  opened ${at((r) => r.opened)}/${runs[0].heaps}, trails ${mean((r) => r.trails).toFixed(1)}/6, saola ${share((r) => r.saola)}, snowman ${share((r) => r.man)}, best x${at((r) => r.multiplier)}, x4 or more ${Math.round(100 * mean((r) => r.high))}% of the time`,
+    `  opened ${at((r) => r.opened)}/${runs[0].heaps}, trails ${mean((r) => r.trails).toFixed(1)}/6, saola ${share((r) => r.saola)}, snowman ${share((r) => r.man)}, gate ${share((r) => r.gate)}, scale ${share((r) => r.scale)}, best x${at((r) => r.multiplier)}, x4 or more ${Math.round(100 * mean((r) => r.high))}% of the time`,
     `| chain cut by ${(['stone', 'ice', 'wall', 'slide'] as const).map((k) => `${k} ${mean((r) => r.cut[k]).toFixed(1)}`).join(', ')}`,
   );
   console.log(`  first slide after ${at((r) => r.early).toFixed(1)} s, early ones hit ${Math.round((100 * mean((r) => r.cut.early)) / mean((r) => r.stirs))}%`);

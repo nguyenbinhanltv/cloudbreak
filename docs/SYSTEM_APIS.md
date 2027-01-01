@@ -88,6 +88,18 @@ take the same run, so they come and go together; the postcard leaves both out.
 to brake for. The rules read it (`SnowHunt.chase`), `effects/snow/Pheasant.ts` draws it. A change to that way changes everybody's snow: count `RULES` up and make
 the table of hard tasks anew (`tools/snow-hunt.ts hard`).
 
+### The dragon under the snow
+
+`DragonRun` (`src/racing/dragon.ts`) says what it does: two swims beside the road, a leap over Heaven's Gate that is a gate to drive through, the head in the
+avalanche, the flight away. Each is a `Course`, a curve that stands still in the world while the body runs along it by metres, so the picture and the rules can
+never disagree. At the gate it flies faster or slower to be over the road when the car comes, at any speed from a walk to the fastest car. It reads nothing but
+the car: the snow of a day stays as it was, and only its points made `RULES` go up. `SnowHunt.stir` counts them, `effects/snow/DragonShow.ts` draws them with
+`Dragon`, whose body is bent along forty points in the vertex shader (three draw calls, 42,000 triangles, one more pass for its shadow). The model is fetched
+with the race, for four seconds at most; without it the race is the same, only nobody is seen.
+
+`SaveData.scales` holds the days that brought a scale of ice, seven at most, and `SaveData.wake` whether their cloud follows the car (`RaceConfig.wake`, on
+every road and every level of quality). `features/spectacle/DragonCloud.ts` draws it, and with all seven a second `Dragon` of the length of a car.
+
 ## Car model — `src/vehicle/VehicleModel.ts`
 
 ```ts

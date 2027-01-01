@@ -59,7 +59,7 @@ describe('the link of a challenge', () => {
 
   it('says so when it was made with other rules', () => {
     expect(read(writeDuel({ day: '2027-01-05' }, 500, null, RULES + 1))).toEqual({ points: 500, marks: null, snow: null });
-    // Restless days have a second avalanche since rules 4. All other snow is what it was.
+    // Restless days have a second avalanche since rules 4, and since rules 6 a dragon brings points. All other snow is what it was.
     expect(kindOfDay('2027-01-04')).toBe('restless');
     for (const [snow, stays] of [[{ day: '2027-01-04' }, false], [{ day: '2027-01-05' }, true], [{ draw: 5, kind: 'restless' }, false], [{ draw: 5, kind: 'night' }, true]] as const) {
       expect(read(writeDuel(snow, 500, null, 3))!.snow).toEqual(stays ? snow : null);
@@ -82,6 +82,6 @@ describe('the link of a challenge', () => {
       POINTS, MOST, TRAILS_NEEDED, AVALANCHE, LUNGE, NARROW, SAOLA, SECOND,
     ], (_, value) => (typeof value === 'number' ? Number(value.toFixed(2)) : value));
     const mark = [...text].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0;
-    expect([RULES, mark], 'the snow or its points have changed: raise RULES in src/racing/duel.ts by one and write the new mark here').toEqual([5, 989166605]);
+    expect([RULES, mark], 'the snow or its points have changed: raise RULES in src/racing/duel.ts by one and write the new mark here').toEqual([6, 2320100428]);
   });
 });

@@ -1,9 +1,10 @@
-import type { EventSink, HuntResults, HuntSnapshot, PileKind } from '../core/types';
+import type { EventSink, GameEventMap, HuntResults, HuntSnapshot, PileKind } from '../core/types';
 import type { Vehicle } from '../vehicle/Vehicle';
 import { createRandom } from '../world/road/noise';
 import { HATS, type HatId } from './hats';
 import type { RoadPath } from '../world/RoadPath';
 import { taskDone, type DayTask } from './dayTasks';
+import { DragonRun } from './dragon';
 import { FINDS, type FindId } from './finds';
 import { BIRD, flightOf, type Flight } from './pheasant';
 import type { SnowKind } from './snowKinds';
@@ -75,7 +76,7 @@ export interface Reach {
 }
 
 /** What things are worth. */
-export const POINTS = { gift: 100, boost: 50, gold: 400, man: 300, trail: 150, dodge: 100, escape: 500, close: 250, again: 200, closeAgain: 100, saola: 1000, feather: 50, bird: 200 } as const;
+export const POINTS = { gift: 100, boost: 50, gold: 400, man: 300, trail: 150, dodge: 100, escape: 500, close: 250, again: 200, closeAgain: 100, saola: 1000, feather: 50, bird: 200, gate: 500, scale: 250 } as const;
 /** Medals of this mode. */
 export const HUNT_MEDALS = { gold: 16000, silver: 10000, bronze: 5000 } as const;
 export const MEDALS = ['bronze', 'silver', 'gold'] as const;
@@ -163,6 +164,8 @@ export function secondsToNewSnow(now: Date): number {
 /** The number that brings the snow of a day. */
 export const drawOfDay = (day: string): number => [...`snow ${day}`].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619), 2166136261) >>> 0;
 
+/** Boost energy for driving through the gate. */
+const BREATH = 60;
 /** Half the width of the car plus what of a heap still counts. */
 const REACH = 1.62;
 /** Metres of road between two marks at which the points are written down and compared. */
@@ -305,6 +308,8 @@ export class SnowHunt {
   /** The silver pheasant, which shows the way through the quietest part of the pass. */
   readonly flight: Flight;
   bird: 'hidden' | 'flies' | 'gone' = 'hidden';
+  /** What sleeps under the snow. */
+  readonly dragon: DragonRun;
   /** What he wears. */
   hat: HatId = HATS[0];
   readonly avalanche: Avalanche = { phase: 'asleep', s: 0, speed: 0 };
@@ -315,7 +320,7 @@ export class SnowHunt {
   private omens = 0;
   /** What the presents were, in the order in which they were found. */
   readonly finds: FindId[] = [];
-  readonly snapshot: HuntSnapshot = { ahead: { gift: Infinity, rock: Infinity, ice: Infinity, trail: Infinity }, points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: 0, lead: null, goal: null, gap: null, fled: null, danger: 0, buried: false, dug: 0 };
+  readonly snapshot: HuntSnapshot = { ahead: { gift: Infinity, rock: Infinity, ice: Infinity, trail: Infinity }, points: 0, multiplier: 1, chain: 0, trails: 0, needed: TRAILS_NEEDED, left: 0, lead: null, goal: null, gap: null, fled: null, danger: 0, buried: false, dug: 0, leaps: false };
   /** Whether the saola waits at the end, once that is certain. */
   saola: 'unknown' | 'waits' | 'gone' | 'met' = 'unknown';
 
@@ -381,6 +386,7 @@ export class SnowHunt {
     this.trails = trails;
     this.slides = slides;
     this.flight = flightOf(piles, trails);
+    this.dragon = new DragonRun(path, AVALANCHE.ends);
     this.runs = kind === 'restless' ? [AVALANCHE, SECOND] : [AVALANCHE];
   }
 
@@ -405,6 +411,7 @@ export class SnowHunt {
     this.foretell(s);
     this.wake(dt, s, speed);
     this.slideOver(dt, s, d, speed);
+    this.stir(dt, s, d, speed);
     this.lookForSaola(s);
     this.lookAhead(s);
     this.compare(s);
@@ -595,6 +602,28 @@ export class SnowHunt {
     events.emit('snow:bird', { phase: stayed ? 'followed' : 'left', caught: this.caught, of: feathers.length, points: stayed ? POINTS.bird : 0, s: to, d: this.flight.at(to) });
   }
 
+  // ------------------------------------------------------------------------------------------------ the dragon
+
+  private stir(dt: number, s: number, d: number, speed: number): void {
+    const { dragon, avalanche, car, events, snapshot } = this;
+    const front = s + car.physics.halfLength;
+    const news = dragon.update(dt, s, front, speed, this.turn === 0 && avalanche.phase === 'chasing');
+    const tell = (phase: GameEventMap['snow:dragon']['phase'], points = 0): void => events.emit('snow:dragon', { phase, points, s, d });
+    snapshot.leaps = dragon.act === 'leaps' && dragon.passed === null;
+    if (news) {
+      // Worth the same for everybody, as with the saola: the chain does not count here.
+      const points = news === 'gate' ? POINTS.gate : 0;
+      snapshot.points += points;
+      // Its breath is in the car.
+      if (points) car.addEnergy(BREATH);
+      tell(news, points);
+    }
+    if (dragon.reach(dt, this.time, front, d)) {
+      snapshot.points += POINTS.scale;
+      tell('scale', POINTS.scale);
+    }
+  }
+
   /** 0..1 how much the ground shakes because a slide on the way up has just let go. */
   get tremor(): number {
     let most = 0;
@@ -667,6 +696,10 @@ export class SnowHunt {
         const close = this.near < NARROW;
         const points = this.earn(this.turn ? POINTS.again + (close ? POINTS.closeAgain : 0) : POINTS.escape + (close ? POINTS.close : 0));
         events.emit('snow:avalanche', { phase: close ? 'close' : 'escaped', gap: this.near, points });
+        if (this.turn === 0) {
+          this.dragon.leave(a.s, speed);
+          events.emit('snow:dragon', { phase: 'leaves', points: 0, s, d: car.physics.d });
+        }
       } else if (left <= 0) {
         a.phase = 'buried';
         this.wasBuried = snapshot.buried = true;
@@ -780,7 +813,7 @@ export class SnowHunt {
       opened: this.opened, heaps: this.piles.filter((p) => p.kind !== 'rock' && p.kind !== 'ice').length, stones: this.stones,
       treasures: this.treasures, trails: this.snapshot.trails, laid: this.trails.length, dodged: this.dodged, slides: this.slides.length,
       avalanche: this.wasBuried ? 'buried' : this.escapes ? 'escaped' : 'none', escapes: this.escapes, closest: Number.isFinite(this.closest) ? Math.max(0, this.closest) : null,
-      saola: this.saola === 'met', multiplier: this.bestMultiplier, finds: [...new Set(this.finds)], marks: [...this.marks],
+      saola: this.saola === 'met', gate: this.dragon.passed === true, scale: this.dragon.scale.caught >= 0, multiplier: this.bestMultiplier, finds: [...new Set(this.finds)], marks: [...this.marks],
     };
   }
 }

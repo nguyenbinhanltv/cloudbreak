@@ -56,7 +56,7 @@ export class SnowLesson {
   update(s: RaceSnapshot, dt: number): SnowThing | null {
     const { hunt } = s;
     // Nobody reads with an avalanche behind them.
-    const calm = hunt && s.phase === 'racing' && !s.wrongWay && hunt.gap === null && !hunt.buried;
+    const calm = hunt && s.phase === 'racing' && !s.wrongWay && hunt.gap === null && hunt.fled === null && !hunt.buried && !hunt.leaps;
     this.clock += dt;
     if (this.line) {
       if (calm && this.clock < STAY) return this.line;

@@ -50,7 +50,7 @@ function stage(level: keyof typeof GRAPHICS = 'high') {
   const effects = { gust: 0, shared: { puffs, glints, flames: {}, trails, debris, shells, uniforms, amount: 1 } };
   const events = new EventBus();
   const place: Place = {
-    scene, path, camera: new PerspectiveCamera(), chase: chase as unknown as ChaseCamera, quality: GRAPHICS[level], events, beams: () => 0, effects: effects as unknown as EffectsSystem,
+    scene, path, camera: new PerspectiveCamera(), chase: chase as unknown as ChaseCamera, quality: GRAPHICS[level], events, beams: () => 0, youngDragon: async () => null, effects: effects as unknown as EffectsSystem,
   };
   const cars = [0, 1, 2].map((id) => Object.assign(restingTelemetry(VEHICLES[id]), { id, isPlayer: id === 0, speed: 50, grounded: true }));
   const at = new Vector3();
@@ -262,7 +262,8 @@ describe('the switches', () => {
   const GREAT = ['F13_TEAR_CLOUDS', 'F14_LIMIT_BREAK', 'F16_VAPOUR', 'F17_LIGHT_SHAFTS', 'F18_SKID_PLATE', 'F19_FINISH', 'F20_NEAR_MISS'] as const;
   const names = (level: keyof typeof GRAPHICS): string[] => {
     const features = new SessionFeatures(stage(level).place, DEFAULT_SETTINGS);
-    return (features as unknown as { list: object[] }).list.map((f) => f.constructor.name);
+    // The cloud of the dragon is no matter of quality: whoever has earned it sees it everywhere.
+    return (features as unknown as { list: object[] }).list.map((f) => f.constructor.name).filter((name) => name !== 'DragonCloud');
   };
   const OLD = ['F01_SLIPSTREAM', 'F02_TYRES_DAMAGE', 'F03_RACING_LINE', 'F05_GHOST', 'F10_FEEDBACK'] as const;
 
