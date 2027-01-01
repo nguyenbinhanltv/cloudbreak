@@ -721,14 +721,15 @@
 .vn .chip:focus { outline: max(2px, calc(3 * var(--u))) solid var(--white); outline-offset: 2px; }
 .vn .chip:focus::after { opacity: 0; }
 
-/* With a row of cars above it, the page is set tighter, so that the colours stay in view under a name of two lines. */
+/* With two lines of cars above it, the page is set tighter, so that the colours stay in view. */
 @media (min-height: 657px) {
   .page-vehicles:has(.row-cars) {
-    & .heading { margin-bottom: calc(24 * var(--u)); }
-    & .row-cars { margin-bottom: calc(14 * var(--u)); }
-    & .stats, & .paints { margin-top: calc(20 * var(--u)); }
+    & .heading { margin-bottom: calc(14 * var(--u)); }
+    & .row-cars { margin-bottom: calc(10 * var(--u)); }
+    & .stats { margin-top: calc(14 * var(--u)); }
+    & .paints { margin-top: calc(6 * var(--u)); }
     & .stat { padding: calc(6 * var(--u)) 0; }
-    & .chip { height: max(44px, calc(74 * var(--u))); }
+    & .chip { height: max(44px, calc(70 * var(--u))); }
     & .car-name[data-long='1'] { font-size: calc(50 * var(--u)); }
   }
 }
