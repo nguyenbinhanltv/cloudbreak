@@ -1,4 +1,5 @@
 import type { BufferGeometry } from 'three';
+import { atOnce, type Steps } from '../../core/pace';
 import type { Ground2 } from '../plans/flora';
 import type { RoadPath } from '../RoadPath';
 
@@ -90,7 +91,15 @@ export class RoadField {
   d = 0;
   dist = 0;
 
-  constructor(private readonly path: RoadPath, margin: number) {
+  /** The same as `new`, in steps. */
+  static *made(path: RoadPath, margin: number): Steps<RoadField> {
+    const field = new RoadField(path, margin, true);
+    yield* field.spread();
+    return field;
+  }
+
+  /** `begun`: the caller sees to the rest. */
+  constructor(private readonly path: RoadPath, margin: number, begun = false) {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < path.count; i++) {
       x0 = Math.min(x0, path.x[i]);
@@ -102,8 +111,13 @@ export class RoadField {
     this.z0 = z0 - margin;
     this.w = Math.ceil((x1 - x0 + margin * 2) / this.cell);
     this.h = Math.ceil((z1 - z0 + margin * 2) / this.cell);
-    const near = (this.near = new Int32Array(this.w * this.h).fill(-1));
-    const { w, h, cell } = this;
+    this.near = new Int32Array(this.w * this.h).fill(-1);
+    if (!begun) atOnce(this.spread());
+  }
+
+  /** Every cell gets the nearest station of the road, handed on from cell to cell. */
+  private *spread(): Steps<void> {
+    const { path, near, w, h, cell } = this;
     const gap = (i: number, k: number, n: number): number => (path.x[n] - (this.x0 + (i + 0.5) * cell)) ** 2 + (path.z[n] - (this.z0 + (k + 0.5) * cell)) ** 2;
     for (let n = 0; n < path.count; n++) {
       const i = Math.floor((path.x[n] - this.x0) / cell);
@@ -122,10 +136,12 @@ export class RoadField {
     };
     for (let pass = 0; pass < 2; pass++) {
       for (let k = 0; k < h; k++) {
+        if (k % 32 === 0) yield;
         for (let i = 0; i < w; i++) { pull(i, k, -1, 0); pull(i, k, 0, -1); pull(i, k, -1, -1); pull(i, k, 1, -1); }
         for (let i = w - 1; i >= 0; i--) pull(i, k, 1, 0);
       }
       for (let k = h - 1; k >= 0; k--) {
+        if (k % 32 === 0) yield;
         for (let i = w - 1; i >= 0; i--) { pull(i, k, 1, 0); pull(i, k, 0, 1); pull(i, k, 1, 1); pull(i, k, -1, 1); }
         for (let i = 0; i < w; i++) pull(i, k, -1, 0);
       }

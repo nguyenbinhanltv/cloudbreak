@@ -37,6 +37,14 @@ describe.each(TRACKS.map((def) => [def.id, def] as const))('%s', (id, def) => {
     }
   });
 
+  it('finds the barrier its list names, before, on and behind the road', () => {
+    // Off the whole metres as well: a run may begin anywhere.
+    for (const side of ['left', 'right'] as const) for (let s = path.sMin - 20; s <= path.sMax + 20; s += 0.37) {
+      const first = def.barriers.find((b) => b.side === side && s >= b.from && s < b.to);
+      if (path.barrierAt(s, side) !== (first?.kind ?? 'parapet')) expect.fail(`${side} ${s}`);
+    }
+  });
+
   it('knows its weather', () => {
     expect(WEATHERS.map((w) => w.id as string)).toContain(def.weather);
   });

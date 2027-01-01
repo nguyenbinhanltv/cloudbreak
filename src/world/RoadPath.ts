@@ -1,5 +1,5 @@
 import { alongAt, type AlongRoad } from './plans/weather';
-import type { BarrierKind, BridgeDef, RampDef, Side, TrackDefinition, WidthKnot, ZoneDef } from '../tracks/types';
+import type { BarrierKind, BarrierRun, BridgeDef, RampDef, Side, TrackDefinition, WidthKnot, ZoneDef } from '../tracks/types';
 
 /** Everything known about the road at one station. */
 export interface RoadSample {
@@ -30,6 +30,8 @@ export function createRoadSample(): RoadSample {
 
 const DS = 1;
 const SUBSTEPS = 8;
+/** Metres of road in one block of the table of barriers. */
+const RUNS = 16;
 
 function lerpKnots(knots: readonly (readonly [number, number])[], s: number): number {
   if (s <= knots[0][0]) return knots[0][1];
@@ -88,6 +90,9 @@ export class RoadPath {
 
   private wetnessList: AlongRoad | undefined;
 
+  /** Barriers by block of RUNS metres: this is asked a few hundred thousand times while a track is built. */
+  private readonly runs: Record<Side, BarrierRun[][]>;
+
   private readonly cellSize = 24;
   private readonly cells = new Map<number, number[]>();
 
@@ -106,6 +111,7 @@ export class RoadPath {
     this.bank = new Float64Array(n);
     this.halfLeft = new Float64Array(n);
     this.halfRight = new Float64Array(n);
+    this.runs = { left: this.sortRuns('left'), right: this.sortRuns('right') };
     this.integrate();
     this.computeBank();
     this.canopy = this.blendZones('canopy', 30);
@@ -383,8 +389,22 @@ export class RoadPath {
   }
 
   barrierAt(s: number, side: Side): BarrierKind {
-    for (const b of this.def.barriers) if (b.side === side && s >= b.from && s < b.to) return b.kind;
+    for (const b of this.runsNear(s, side)) if (s >= b.from && s < b.to) return b.kind;
     return 'parapet';
+  }
+
+  /** The barriers of one side that come within a metre of `s`, and a few more, in the order of the track's own list. */
+  private runsNear(s: number, side: Side): readonly BarrierRun[] {
+    const list = this.runs[side];
+    return list[Math.max(0, Math.min(list.length - 1, Math.floor((s - this.sMin) / RUNS)))];
+  }
+
+  private sortRuns(side: Side): BarrierRun[][] {
+    const own = this.def.barriers.filter((b) => b.side === side);
+    const blocks = Math.ceil((this.sMax - this.sMin) / RUNS);
+    // The first and the last block also answer for everything before and behind the road.
+    return Array.from({ length: blocks }, (_, i) => own.filter((b) =>
+      (i === blocks - 1 || b.from <= this.sMin + (i + 1) * RUNS + 1) && (i === 0 || b.to >= this.sMin + i * RUNS - 1)));
   }
 
   /** The bridge over whose opening a point of the road or beside it lies, or null. `margin` widens the opening at both ends. */
@@ -401,12 +421,11 @@ export class RoadPath {
    * Shared by the road mesh and the terrain bake so that the hillside meets the top of the wall.
    */
   wallHeight(s: number, side: Side): number {
-    const soft = this.def.barriers.some((b) => b.side === side && (b.kind === 'bank' || b.kind === 'concretewall'));
     // Banks and concrete walls begin and end within two metres, so that their ramps are straight also where the road is
     // sampled more densely than the window below.
     const share = (q: number, kind: BarrierKind): number => {
       let covered = 0;
-      for (const b of this.def.barriers) if (b.side === side && b.kind === kind) covered += Math.max(0, Math.min(q + 1, b.to) - Math.max(q - 1, b.from));
+      for (const b of this.runsNear(q, side)) if (b.kind === kind) covered += Math.max(0, Math.min(q + 1, b.to) - Math.max(q - 1, b.from));
       return Math.min(1, covered / 2);
     };
     const target = (q: number): number => {
@@ -415,7 +434,7 @@ export class RoadPath {
       const wave = 0.5 * Math.sin(q * 0.031 + phase) + 0.32 * Math.sin(q * 0.083 + phase * 2.1) + 0.18 * Math.sin(q * 0.19 + phase * 0.7);
       if (kind === 'stonewall') return 2.7 + 0.75 * wave;
       if (kind === 'rockcut') return 6.6 + 2.1 * wave;
-      const [bank, concrete] = soft ? [share(q, 'bank'), share(q, 'concretewall')] : [0, 0];
+      const bank = share(q, 'bank'), concrete = share(q, 'concretewall');
       return bank * (1.9 + 0.6 * wave) + concrete * (3.8 + 0.5 * wave);
     };
     // A 16 m window ramps the wall up and down where the kind changes.

@@ -16,10 +16,11 @@ import {
   type ShaderMaterial,
   type WebGLRenderer,
 } from 'three';
+import { breathe } from '../core/pace';
 import type { QualityLevel } from '../core/types';
 import type { Air } from './atmosphere';
 import type { ShadePlan } from './plans/weather';
-import { bakeInPieces, bakeMaterial, screenTriangle } from './shaders/skyBake';
+import { bakeInPieces, bakeMaterial, disposeLater, screenTriangle } from './shaders/skyBake';
 import type { RGB } from './shaders/skyModel';
 import { FILL_STORE, LAND_FILL, SHADE_SEED, SHADE_STORE, SHADE_SWEEP } from './shaders/landLight';
 import type { TerrainQuery } from './types';
@@ -116,8 +117,17 @@ export class LandLight {
     const levels = this.arrange(gridsOf(land, area), detail);
     const size = detail.fill;
     const shelf = this.place(levels, size);
-    const lowest = Math.min(...levels.map(({ grid }) => lowestOf(grid)));
-    const base = Math.round((lowest + Math.max(...levels.map(({ grid }) => highestOf(grid)))) / 2);
+    let lowest = Infinity;
+    let highest = -Infinity;
+    for (const { grid } of levels) {
+      await breathe();
+      lowest = Math.min(lowest, lowestOf(grid));
+      await breathe();
+      highest = Math.max(highest, highestOf(grid));
+    }
+    await breathe();
+    if (ticket !== this.ticket) return;
+    const base = Math.round((lowest + highest) / 2);
     const elevation = Math.atan2(sun.y, flat);
     const rim = SUN_RADIUS * (plan.soft ?? 1.6);
     const steep = [Math.tan(elevation + rim), Math.tan(Math.max(0.002, elevation - rim))];
@@ -173,7 +183,6 @@ export class LandLight {
     before?.shade.dispose();
     renderer.setRenderTarget(outer);
     renderer.autoClear = autoClear;
-    for (const m of [seed, sweep, store]) m.dispose();
 
     const texel = new Vector2(1 / shelf.width, 1 / shelf.height);
     const regions = levels.map(({ at, width, height }) => new Vector4((at.x + 0.5) * texel.x, (at.y + 0.5) * texel.y, (width - 1) * texel.x, (height - 1) * texel.y));
@@ -195,7 +204,7 @@ export class LandLight {
     });
     renderer.setRenderTarget(now);
     renderer.autoClear = autoClear;
-    tile.dispose();
+    disposeLater([seed, sweep, store, tile]);
     fill.dispose();
     for (const t of heights) t.dispose();
     if (ticket !== this.ticket) {

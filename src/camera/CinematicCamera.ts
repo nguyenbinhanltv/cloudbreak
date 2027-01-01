@@ -47,10 +47,10 @@ export class CinematicCamera {
 
   /**
    * The track's aerial shots, then the car: low past the nose, then round the rear wheel. `sight`: metres after which this
-   * weather shows nothing but white. A shot that looks further is left out.
+   * weather shows nothing but white. A shot that looks further is left out. `brief`: only the last look at the car.
    */
-  playIntro(sight = Infinity): void {
-    const seen = this.path.def.intro.filter(({ eye: [from], target: [to] }) => Math.hypot(from[0] - to[0], from[1] - to[1], from[2] - to[2]) < sight);
+  playIntro(sight = Infinity, brief = false): void {
+    const seen = brief ? [] : this.path.def.intro.filter(({ eye: [from], target: [to] }) => Math.hypot(from[0] - to[0], from[1] - to[1], from[2] - to[2]) < sight);
     const aerial = seen.map((shot): Shot => {
       const curve = (points: readonly (readonly [number, number, number])[]): ((u: number, out: Vector3) => void) => {
         const list = points.map((p) => new Vector3(...p));
@@ -71,7 +71,7 @@ export class CinematicCamera {
     });
     this.start([
       ...aerial,
-      { duration: 2.3, fov: [34, 30], pose: (u, car, e, t) => this.around(car, e, t, -2.5 + u * 0.75, 6.4 - u * 0.6, 0.62 + u * 0.16, 0.55) },
+      ...(brief ? [] : [{ duration: 2.3, fov: [34, 30], pose: (u, car, e, t) => this.around(car, e, t, -2.5 + u * 0.75, 6.4 - u * 0.6, 0.62 + u * 0.16, 0.55) } satisfies Shot]),
       { duration: 1.9, fov: [40, 46], pose: (u, car, e, t) => this.around(car, e, t, 0.95 - ease(u) * 0.72, 4.1 + ease(u) * 1.2, 0.55 + ease(u) * 1.1, 0.62) },
     ]);
   }

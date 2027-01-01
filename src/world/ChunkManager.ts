@@ -1,4 +1,5 @@
 import { Box3, Vector3, type InstancedMesh, type Mesh, type Object3D } from 'three';
+import { breathe, spent } from '../core/pace';
 import type { RoadPath } from './RoadPath';
 import type { TerrainQuery } from './types';
 
@@ -108,17 +109,13 @@ export class ChunkManager {
         return eye;
       }));
     }
-    let slice = performance.now();
     for (let c = 0; c < this.chunks.length; c++) {
       const { seen } = this.chunks[c];
       const box = this.boxes[c];
       if (down) this.grid = Math.min(GRID_MOST, Math.max(2, Math.ceil(Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / GRID)));
       for (let n = 0; n < this.nodes; n++) seen[n] = eyes[n].some((eye) => this.canSee(eye, box)) ? 1 : 0;
-      if (performance.now() - slice > 12) {
-        onProgress?.(c / this.chunks.length);
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        slice = performance.now();
-      }
+      if (spent()) onProgress?.(c / this.chunks.length);
+      await breathe();
     }
     this.boxes.length = 0;
     onProgress?.(1);

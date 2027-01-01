@@ -1,4 +1,5 @@
 import { DataUtils } from 'three';
+import { atOnce, type Steps } from '../../core/pace';
 import { createRandom } from '../road/noise';
 import type { Fall } from './streamCourse';
 
@@ -19,12 +20,20 @@ export function halfWidthAt(fall: Fall, v: number): number {
   return 0.5 * (fall.lip + (fall.foot - fall.lip) * Math.pow(v, 0.75)) * 1.25 + 0.06;
 }
 
+interface Split {
+  data: Uint16Array<ArrayBuffer>;
+  knobs: Knob[];
+}
+
 /**
  * How the water of one fall spreads out: some thousand drops are followed from the lip to the foot. They drift, go
  * round knobs of rock, are slowed down there and gather in strands below. The picture holds, for every place of the
  * fall: how much water passes, how many seconds after the lip, from which place of the lip, and how hard it strikes.
  */
-export function splitWater(fall: Fall, seed: number): { data: Uint16Array<ArrayBuffer>; knobs: Knob[] } {
+export const splitWater = (fall: Fall, seed: number): Split => atOnce(splitting(fall, seed));
+
+/** The same in steps. */
+export function* splitting(fall: Fall, seed: number): Steps<Split> {
   const random = createRandom(seed * 104729 + 7);
   const gauss = (): number => (random() + random() + random() + random() - 2) * 0.87;
   const W = SPLIT_WIDTH;
@@ -57,6 +66,7 @@ export function splitWater(fall: Fall, seed: number): { data: Uint16Array<ArrayB
   // The lip is worn into a few notches, most water goes through them.
   const notches = Array.from({ length: 2 + Math.floor(random() * 3) }, () => [(random() - 0.5) * 1.5, 0.12 + 0.25 * random()]);
   for (let n = 0; n < drops; n++) {
+    if (n % 200 === 199) yield;
     const notch = notches[n % notches.length];
     let u = fall.height < 2.5 || random() < 0.55 ? (random() * 2 - 1) * 0.95 : notch[0] + gauss() * notch[1];
     if (u < -1 || u > 1) u = (random() * 2 - 1) * 0.95;
@@ -111,6 +121,7 @@ export function splitWater(fall: Fall, seed: number): { data: Uint16Array<ArrayB
       rowWater += water[j * W + i];
     }
     if (rowWater > 0) mean = rowTime / rowWater;
+    if (j % 16 === 15) yield;
     for (let i = 0; i < W; i++) {
       let w = 0;
       let t = mean * 0.5;

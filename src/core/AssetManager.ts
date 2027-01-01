@@ -37,8 +37,19 @@ export interface TextureLimits {
   blocks?: ReadonlySet<BlockFamily> | null;
 }
 
+/** What the parts of a place ask for one after the other while it is built: tools/place-files.mjs writes it down. */
+export interface PlaceFiles {
+  files: readonly string[];
+  /** Pictures as WebP, and those whose compressed copies are fetched instead where they are in use. */
+  pictures: readonly string[];
+  copies: readonly string[];
+}
+
 /** Sizes in which there are compressed copies, the finest first. */
 const COPIES = [1024, 512] as const;
+
+/** Why a download was stopped: the player went somewhere else. */
+const NOT_NEEDED = new Error('not needed any more');
 
 /** A download is given up when the server has sent nothing at all for this many seconds. */
 const PATIENCE = 25;
@@ -69,6 +80,8 @@ export class AssetManager {
   private readonly local = new Set<string>();
   /** Packed pictures that arrived for the world that is loading: the land and what stands on it wear the same ones. */
   private readonly opened = new Map<string, Promise<Unpacked | null>>();
+  /** Files on their way before the part that needs them has asked. */
+  private readonly coming = new Map<string, { file: Promise<Blob>; stop: AbortController }>();
   /** Set while a world loads: what is asked for meanwhile belongs to that place, unless the cars or the garage use it too. */
   ofPlace = false;
   /** Bytes of all shipped files so far: asked for, and settled, which means arrived or given up. */
@@ -96,10 +109,12 @@ export class AssetManager {
     for (const entry of this.images.values()) void entry.then((t) => t?.dispose());
     this.images.clear();
     this.opened.clear();
+    this.expectNothing();
   }
 
   /** Forgets everything that belonged to the last place. Nothing on the screen may use it any more. */
   releasePlace(): void {
+    this.expectNothing();
     for (const key of this.local) {
       void this.models.get(key)?.then((g) => g && disposeTree(g.scene));
       void this.images.get(key)?.then((t) => {
@@ -112,10 +127,32 @@ export class AssetManager {
     this.local.clear();
   }
 
+  /** Asks for the files of a place all at once. Its parts take them when they come to need them, instead of waiting for each group anew. */
+  expect({ files, pictures, copies }: PlaceFiles): void {
+    for (const path of [...files, ...(this.blocks ? copies.map((name) => this.copyOf(name)) : pictures)]) {
+      if (!path || !this.has(path) || this.coming.has(path)) continue;
+      const stop = new AbortController();
+      const file = this.bring(path, stop);
+      // Whoever needs it hears about it.
+      file.catch(() => undefined);
+      this.coming.set(path, { file, stop });
+    }
+  }
+
+  private expectNothing(): void {
+    for (const { stop } of this.coming.values()) stop.abort(NOT_NEEDED);
+    this.coming.clear();
+  }
+
   /** Notes who uses a file. Something the garage has loaded stays, whoever asks for it later. */
   private claim(key: string, known: boolean): void {
     if (!this.ofPlace) this.local.delete(key);
     else if (!known) this.local.add(key);
+  }
+
+  /** A file that was asked for while a place was loading, and that somebody else uses as well. */
+  keep(path: string): void {
+    this.local.delete(path);
   }
 
   /** Path inside `public/` to a URL. It names the content as well: after an update no browser takes an old file for the new one. */
@@ -325,11 +362,17 @@ export class AssetManager {
     return this.gltf.parseAsync(await file.arrayBuffer(), '');
   }
 
+  private download(path: string): Promise<Blob> {
+    const coming = this.coming.get(path);
+    this.coming.delete(path);
+    return coming?.file ?? this.bring(path);
+  }
+
   /**
    * Waits as long as anything arrives at all: on a slow line many files queue behind each other, so the time a single
    * one takes says nothing. A connection that has gone dead ends in an error instead of a loading screen for ever.
    */
-  private async download(path: string): Promise<Blob> {
+  private async bring(path: string, stop = new AbortController()): Promise<Blob> {
     if (this.dead.has(path)) throw new Error('no answer a moment ago');
     const size = manifest[path.replace(/^\//, '')]?.[0] ?? 0;
     let open = size;
@@ -339,7 +382,6 @@ export class AssetManager {
       this.traffic.settled += part;
     };
     this.traffic.asked += size;
-    const stop = new AbortController();
     let quiet = 0;
     let seen = this.received;
     const watch = setInterval(() => {
@@ -365,7 +407,7 @@ export class AssetManager {
       }
       return new Blob(parts, { type: response.headers.get('content-type') ?? '' });
     } catch (error) {
-      if (this.ofPlace) this.dead.add(path);
+      if (this.ofPlace && stop.signal.reason !== NOT_NEEDED) this.dead.add(path);
       throw error;
     } finally {
       clearInterval(watch);

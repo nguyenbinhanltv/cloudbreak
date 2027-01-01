@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Box3, Group, Mesh, Sphere, Vector3, type DataArrayTexture, type MeshStandardMaterial } from 'three';
 import type { GraphicsPreset } from '../config/GraphicsConfig';
 import type { AssetManager } from '../core/AssetManager';
+import { atOnce, breathe, inSteps, type Steps } from '../core/pace';
 import type { HeightGrid } from './LandLight';
 import type { RoadPath } from './RoadPath';
 import type { TrackWorld } from '../tracks/world';
@@ -9,7 +10,7 @@ import type { TerrainMasks, TerrainQuery, WorldContext, WorldSystem, WorldView }
 import { buildLand } from './shaders/terrainFallback';
 import { loadLand, sampleLand, type Land } from './shaders/terrainData';
 import { createTerrainMaterial, createTerrainUniforms, landCode, type TerrainUniforms } from './shaders/terrainMaterial';
-import { splitMesh, triangulate } from './shaders/terrainMesh';
+import { splitting, triangulating } from './shaders/terrainMesh';
 import { createCoverArray, createNormalArray, packGround, sweepSun, writeSun, type GroundTextures } from './shaders/terrainTextures';
 
 interface Detail {
@@ -84,10 +85,12 @@ export class TerrainGenerator implements WorldSystem, TerrainQuery {
     const baked = await loadLand(o.assets, this.plan.folder ?? `environments/${o.path.def.id}/`);
     if (baked && !this.fits(baked)) console.warn(`[terrain] the track has changed since the land was made: run blender/environments/terrain/bake.py ${o.path.def.id}`);
     this.land = baked ?? buildLand(o.path, this.plan.sketch);
+    await breathe();
     this.markRoad();
+    await breathe();
     const { levels, outside } = this.land;
     await this.plan.overlay?.load({ ...o, land: (x, z) => sampleLand(levels, x, z, outside) });
-    this.normals = createNormalArray(this.land.levels);
+    this.normals = await createNormalArray(this.land.levels);
     this.cover = createCoverArray(this.land.levels);
     const u = this.uniforms;
     u.uLandNormal.value = this.normals;
@@ -321,9 +324,10 @@ export class TerrainGenerator implements WorldSystem, TerrainQuery {
     this.code = landCode(plan, plan.tideline ?? (!water ? 0 : water.kind === 'river' ? 0.3 : 1), this.land.extras.length > 0, own);
     this.sun = ctx.sunDirection;
     this.shaded = Boolean(ctx.world.weather?.shade);
+    await breathe();
     this.castSun();
     onProgress?.(0.05);
-    this.buildMesh();
+    await inSteps(this.buildMesh());
     // What follows waits for the largest pictures of the whole track.
     onProgress?.(0.15);
     const { ground, canopy } = this.detail;
@@ -347,9 +351,9 @@ export class TerrainGenerator implements WorldSystem, TerrainQuery {
     writeSun(this.cover, sweepSun(this.land.levels, this.sun));
   }
 
-  private buildMesh(): void {
+  private *buildMesh(): Steps<void> {
     const { roofs } = this.land;
-    const surface = landSurface(this.land, this.detail.error * (this.plan.coarser ?? 1), this.plan.deepest);
+    const surface = yield* surfacing(this.land, this.detail.error * (this.plan.coarser ?? 1), this.plan.deepest);
     const { x, y, z } = surface;
     const index = this.uncovered(x, z, surface.index);
     const n = x.length;
@@ -359,13 +363,15 @@ export class TerrainGenerator implements WorldSystem, TerrainQuery {
     const { triangles, width } = this.detail.piece;
     // Packed into two draw calls there, near and far, so that small pieces cost nothing.
     if (this.quality.level === 'low') this.group.userData.still = { triangles: 300, width: 150 };
-    const pieces = splitMesh(index, x, y, z, triangles, (px, pz) => (roadDistance(px, pz) < 420 ? width : 1e9));
+    yield;
+    const pieces = yield* splitting(index, x, y, z, triangles, (px, pz) => (roadDistance(px, pz) < 420 ? width : 1e9));
 
     const position = new Float32Array(n * 3);
     const normal = new Int8Array(n * 4);
     const color = new Uint8Array(n * 4).fill(255);
     const up = new Vector3();
     for (let i = 0; i < n; i++) {
+      if ((i & 4095) === 0) yield;
       position[i * 3] = x[i];
       position[i * 3 + 1] = y[i];
       position[i * 3 + 2] = z[i];
@@ -383,7 +389,8 @@ export class TerrainGenerator implements WorldSystem, TerrainQuery {
     const shadowReach = this.quality.shadowDistance + 260;
     // Plants and mountain shadows carry the picture; on weak devices the ground itself is not worth another pass.
     const casts = this.quality.level !== 'low';
-    pieces.forEach((p, k) => {
+    for (const [k, p] of pieces.entries()) {
+      if ((k & 31) === 0) yield;
       const g = new BufferGeometry();
       for (const [name, a] of Object.entries(attributes)) g.setAttribute(name, a);
       g.setIndex(indexAttribute);
@@ -403,7 +410,7 @@ export class TerrainGenerator implements WorldSystem, TerrainQuery {
       this.geometries.push(g);
       this.pieces.push(mesh);
       this.group.add(mesh);
-    });
+    }
     for (const roof of roofs) this.group.add(this.buildRoof(roof.points, roof.columns));
   }
 
@@ -487,14 +494,24 @@ export class TerrainGenerator implements WorldSystem, TerrainQuery {
   }
 }
 
+interface Surface {
+  x: Float32Array;
+  y: Float32Array;
+  z: Float32Array;
+  index: Uint32Array<ArrayBuffer>;
+}
+
 /** The triangles of the land for a given error limit, seen from above in anticlockwise order. */
-export function landSurface(land: Land, error: number, deepest = DEEPEST): { x: Float32Array; y: Float32Array; z: Float32Array; index: Uint32Array<ArrayBuffer> } {
+export const landSurface = (land: Land, error: number, deepest?: number): Surface => atOnce(surfacing(land, error, deepest));
+
+function* surfacing(land: Land, error: number, deepest = DEEPEST): Steps<Surface> {
   const { points } = land;
   const group = points.groups.findLast((g) => g.limit >= error) ?? points.groups[0];
   const x = points.x.subarray(0, group.count);
   const y = points.y.subarray(0, group.count);
   const z = points.z.subarray(0, group.count);
-  const all = triangulate(x, z);
+  const all = yield* triangulating(x, z);
+  yield;
   const index = new Uint32Array(all.length);
   let used = 0;
   for (let t = 0; t < all.length; t += 3) {

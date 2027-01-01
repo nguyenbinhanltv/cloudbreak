@@ -13,6 +13,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { GraphicsPreset } from '../config/GraphicsConfig';
+import { inSteps } from '../core/pace';
 import { WEATHERS, weatherOf, type WeatherPreset } from '../config/WeatherPresets';
 import { slimShadowMap } from '../core/shadowMap';
 import { changeOf, type Forecast } from '../features/dynamic-weather/changes';
@@ -208,13 +209,13 @@ export class WeatherSystem {
   /** Sets sun, fill light, air and clouds to a weather and bakes its sky. `later`: it comes during the race, over the clouds that are there. */
   private async look(preset: WeatherPreset, later: boolean): Promise<Look> {
     const { sun, sky, air, light } = preset;
+    // Two evaluations: the colour of the sky and the colour of the sunlight may come from different hours.
+    const model = await inSteps(computeSky({ elevation: sky.tone * RAD, aerosol: sky.aerosol }));
+    const warm = sun.tone === sky.tone ? model : await inSteps(computeSky({ elevation: sun.tone * RAD, aerosol: sky.aerosol, width: 4, height: 8 }));
     const azimuth = sun.azimuth * RAD;
     const elevation = sun.elevation * RAD;
     this.sunDirection.set(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), -Math.cos(azimuth) * Math.cos(elevation));
 
-    // Two evaluations: the colour of the sky and the colour of the sunlight may come from different hours.
-    const model = computeSky({ elevation: sky.tone * RAD, aerosol: sky.aerosol });
-    const warm = sun.tone === sky.tone ? model : computeSky({ elevation: sun.tone * RAD, aerosol: sky.aerosol, width: 4, height: 8 });
     // Haze glows in the colour of the sun behind it.
     const brightness = ((sky.tint[0] + sky.tint[1] + sky.tint[2]) / 3) * (0.15 + 0.85 * sun.disc);
     const glow = warm.sunLow.map((v, i) => (v / model.sunLow[i]) * brightness) as RGB;

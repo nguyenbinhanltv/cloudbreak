@@ -1,3 +1,4 @@
+import { breathe, inSteps, type Steps } from '../../core/pace';
 import type { AssetManager } from '../../core/AssetManager';
 
 /** Mask channels, 0..255, stored at twice the spacing of the heights. */
@@ -77,16 +78,19 @@ export async function loadLand(assets: AssetManager, folder: string): Promise<La
       ...meta.levels.flatMap((l) => [read(l.height), read(l.cover)]),
     ]);
     const extras = meta.cover.map((c) => c.name).filter((name) => !(COVER_CHANNELS as readonly string[]).includes(name));
-    const levels = meta.levels.map((l, k): LandLevel => {
-      const masks = readCover(files[k * 2 + 1], l.coverNx, l.coverNz, meta.cover);
-      return {
+    const levels: LandLevel[] = [];
+    for (const [k, l] of meta.levels.entries()) {
+      await breathe();
+      const masks = await inSteps(readCover(files[k * 2 + 1], l.coverNx, l.coverNz, meta.cover));
+      levels.push({
         x0: l.x0, z0: l.z0, cell: l.cell, nx: l.nx, nz: l.nz,
         heights: readHeights(files[k * 2], l.nx, l.nz, l.base, l.step),
         coverNx: l.coverNx, coverNz: l.coverNz,
         cover: masks as Record<CoverChannel, Uint8Array>,
         extra: extras.map((name) => masks[name]),
-      };
-    });
+      });
+    }
+    await breathe();
     return {
       levels,
       points: readPoints(pointBytes, meta.points, levels),
@@ -124,11 +128,11 @@ function readHeights(bytes: Uint8Array, nx: number, nz: number, base: number, st
   return out;
 }
 
-function readCover(bytes: Uint8Array, nx: number, nz: number, channels: LandFile['cover']): Record<string, Uint8Array> {
+function* readCover(bytes: Uint8Array, nx: number, nz: number, channels: LandFile['cover']): Steps<Record<string, Uint8Array>> {
   const n = nx * nz;
   const out: Record<string, Uint8Array> = {};
   const q = new Int16Array(n);
-  channels.forEach(({ name, steps }, c) => {
+  for (const [c, { name, steps }] of channels.entries()) {
     const a = new Uint8Array(n);
     const scale = 255 / steps;
     for (let j = 0, k = 0; j < nz; j++) {
@@ -139,7 +143,8 @@ function readCover(bytes: Uint8Array, nx: number, nz: number, channels: LandFile
       }
     }
     out[name] = a;
-  });
+    yield;
+  }
   return out;
 }
 

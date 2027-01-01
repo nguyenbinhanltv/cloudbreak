@@ -20,13 +20,14 @@ import {
   type Material,
   type Texture,
 } from 'three';
+import { breathe, inSteps, type Steps } from '../core/pace';
 import type { WorldContext, WorldSystem, WorldView } from './types';
 import { createFoliageMaterial, createFoliageUniforms, createPlantTable, ID_BITS, writePlant, type PlantRecord } from './shaders/foliage';
-import { bakeImpostors, createImpostorMaterial, createImpostorShadowMaterial, createQuad, type ImpostorAtlas } from './shaders/foliageImpostor';
+import { takingPictures, createImpostorMaterial, createImpostorShadowMaterial, createQuad, type ImpostorAtlas } from './shaders/foliageImpostor';
 import { brookBeds, keepClear } from './landmarks/clear';
 import type { PlantKind } from './plans/flora';
-import { measurePlant, type PlantShape } from './shaders/foliageField';
-import { createRandom, F, Placement } from './shaders/foliagePlacement';
+import { measurePlant, RoadField, type PlantShape } from './shaders/foliageField';
+import { createRandom, F, FIELD_MARGIN, Placement } from './shaders/foliagePlacement';
 import { loadPlant, standIn } from './shaders/foliagePlants';
 
 /** Side of the square cells plants are gathered in. */
@@ -134,24 +135,32 @@ export class VegetationSystem implements WorldSystem {
     const levels = plants.map((k, i) => (sets.get(k.atlas)!.real ? models[i] : null));
     const geometries = plants.map((k, i) => levels[i] ?? standIn(k));
     const shapes: PlantShape[] = geometries.map((g) => measurePlant(g[0], g[1]));
+    // Every picture goes to the graphics card in a turn of its own.
+    for (const { albedo } of sets.values()) {
+      await breathe();
+      renderer.initTexture(albedo);
+    }
 
     const pictured = plants.flatMap((k, i) => (k.picture ? [i] : []));
     // Without a kind that turns into a picture there is nothing to photograph, and a shader for no pictures does not compile.
-    const atlas = (this.atlas = pictured.length ? bakeImpostors(
+    const atlas = (this.atlas = pictured.length ? await inSteps(takingPictures(
       renderer,
       pictured.map((k) => ({ geometry: geometries[k][0], albedo: levels[k] ? sets.get(plants[k].atlas)!.albedo : flat.albedo, glow: plants[k].glow })),
       quality.level === 'low' ? 1024 : 2048,
-    ) : null);
+    )) : null);
     this.hasPicture = Uint8Array.from(plants, (k) => (k.picture ? 1 : 0));
     onProgress?.(0.42);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await breathe();
 
     const { flora, landmarks, streams } = world;
     // Unless the plan says otherwise, nothing grows through signs, houses and brooks.
     const plan = flora.keepClear ? flora : { ...flora, keepClear: [...(landmarks ? keepClear(landmarks, path) : []), ...(streams ? brookBeds(streams) : [])] };
-    const placement = new Placement({ plan, path, terrain, sunDirection, shaded: !!world.weather?.shade, water: !!world.water, density: quality.floraDensity, range: this.horizon, shapes });
+    const field = await inSteps(RoadField.made(path, this.horizon + FIELD_MARGIN));
+    const placement = new Placement({
+      plan, path, terrain, sunDirection, shaded: !!world.weather?.shade, water: !!world.water, density: quality.floraDensity, range: this.horizon, field, shapes,
+    });
     const planted = await placement.run((f) => onProgress?.(0.42 + 0.5 * f));
-    this.settle(planted.count, (i) => planted.kinds[i], (i, f) => planted.get(i, f), pictured);
+    await inSteps(this.settle(planted.count, (i) => planted.kinds[i], (i, f) => planted.get(i, f), pictured));
 
     const smoothEdges = quality.msaa > 0;
     const material = (set: { albedo: Texture; surface: Texture }): Material => {
@@ -234,11 +243,12 @@ export class VegetationSystem implements WorldSystem {
   }
 
   /** Sorts the plants into cells and writes them into the table. */
-  private settle(count: number, kindOf: (i: number) => number, value: (i: number, f: F) => number, pictured: readonly number[]): void {
+  private *settle(count: number, kindOf: (i: number) => number, value: (i: number, f: F) => number, pictured: readonly number[]): Steps<void> {
     const { quality } = this.ctx!;
     const random = createRandom(20261);
     const cellOf = new Map<number, number[]>();
     for (let i = 0; i < count; i++) {
+      if ((i & 8191) === 8191) yield;
       const key = (Math.floor(value(i, F.X) / CELL) + 2048) * 4096 + Math.floor(value(i, F.Z) / CELL) + 2048;
       const list = cellOf.get(key);
       if (list) list.push(i);
@@ -255,6 +265,7 @@ export class VegetationSystem implements WorldSystem {
     let id = 0;
     let c = 0;
     for (const list of cellOf.values()) {
+      if ((c & 7) === 7) yield;
       cells.start[c] = id;
       const rank = new Map(list.map((i) => [i, (this.hasPicture[kindOf(i)] ? (this.plants[kindOf(i)].filler ? 1 : 0) : 2) + random()]));
       list.sort((a, b) => rank.get(a)! - rank.get(b)!);

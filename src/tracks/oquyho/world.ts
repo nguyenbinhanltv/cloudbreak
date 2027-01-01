@@ -1,4 +1,5 @@
 import type { TrackWorld } from '../world';
+import files from './files.json';
 import { flora } from './flora';
 import { landmarks } from './landmarks';
 import { road } from './road';
@@ -9,7 +10,7 @@ import { terrain } from './terrain';
 import { weather } from './weather';
 
 const world: TrackWorld = {
-  terrain, weather, streams, flora, rocks, road, landmarks, sound,
+  terrain, weather, streams, flora, rocks, road, landmarks, sound, files,
   water: null,
   // The wind comes over the ridge from the west and carries the fog with it.
   wind: { x: 2.4, z: 1 },

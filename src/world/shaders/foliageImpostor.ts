@@ -21,6 +21,8 @@ import {
   type Texture,
   type WebGLRenderer,
 } from 'three';
+import { atOnce, type Steps } from '../../core/pace';
+import { disposeLater } from './skyBake';
 import { LEAF_AGE, LEAF_GLOW, LEAF_LIGHTING, LEAF_PARS, PLANT_TABLE, leafCover, swap, type FoliageUniforms } from './foliage';
 
 /**
@@ -205,11 +207,15 @@ function shelve(strips: Strip[], density: number, width: number): number {
 }
 
 /** Takes the pictures. `size` is the edge of the square texture. */
-export function bakeImpostors(renderer: WebGLRenderer, sources: readonly ImpostorSource[], size: number): ImpostorAtlas {
+export const bakeImpostors = (renderer: WebGLRenderer, sources: readonly ImpostorSource[], size: number): ImpostorAtlas => atOnce(takingPictures(renderer, sources, size));
+
+/** The same in steps. None of them comes while the renderer is set up for the pictures. */
+export function* takingPictures(renderer: WebGLRenderer, sources: readonly ImpostorSource[], size: number): Steps<ImpostorAtlas> {
   const centres: Vector4[] = [];
   const crowns: Vector4[] = [];
   const strips: Strip[] = [];
-  sources.forEach(({ geometry }, plant) => {
+  for (const [plant, { geometry }] of sources.entries()) {
+    yield;
     const p = geometry.getAttribute('position');
     const shade = geometry.getAttribute('aShade');
     const lo = new Vector3(Infinity, Infinity, Infinity);
@@ -254,7 +260,8 @@ export function bakeImpostors(renderer: WebGLRenderer, sources: readonly Imposto
     // Small plants change to their pictures nearer to the camera and need finer ones.
     const sharp = Math.min(1.7, Math.max(1, 9 / (hi.y - lo.y)));
     half.forEach((q, tilt) => strips.push({ plant, tilt, halfW: q.w, halfH: q.h, sharp, x: 0, y: 0, w: 0, h: 0 }));
-  });
+  }
+  yield;
 
   if (sources.some((q) => q.glow !== undefined)) sources.forEach((q, i) => (crowns[i].w = q.glow ?? BROAD_LEAF_GLOW));
 
@@ -347,8 +354,7 @@ export function bakeImpostors(renderer: WebGLRenderer, sources: readonly Imposto
   renderer.shadowMap.autoUpdate = before.shadows;
   big.dispose();
   raw.dispose();
-  capture.dispose();
-  reduce.dispose();
+  disposeLater([capture, reduce]);
   quad.dispose();
   // Together with what they sent to the graphics card: three.js gives back only what it has drawn, so a plant that never comes
   // near in a race would leave its mesh there for good. The others send theirs again with their first picture.
@@ -408,7 +414,8 @@ function spreadDepth(renderer: WebGLRenderer, { scene, camera, mesh }: Stage, o:
   renderer.setRenderTarget(o.data);
   renderer.clear(true, false, false);
   draw(2, o.data, now.texture);
-  for (const x of [cells, ...nearest, ...stages]) x.dispose();
+  for (const x of [cells, ...nearest]) x.dispose();
+  disposeLater(stages);
 }
 
 /** Two triangles from -1 to 1. */

@@ -38,14 +38,21 @@ export interface Host {
   readonly first: GameMode;
   /** The frame turns the phone and fills the screen, the game need not ask for it. */
   readonly framed: boolean;
-  /** `away(true)`: something lies over the game, or it is out of sight. `back`: one step back, false when there is none. */
-  watch(on: { away: (covered: boolean) => void; back: () => boolean }): void;
+  /**
+   * `away(true)`: something lies over the game, or it is out of sight. `back`: one step back, false when there is none.
+   * `where`: what is on the screen, in one word.
+   */
+  watch(on: { away: (covered: boolean) => void; back: () => boolean; where: () => string }): void;
   /** Lets the phone in the player's hand feel it. */
   buzz(touch: Touch): void;
   /** Ends that at once. */
   hush(): void;
   /** For the statistics of the place, where there are any. Nothing about the player. */
   note(what: string, facts?: Readonly<Record<string, string | number>>): void;
+  /** One of the steps every newcomer takes, for the same statistics: these count how many get how far. */
+  step(number: number, name: string): void;
+  /** Opens what the place has for saying that one likes the game, unless the player has done so. Null where there is nothing of the kind. */
+  readonly like: (() => void) | null;
 }
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;

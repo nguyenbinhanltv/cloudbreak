@@ -21,6 +21,7 @@ import {
   type Scene,
   type Texture,
 } from 'three';
+import { breathe, inSteps } from '../core/pace';
 import type { StreamSound, StreamsPlan } from './plans/streams';
 import { landPictures } from './road/surfaces';
 import { bakeInPieces, bakeMaterial } from './shaders/skyBake';
@@ -29,7 +30,7 @@ import { PEBBLE_FRAGMENT, PUFF_FRAGMENT, RIPPLE_FRAGMENT, VEIL_FRAGMENT } from '
 import { followStream, type Course, type Fall, type Reach } from './shaders/streamCourse';
 import { createFallMaterial, createMistMaterial } from './shaders/streamFall';
 import { BED_SIZES, FALL_SIZES, MeshParts, addFall, addReach, addWetRock, cutReach, rockFace, scatterStones, stoneGeometry, type Light, type Stone } from './shaders/streamMesh';
-import { SPLIT_HEIGHT, SPLIT_WIDTH, splitWater, type Knob } from './shaders/streamSplit';
+import { SPLIT_HEIGHT, SPLIT_WIDTH, splitting, type Knob } from './shaders/streamSplit';
 import type { TerrainMasks, WorldContext, WorldSystem, WorldView } from './types';
 
 /** Everything here has soft edges, so it comes after land, sea and sky, but before all other things one sees through. */
@@ -75,13 +76,17 @@ export class Streams implements WorldSystem {
     if (!plan?.streams.length) return;
     const { terrain, path, quality } = ctx;
     this.scene = ctx.scene;
-    const courses = plan.streams.map((def, i) => followStream(def, i + 1, terrain, path, (text) => console.warn(`[streams] stream ${i}: ${text}`)));
+    const courses: Course[] = [];
+    for (const [i, def] of plan.streams.entries()) {
+      courses.push(followStream(def, i + 1, terrain, path, (text) => console.warn(`[streams] stream ${i}: ${text}`)));
+      await breathe();
+    }
     onProgress?.(0.3);
     this.listen(courses);
     if (ctx.frozen) for (const sound of this.sounds) sound.strength *= BELOW_ICE;
     const light = lightOf(ctx);
     const falls = courses.flatMap((c) => c.falls).sort((a, b) => b.height * b.lip - a.height * a.lip);
-    const { pictures, knobs } = this.split(falls);
+    const { pictures, knobs } = await this.split(falls);
     this.uniforms = await this.prepare(ctx, plan, pictures);
     onProgress?.(0.6);
 
@@ -105,7 +110,7 @@ export class Streams implements WorldSystem {
         else addWetRock(parts, b.fall, faces[b.index], light);
       }
       this.add('stream-bed', parts, true, bed, ORDER);
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await breathe();
     }
     onProgress?.(0.8);
     const water = this.own(createFallMaterial(this.uniforms, quality.water, ctx.frozen));
@@ -114,6 +119,7 @@ export class Streams implements WorldSystem {
       // Within one draw call the far ones should come first; from the road that is mostly the order of distance.
       for (const { fall, index } of group.sort((a, b) => b.fall.road - a.fall.road)) addFall(parts, fall, faces[index], slotOf(index), light);
       this.add('stream-fall', parts, false, water, ORDER + 2);
+      await breathe();
     }
     this.ice = !!ctx.frozen;
     if (!this.ice) this.addMist(falls, light, quality.particles);
@@ -147,15 +153,15 @@ export class Streams implements WorldSystem {
   }
 
   /** The picture of how the water spreads, one layer for each large fall. */
-  private split(falls: Fall[]): { pictures: DataArrayTexture; knobs: Knob[][] } {
+  private async split(falls: Fall[]): Promise<{ pictures: DataArrayTexture; knobs: Knob[][] }> {
     const layers = Math.min(falls.length, OWN_PICTURES) || 1;
     const data = new Uint16Array(SPLIT_WIDTH * SPLIT_HEIGHT * 4 * layers);
-    const knobs = falls.map((fall, i): Knob[] => {
-      if (i >= layers) return [];
-      const one = splitWater(fall, i + 1);
+    const knobs: Knob[][] = falls.map(() => []);
+    for (const [i, fall] of falls.slice(0, layers).entries()) {
+      const one = await inSteps(splitting(fall, i + 1));
       data.set(one.data, i * SPLIT_WIDTH * SPLIT_HEIGHT * 4);
-      return one.knobs;
-    });
+      knobs[i] = one.knobs;
+    }
     const pictures = this.own(new DataArrayTexture(data, SPLIT_WIDTH, SPLIT_HEIGHT, layers));
     pictures.type = HalfFloatType;
     pictures.format = RGBAFormat;

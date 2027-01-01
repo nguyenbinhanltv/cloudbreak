@@ -7,6 +7,7 @@ import {
   RepeatWrapping,
   UnsignedByteType,
 } from 'three';
+import { breathe } from '../core/pace';
 
 /**
  * Everything the effects draw comes from one 1024 x 1024 atlas and one small tiling noise texture, both computed
@@ -541,7 +542,7 @@ export function bakeFx(ms: number): Pixels | null {
 
 /** Does the work piece by piece while the player looks at the menu. A race that comes earlier does the rest at once. */
 export async function bakeFxAhead(): Promise<void> {
-  while (!bakeFx(3)) await new Promise((resolve) => setTimeout(resolve, 25));
+  while (!bakeFx(3)) await breathe();
 }
 
 function toTexture(data: Uint8Array<ArrayBuffer>, size: number): DataTexture {

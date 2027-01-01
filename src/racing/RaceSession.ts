@@ -43,6 +43,9 @@ interface Body {
   model: VehicleModel;
 }
 
+/** How much of the loading bar the world takes. */
+const WORLD_SHARE = 0.84;
+
 /**
  * One loaded track with everything that moves on it. The world, the cars' models and the shaders stay in memory
  * between races, so a restart takes no loading at all.
@@ -83,6 +86,8 @@ export class RaceSession {
   private glassAge = 0;
   private vehicles: VehicleTelemetry[] = [];
   private opponents: VehicleTelemetry[] = [];
+  /** Settles when the world stands; null as long as nobody has asked for it. */
+  private standing: Promise<void> | null = null;
   private readonly fx = { speed: 0, boost: 0, focus: new Vector2(0.5, 0.5), reducedMotion: false };
   private readonly effectsFrame: EffectsFrame;
   private readonly audioFrame: AudioFrame;
@@ -121,14 +126,19 @@ export class RaceSession {
   }
 
   /**
-   * Builds the world, then the grid for `config`, then draws the whole route once so that nothing stalls while racing.
-   * Rejects at the next good moment once `left` says that the player has gone; the session can then be disposed.
+   * The world without any car, by far the longest part of `load`, which takes up what this has begun. Rejects at the next
+   * good moment once `left` says that nobody waits any more; the session can then be disposed.
    */
+  build(onProgress: (fraction: number, label: string) => void, left: () => boolean): Promise<void> {
+    return (this.standing ??= this.environment.load(this.weatherId, (f, label) => onProgress(f * WORLD_SHARE, label), left)
+      .then(() => this.soundscape.addWater(this.environment.streams.sounds)));
+  }
+
+  /** Builds the world, then the grid for `config`, then draws the whole route once so that nothing stalls while racing. Rejects as `build` does. */
   async load(config: RaceConfig, best: TrackRecord | null, rival: DayRun | null, onProgress: (fraction: number, label: string) => void, left: () => boolean): Promise<void> {
-    await this.environment.load(this.weatherId, (f, label) => onProgress(f * 0.84, label), left);
+    await this.build(onProgress, left);
     if (left()) throw new Error('left');
-    this.soundscape.addWater(this.environment.streams.sounds);
-    onProgress(0.84, t.loading.grid);
+    onProgress(WORLD_SHARE, t.loading.grid);
     await this.newRace(config, best, rival);
     await this.warmUp((f) => onProgress(0.9 + f * 0.1, t.loading.warmUp), left);
   }

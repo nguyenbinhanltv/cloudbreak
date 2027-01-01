@@ -111,6 +111,8 @@ export default world;
 Smallest valid parts: `terrain: {}`, `weather: {}`, `water: null`, `road: {}`, `rocks: { look: { surface: 'granite' } }`, `sound: {}`, `flora: { plants: [], async compose() {} }`, `landmarks: { models: ['furniture', 'gantry', 'signs'], roadside: layOutRoadside }`.
 Leave out `legs`: `'stacked'` is the default and right for every road that climbs above itself.
 
+When the place is finished, `node tools/place-files.mjs <build> <id>` writes down what it fetches; with `import files from './files.json'` and `files` in the world it asks for all of it at once and loads faster.
+
 ## 4. The plans
 
 ### Terrain: `TerrainPlan`

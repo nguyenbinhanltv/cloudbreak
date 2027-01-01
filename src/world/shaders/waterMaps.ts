@@ -1,4 +1,5 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RGFormat, RepeatWrapping, Vector4 } from 'three';
+import { breathe } from '../../core/pace';
 import type { MapLine } from '../plans/water';
 import type { TerrainQuery } from '../types';
 import { WAVE_COUNT } from './waterBake';
@@ -81,12 +82,6 @@ export async function readBed(terrain: TerrainQuery, area: Area, lagoon: MapLine
   const sx = area.width / columns;
   const sz = area.depth / rows;
   const at = (i: number, j: number): number => terrain.heightAt(area.x + (i + 0.5) * sx, area.z + (j + 0.5) * sz);
-  let slept = performance.now();
-  const breathe = async (): Promise<void> => {
-    if (performance.now() - slept < 8) return;
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    slept = performance.now();
-  };
 
   const corners = new Float32Array(bx * bz);
   const calm = new Float32Array(bx * bz);

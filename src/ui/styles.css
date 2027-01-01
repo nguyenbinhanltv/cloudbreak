@@ -830,10 +830,10 @@
 .postcard-note { position: absolute; top: calc(var(--edge-y) + 130 * var(--u)); left: var(--edge-x); width: 26%; color: var(--soft); }
 .found-item[data-missing] .find { filter: brightness(0) invert(1); opacity: 0.28; }
 .found-item[data-missing] { color: var(--faint); }
-/* The list of the day needs the room: the pictures speak for themselves. */
+/* The list of the day needs the room, and so do more than ten of them: the pictures speak for themselves. */
 .found:has(> .board:not([hidden])) .found-list { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: calc(12 * var(--u)) calc(8 * var(--u)); }
 .vn .found:has(> .board:not([hidden])) .found-list:has(> :nth-child(8)) { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: calc(8 * var(--u)) 0; }
-.found:has(> .board:not([hidden])) .found-item > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.found:is(:has(> .board:not([hidden])), :has(.found-list > :nth-child(11))) .found-item > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .found:has(> .board:not([hidden])) .found-item .find { width: calc(66 * var(--u)); height: calc(66 * var(--u)); }
 .page-results[data-hunt='1'] .found:has(> .board:not([hidden])) { padding-bottom: calc(12 * var(--u)); }
 .found:has(> .board:not([hidden])) .found-tasks { margin-bottom: calc(14 * var(--u)); padding-bottom: calc(14 * var(--u)); }
@@ -841,7 +841,7 @@
 .paint-drop { display: block; border-radius: 50% 50% 50% 8%; transform: rotate(135deg) scale(0.62); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3); }
 .found-item b { position: absolute; top: calc(-6 * var(--u)); right: 0; padding: 0.1em 0.5em; background: var(--red-deep); color: #fff; font-size: max(11px, calc(15 * var(--u))); font-weight: 640; }
 /* Without the names a word would hide the picture: a dot says that it is new. */
-.found:has(> .board:not([hidden])) .found-item b { top: 0; right: 12%; width: max(8px, calc(14 * var(--u))); height: max(8px, calc(14 * var(--u))); padding: 0; overflow: hidden; border-radius: 50%; text-indent: 2em; }
+.found:is(:has(> .board:not([hidden])), :has(.found-list > :nth-child(11))) .found-item b { top: 0; right: 12%; width: max(8px, calc(14 * var(--u))); height: max(8px, calc(14 * var(--u))); padding: 0; overflow: hidden; border-radius: 50%; text-indent: 2em; }
 /* The best of everybody on the snow of the day. */
 .board { font-size: var(--t-small); }
 .page > .board { position: absolute; top: var(--edge-y); right: var(--edge-r); width: calc(500 * var(--u)); padding: calc(20 * var(--u)) calc(24 * var(--u)) calc(16 * var(--u)); background: rgb(10 12 14 / 0.5); }
@@ -1099,6 +1099,11 @@
   .page-results[data-hunt='1'] .board-list li:not(:first-child, [data-me]) { display: none; }
   .found-item { gap: 2px; font-size: max(9.500px, calc(9.500 * var(--k))); }
   .found-item .find { width: calc(34 * var(--k)); height: calc(34 * var(--k)); }
+  /* A second row with names would lie on the figures. */
+  .found-list:has(> :nth-child(6)) { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: calc(4 * var(--k)) 0; }
+  .vn .found-list:has(> :nth-child(15)) { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .found-list:has(> :nth-child(6)) .found-item > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .found-list:has(> :nth-child(6)) .found-item b { top: 0; right: 12%; width: max(8px, calc(14 * var(--u))); height: max(8px, calc(14 * var(--u))); padding: 0; overflow: hidden; border-radius: 50%; text-indent: 2em; }
   .found:has(> .board:not([hidden])) .found-list { gap: calc(4 * var(--k)); margin-top: calc(4 * var(--k)); }
   .found:has(> .board:not([hidden])) .found-item .find { width: calc(27 * var(--k)); height: calc(27 * var(--k)); }
   .found:has(> .board:not([hidden])) .found-tasks + .found-title { display: none; }

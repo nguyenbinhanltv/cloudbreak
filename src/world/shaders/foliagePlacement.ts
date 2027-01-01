@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { breathe } from '../../core/pace';
 import type { Side } from '../../tracks/types';
 import type {
   FieldOptions, FloraKit, FloraPlan, KeepClear, PlantKind, Random, Rgb, RoadPoint, ScrubOptions, Site, SlopeOptions, Stance, VergeOptions, WallOptions,
@@ -29,6 +30,9 @@ type Sign = -1 | 1;
 const signOf = (side: Side): Sign => (side === 'left' ? -1 : 1);
 const sideOf = (sign: Sign): Side => (sign < 0 ? 'left' : 'right');
 
+/** Metres beyond the last trees. */
+export const FIELD_MARGIN = 40;
+
 export interface PlacementOptions {
   plan: FloraPlan;
   path: RoadPath;
@@ -42,6 +46,8 @@ export interface PlacementOptions {
   density: number;
   /** How far from the road trees are planted one by one. */
   range: number;
+  /** Which station of the road is nearest, when somebody has worked it out already: over `range` and FIELD_MARGIN. */
+  field?: RoadField;
   /** One per kind of the plan. */
   shapes: readonly PlantShape[];
 }
@@ -123,7 +129,6 @@ export class Placement implements FloraKit {
   private readonly normal = new Vector3();
   private readonly p = new Vector3();
   private readonly q = new Vector3();
-  private slice = 0;
   private readonly calls = new Map<string, number>();
   private done = 0;
   private report: ((fraction: number) => void) | null = null;
@@ -140,7 +145,7 @@ export class Placement implements FloraKit {
       const own = plan.tints?.[k.name];
       return k.tint && own ? [k.tint[0] * own[0], k.tint[1] * own[1], k.tint[2] * own[2]] : own ?? k.tint ?? null;
     });
-    this.nearest = new RoadField(path, o.range + 40);
+    this.nearest = o.field ?? new RoadField(path, o.range + FIELD_MARGIN);
     const n = (this.n = path.count);
     this.wallHeights = [new Float32Array(n), new Float32Array(n)];
     this.openness = [new Float32Array(n), new Float32Array(n)];
@@ -208,7 +213,6 @@ export class Placement implements FloraKit {
 
   /** Lets the track plant everything. */
   async run(report?: (fraction: number) => void): Promise<Planting> {
-    this.slice = performance.now();
     this.report = report ?? null;
     await this.plan.compose(this);
     report?.(1);
@@ -243,13 +247,6 @@ export class Placement implements FloraKit {
     const kind = this.number.get(name);
     if (kind === undefined) throw new Error(`"${name}" is not among the plants of this track`);
     return kind;
-  }
-
-  /** Gives the page a frame when a lot of work has been done. */
-  private async breathe(): Promise<void> {
-    if (performance.now() - this.slice < 14) return;
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    this.slice = performance.now();
   }
 
   /** Moves the seeds of a tool that is used a second time, so that it does not plant on the same spots again. */
@@ -661,7 +658,7 @@ export class Placement implements FloraKit {
       const random = createRandom(side < 0 ? seed : seed + 1);
       for (let s = path.sMin + 3; s < path.sMax - 4;) {
         s += stop(s, sideOf(side), random);
-        await this.breathe();
+        await breathe();
       }
       report(side < 0 ? 0.5 : 1);
     }
@@ -702,7 +699,7 @@ export class Placement implements FloraKit {
         }
         if ((k & 7) === 0) {
           report(done + (cost[b] * k) / k1);
-          await this.breathe();
+          await breathe();
         }
       }
       done += cost[b];
@@ -841,7 +838,7 @@ export class Placement implements FloraKit {
         }
         if ((k & 7) === 0) {
           report((b + k / k1) / 2);
-          await this.breathe();
+          await breathe();
         }
       }
     }
@@ -865,7 +862,7 @@ export class Placement implements FloraKit {
           last = name;
           if (name) this.bed(beds[name], s, s + length, side, random);
           s += length * (0.88 + random() * 0.1);
-          await this.breathe();
+          await breathe();
         }
         report((side < 0 ? 0 : 0.5) + ((lane + 1) / o.lanes.length) * 0.5);
       }
@@ -967,7 +964,7 @@ export class Placement implements FloraKit {
         if (weeds && random() < 0.3 * density) hang(weeds[random() < 0.5 ? 0 : 1], s + random() * 1.5, -0.1 - random() * 0.12, -0.12, 0.34 + random() * 0.22, random() * 6);
       }
       report(side < 0 ? 0.5 : 1);
-      await this.breathe();
+      await breathe();
     }
   }
 
@@ -1001,7 +998,7 @@ export class Placement implements FloraKit {
         const kind = o.kind(x, z, random);
         if (kind) this.plant(kind, x, z, scale, random, { gap: 0, colour: WHITE, off: Math.max(0, this.nearest.find(x, z).dist - 8) });
       }
-      await this.breathe();
+      await breathe();
     }
   }
 }

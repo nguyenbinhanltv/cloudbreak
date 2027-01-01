@@ -49,7 +49,11 @@ export default {
   social: { shareLinkAsync: (link: object) => ask('shareLink', link), canShareFileAsync: () => ask('canShareFile'), shareFileAsync: async ({ data, ...file }: { data: Blob }) => ask('shareFile', { ...file, bytes: data.size, type: data.type }) },
   lifecycles: { onPause: hook('pause'), onResume: hook('resume'), onQuit: hook('quit'), onBackButton: hook('back'), onSafeAreaChanged: hook('edges'), onIdentityChanged: hook('player') },
   system: { getSafeArea: () => edges, isWeb: () => true, isMobile: () => matchMedia('(pointer: coarse)').matches },
-  analytics: { recordCustomEvent: (name: string, facts?: object) => ask('note', name, facts) },
+  analytics: {
+    recordCustomEvent: (name: string, facts?: object) => ask('note', name, facts),
+    trackFunnelStep: (step: number, name: string, funnel?: string, order?: number) => ask('funnel', step, name, funnel, order),
+  },
+  popups: { canShowLikeDialog: () => ask('canLike'), getLikeState: () => ask('likeState'), showLikeDialog: () => ask('like') },
   triggerHapticAsync: (style: string) => ask('haptic', style),
   requestPopOrQuit: () => ask('leave'),
 };
