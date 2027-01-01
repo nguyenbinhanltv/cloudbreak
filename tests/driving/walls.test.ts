@@ -15,10 +15,15 @@ it.each(VEHICLES.map((spec) => [spec.name, spec] as const))('%s is quicker with 
     const soak = soakOf(def.weather);
     const line = new RacingLine(path, spec, soak);
     // The mean of three pairs of hands: one lap alone holds too much luck.
-    const lap = (human: (typeof HUMANS)['good'], flat = false): number =>
-      [0.15, 0.18, 0.21].reduce((sum, reaction) => sum + soloLap(path, spec, { ...human, assist: 0.35, flat, reaction }, soak, line) / 3, 0);
-    const flat = lap(HUMANS.good, true);
-    const driven = lap(HUMANS.excellent);
+    const lap = (human: (typeof HUMANS)['good'], flat = false, hands = [0.15, 0.18, 0.21]): number =>
+      hands.reduce((sum, reaction) => sum + soloLap(path, spec, { ...human, assist: 0.35, flat, reaction }, soak, line) / hands.length, 0);
+    let flat = lap(HUMANS.good, true);
+    let driven = lap(HUMANS.excellent);
+    // Laps along the walls differ by a second and more, and every processor rounds in its own way: where it is close, 64 pairs decide.
+    if (flat < driven + 3) {
+      const many = Array.from({ length: 64 }, (_, i) => 0.14 + i * 0.00125);
+      [flat, driven] = [lap(HUMANS.good, true, many), lap(HUMANS.excellent, false, many)];
+    }
     expect(flat, `${def.id}: ${driven.toFixed(1)} s with brakes`).toBeGreaterThan(driven + 0.5);
     won += flat - lap(HUMANS.good);
 

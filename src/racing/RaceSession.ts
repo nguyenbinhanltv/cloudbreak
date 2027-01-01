@@ -21,6 +21,8 @@ import type { RunRecorder } from '../features/ghost/RunRecorder';
 import { Recording } from '../features/replay/Recording';
 import { Replay, type ReplayControls } from '../features/replay/Replay';
 import { ReplayDirector } from '../features/replay/ReplayDirector';
+import { CarSkin } from '../features/surface/CarSkin';
+import { Roadsides } from '../features/surface/Roadsides';
 import { SessionFeatures } from '../features/SessionFeatures';
 import { NEUTRAL } from '../features/setup/setup';
 import { RoofHat } from '../effects/snow/RoofHat';
@@ -38,9 +40,17 @@ import { RaceManager } from './RaceManager';
 export { bakeFxAhead } from '../effects/fx-atlas';
 
 type Pair = [Vector3, Vector3];
+/** What falls on the car that is being looked at. */
+const overhead = { rain: 0, canopy: 0 };
+/** So many kinds of cars, the player's and those that stand nearest, are waited for in full. */
+const FINE_KINDS = 4;
+/** Seconds the others get for their finest models before the race goes on without them. */
+const FINE_PATIENCE = 1.5;
 interface Body {
   key: string;
   model: VehicleModel;
+  /** Dust, water, glowing discs, and what it passes. */
+  skin: CarSkin;
 }
 
 /** How much of the loading bar the world takes. */
@@ -68,6 +78,8 @@ export class RaceSession {
   /** Null while the weather stays as it is. */
   private sky: SkyClock | null = null;
   private readonly bodies = new Map<VehicleId, Body>();
+  /** What the cars mirror beside the road. */
+  private readonly roadsides: Roadsides;
   private readonly exhausts = new Map<VehicleId, Pair>();
   private readonly taillights = new Map<VehicleId, Pair>();
   /** Time trial and the snow of a day: the best run drives along, and this run is written down. */
@@ -104,12 +116,13 @@ export class RaceSession {
     readonly weatherId: string,
   ) {
     const { gl, quality } = renderer;
+    this.roadsides = new Roadsides(path, world.road);
     this.environment = new EnvironmentManager(gl, this.scene, path, world, assets, quality);
     this.chase = new ChaseCamera(this.camera, path, settings);
     this.cinematic = new CinematicCamera(this.camera, path);
     this.effects = new EffectsSystem({ scene: this.scene, path, quality, wind: world.wind });
     this.scene.add(this.camera);
-    this.features = new SessionFeatures({ scene: this.scene, camera: this.camera, path, effects: this.effects, chase: this.chase }, settings);
+    this.features = new SessionFeatures({ scene: this.scene, camera: this.camera, path, effects: this.effects, chase: this.chase, quality, events, beams: (s) => this.environment.weather.beamsAt(s) }, settings);
     this.effectsFrame = {
       camera: this.camera, vehicles: this.vehicles, player: null as unknown as VehicleTelemetry, exhausts: this.exhausts,
       taillights: this.taillights, sunDirection: this.environment.weather.sunDirection, rain: 0, snow: 0, gale: 0, canopy: 0, reducedMotion: false, mirror: null,
@@ -163,6 +176,8 @@ export class RaceSession {
       this.exhausts.delete(id);
       this.taillights.delete(id);
     }
+    // The player starts at the back. Kinds of cars that stand far ahead come without their finest model at first.
+    const near = new Set([...entries].reverse().map((e) => e.vehicle.spec.modelPath).filter((path, i, all) => all.indexOf(path) === i).slice(0, FINE_KINDS));
     await Promise.all(
       entries.map(async ({ vehicle, paintHex }) => {
         const detail = vehicle.isPlayer ? 'player' : 'opponent';
@@ -175,12 +190,15 @@ export class RaceSession {
         }
         if (!body) {
           const model = await VehicleModel.load(this.assets, {
-            modelPath: vehicle.spec.modelPath, paintHex, detail, quality: this.renderer.quality, snowed: vehicle.isPlayer && this.path.snowy,
+            modelPath: vehicle.spec.modelPath, paintHex, detail, quality: this.renderer.quality, snowed: vehicle.isPlayer && this.path.snowy, outside: true, plain: !near.has(vehicle.spec.modelPath),
           });
-          body = { key, model };
+          body = { key, model, skin: new CarSkin(model, this.roadsides) };
           this.bodies.set(vehicle.id, body);
           this.scene.add(model.root);
-        } else body.model.setPaint(paintHex);
+        } else {
+          body.model.setPaint(paintHex);
+          body.skin.reset();
+        }
         if (vehicle.isPlayer) body.model.setLooks(config.setup ?? NEUTRAL);
         const { headlights } = this.environment.weather.preset;
         body.model.setHeadlights(headlights > 0, headlights);
@@ -188,6 +206,9 @@ export class RaceSession {
         this.taillights.set(vehicle.id, [new Vector3(), new Vector3()]);
       }),
     );
+    // From the second race on they are there at once. On a slow connection nobody waits for them: they come when they come.
+    const finer = Promise.all([...this.bodies.values()].map(({ model }) => model.refine(this.assets)));
+    await Promise.race([finer, new Promise((resolve) => setTimeout(resolve, FINE_PATIENCE * 1000))]);
     const daily = config.mode === 'snow' && config.daily !== undefined;
     const run = await this.prepareGhost(config.mode === 'timeTrial' || daily, daily ? rival : best);
     if (this.race.hunt) this.race.hunt.rival = config.duel ? config.duel.marks : rival?.marks ?? null;
@@ -421,9 +442,12 @@ export class RaceSession {
     const { weather } = this.environment;
     const { along } = weather.preset;
     for (const { vehicle } of race.entries) {
-      const model = this.bodies.get(vehicle.id)!.model;
+      const { model, skin } = this.bodies.get(vehicle.id)!;
       if (along?.headlights || weather.changing) model.dimHeadlights(weather.headlightsAt(vehicle.telemetry.s));
       model.update(dt, vehicle.telemetry, camera.position);
+      overhead.rain = weather.rain;
+      overhead.canopy = this.path.lookup(this.path.canopy, vehicle.telemetry.s);
+      skin.update(dt, vehicle.telemetry, overhead, camera.position.distanceTo(vehicle.telemetry.position));
       model.getExhausts(this.exhausts.get(vehicle.id)!);
       model.getTaillights(this.taillights.get(vehicle.id)!);
     }

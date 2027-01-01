@@ -20,9 +20,9 @@ const race = (config: Partial<RaceConfig>): RaceManager => new RaceManager(path,
 describe('a mixed field', () => {
   it('puts every driver into a car that suits him, always the same one', () => {
     const cars = PERSONALITIES.map((p) => carFor(p.id).id);
-    expect(new Set(cars).size).toBe(VEHICLES.length);
+    expect(new Set(cars).size).toBe(Math.min(VEHICLES.length, PERSONALITIES.length));
     expect(PERSONALITIES.map((p) => carFor(p.id).id)).toEqual(cars);
-    expect(carFor('gia-kiet').id).toBe('botot');
+    expect(carFor('bao-phong').id).toBe('botot');
     expect(carFor('dieu-linh').id).toBe('baogam');
     expect(carFor('hai-dang').id).toBe('trisao');
     expect(carFor('nobody').id).toBe(VEHICLES[0].id);
@@ -34,8 +34,9 @@ describe('a mixed field', () => {
         const drivers = PERSONALITIES.map((_, i) => PERSONALITIES[(i + shift) % PERSONALITIES.length]);
         const order = mixField(drivers, mine);
         expect([...order].sort((a, b) => a.id.localeCompare(b.id))).toEqual([...drivers].sort((a, b) => a.id.localeCompare(b.id)));
-        const first = order.slice(0, VEHICLES.length - 1).map((d) => carFor(d.id));
-        expect(new Set([mine, ...first]).size).toBe(VEHICLES.length);
+        const kinds = Math.min(VEHICLES.length, PERSONALITIES.length + 1);
+        const first = order.slice(0, kinds - 1).map((d) => carFor(d.id, mine));
+        expect(new Set([mine, ...first]).size).toBe(kinds);
       }
     }
   });
@@ -47,7 +48,7 @@ describe('a mixed field', () => {
       expect(new Set(three.entries.map((e) => e.vehicle.spec.id)).size).toBe(4);
       const seven = race({ vehicleId: id, opponents: 7 });
       expect(new Set(seven.entries.map((e) => e.name)).size).toBe(8);
-      for (const e of seven.entries) if (e.ai) expect(e.vehicle.spec.id).toBe(carFor(e.driver).id);
+      for (const e of seven.entries) if (e.ai) expect(e.vehicle.spec.id).toBe(carFor(e.driver, three.player.spec).id);
     }
   });
 

@@ -55,7 +55,8 @@ describe('resetting the car', () => {
       race.respawnPlayer();
       step(0.1);
     }
-    expect(Math.abs(race.player.telemetry.s - before)).toBeLessThan(1);
+    // Three metres back, once.
+    expect(Math.abs(race.player.telemetry.s - before)).toBeLessThan(3.5);
   });
 
   it('ends the warning about the wrong way', () => {

@@ -54,19 +54,29 @@ class Front:
         out = [wall if inward > 0 else wall.flipped(), floor]
         if q.lod:
             return out
-        # Two projectors between the blades.
-        for s, r in ((.40, .0165), (.56, .0180)):
-            o, nn = self._on(self._lamp_axis(np.array([s]), [.08]), .036)
-            aim = unit(np.array([.10, .92, .34]))
+        # Fins that step down into the bowl between the blades, and catch the sky one after the other.
+        for i in range(5):
+            k = -.42 + .19 * i
+            t = np.linspace(.16 + .03 * i, .86 - .05 * abs(i - 2), 12)
+            fade = np.sin(np.linspace(0, np.pi, 12)) ** .5
+            lip, nn = self._on(self._lamp_axis(t, np.full(12, k)), .030 + .0028 * i)
+            foot, _ = self._on(self._lamp_axis(t, np.full(12, k + .13)), .050)
+            out.append(face(ribbon([foot, lip - nn * (.012 * (1 - fade))[:, None], lip - nn * (.012 * (1 - fade) + .0022)[:, None]], 'metal', sharp=(1,)), (0, .6, .8)))
+        # Three projectors, smaller towards the tip, each a dark tube with a bright rim and a lens that bulges out of it.
+        for at, r in ((.33, .0150), (.485, .0185), (.655, .0205)):
+            o, nn = self._on(self._lamp_axis(np.array([at]), [.02]), .026)
+            aim = unit(np.array([.10, .90, .42]))
             ex = unit(np.cross(aim, [0, 0, 1]))
             ey = np.cross(ex, aim)
             m = np.stack([aim, ex, ey], 1)
-            shell = lathe([(-.03, r + .002), (.004, r + .0022), (.006, r + .001), (.005, r - .001), (-.004, r - .0015)], 16, 'metal', sharp=(1, 3))
-            th = np.linspace(0, np.pi / 2, 4)
-            lens = lathe([(-.004 + .010 * np.sin(a), (r - .0015) * np.cos(a) + 1e-5) for a in th], 16, 'glass')
+            shell = lathe([(-.03, r + .0030), (.006, r + .0034), (.0085, r + .0022), (.0075, r), (-.006, r - .0012)], 20, 'metal', sharp=(1, 3))
+            th = np.linspace(0, np.pi / 2, 5)
+            lens = lathe([(-.006 + .013 * np.sin(a), (r - .0012) * np.cos(a) + 1e-5) for a in th], 20, 'mirror')
             for part in (shell, lens):
                 part = part if part.n[:, 0].sum() > 0 else part.flipped()
                 out.append(part.moved(o[0], m))
+        for part in out[2:]:
+            part.least = .6
         return out
 
     def lamp_blades(self):

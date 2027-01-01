@@ -40,6 +40,8 @@ class CarPicker {
 
   show(): void {
     this.group?.set(this.shell.catalog.vehicles.indexOf(vehicleOf(this.shell)));
+    // On a phone the names stand on one line that is longer than the screen.
+    this.group?.current?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
 
   step(by: 1 | -1): void {

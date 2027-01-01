@@ -1,6 +1,7 @@
 import { MathUtils, Vector3, Vector4, type Mesh, type Object3D, type PerspectiveCamera } from 'three';
 import type { GraphicsPreset } from '../config/GraphicsConfig';
 import type { VehicleTelemetry } from '../core/types';
+import { FEATURE_FLAGS } from '../features/flags';
 import type { RoadPath } from '../world/RoadPath';
 import { DebrisSystem } from './fx-debris';
 import {
@@ -38,10 +39,12 @@ uniform vec3 uRainShift;  // how far rain has fallen, wrapped
 uniform vec3 uMoteShift;
 uniform vec4 uAmount;     // air streaks, warmth of the streaks, motes, rain or snow
 uniform float uFlakes;    // 1: what falls is snow
+uniform float uGust;      // a car that passes close: -1 on the left .. 1 on the right
 varying vec2 vQ;
 varying vec3 vClip;
 varying vec3 vLight;      // sun, sky, strength
 flat varying vec2 vKind;  // kind (3 snow), warmth
+varying float vGust;
 
 vec3 wrapped( vec3 seed, vec3 box, vec3 shift, vec3 centre ) {
   return centre - box * 0.5 + mod( seed * box + shift - centre, box );
@@ -54,6 +57,7 @@ void main() {
   float radius;
   float strength;
   float sun = 1.0;
+  vGust = 0.0;
   if ( kind < 0.5 ) {
     // Streaks stand still in the world while the camera rushes past them, always off to the side.
     float at = iSeed.z * ${TUNNEL}.0 - uDistance;
@@ -66,7 +70,10 @@ void main() {
     centre = cameraPosition + uTravel * ( along - 3.0 ) + ( side * cos( angle ) * 1.25 + up * sin( angle ) ) * mix( 2.5, 6.5, r.y );
     halfAxis = uTravel * length( uVelocity ) * mix( 0.012, 0.026, r.x );
     radius = mix( 0.0055, 0.013, r.y ) * ( 1.0 + uAmount.y * 0.35 );
-    strength = uAmount.x * mix( 0.45, 1.0, r.x ) * ( 1.0 - smoothstep( 9.0, ${TUNNEL}.0, along ) );
+    vGust = abs( uGust ) * smoothstep( 0.15, 0.7, cos( angle ) * sign( uGust ) );
+    halfAxis *= 1.0 + 0.8 * vGust;
+    radius *= 1.0 + 0.9 * vGust;
+    strength = ( uAmount.x + 1.5 * vGust ) * mix( 0.45, 1.0, r.x ) * ( 1.0 - smoothstep( 9.0, ${TUNNEL}.0, along ) );
   } else if ( kind < 1.5 ) {
     vec3 box = vec3( ${MOTE_BOX.map((v) => v.toFixed(1)).join(', ')} );
     vec3 sway = 0.25 * sin( uTime * vec3( 0.7, 0.5, 0.6 ) * ( 0.6 + iSeed.x ) + iSeed.yzx * 40.0 );
@@ -114,6 +121,7 @@ varying vec2 vQ;
 varying vec3 vClip;
 varying vec3 vLight;
 flat varying vec2 vKind;
+varying float vGust;
 
 void main() {
   float across = max( 0.0, exp( - vQ.y * vQ.y * 4.0 ) - 0.018 );
@@ -122,7 +130,7 @@ void main() {
     // Only ever near the edges of the picture: the road and the rivals stay clear.
     vec2 ndc = vClip.xy / vClip.z;
     // The lower middle belongs to the car and its lane.
-    float rim = smoothstep( 0.72, 1.12, length( ndc * vec2( 0.95, ndc.y < 0.0 ? 0.66 : 0.88 ) ) );
+    float rim = smoothstep( 0.72 - 0.3 * vGust, 1.12 - 0.3 * vGust, length( ndc * vec2( 0.95, ndc.y < 0.0 ? 0.66 : 0.88 ) ) );
     vec3 plain = uSkyLight * 4.0 + uSunLight * 1.5;
     vec3 gold = vec3( ${GOLD.join(', ')} ) * 3.0 * uGlow;
     light = mix( plain, gold, vKind.y ) * vLight.z * rim * across * ends * ends;
@@ -148,6 +156,8 @@ export interface SpeedFrame {
   boost: number;
   /** 0..1 the wake of another car: its air rushes past, however fast the player is. */
   rush: number;
+  /** A car that passes close: -1 on the left .. 1 on the right, 0 none. */
+  gust: number;
   rain: number;
   /** Snowflakes in the air, 0..1. It never rains at the same time. */
   snow: number;
@@ -176,6 +186,7 @@ export class SpeedEffects {
   private readonly velocity = new Vector3();
   private readonly distance = { value: 0 };
   private readonly flakes = { value: 0 };
+  private readonly gust = { value: 0 };
 
   constructor(o: { parent: Object3D; path: RoadPath; quality: GraphicsPreset; uniforms: FxUniforms }) {
     const k = o.quality.particles;
@@ -203,6 +214,7 @@ export class SpeedEffects {
           uMoteShift: { value: this.moteShift },
           uAmount: { value: this.amount },
           uFlakes: this.flakes,
+          uGust: this.gust,
         },
       }),
       order: 15,
@@ -215,7 +227,8 @@ export class SpeedEffects {
       data[i * 4 + 2] = Math.random();
       data[i * 4 + 3] = i < streaks ? 0 : i < this.steady ? 1 : 2;
     }
-    this.debris = new DebrisSystem(o.path, 420 * k, 70 * k, o.uniforms);
+    const paper = FEATURE_FLAGS.F19_FINISH && o.quality.level !== 'low' ? Math.round(260 * Math.min(1, k)) : 0;
+    this.debris = new DebrisSystem(o.path, 420 * k, 70 * k, o.uniforms, paper);
     o.parent.add(this.mesh, this.debris.mesh);
   }
 
@@ -257,7 +270,9 @@ export class SpeedEffects {
     const motes = calm ? 0 : (0.3 + 0.5 * f.canopy) * (1 - 0.65 * smoothstep(15, 60, speed)) * (1 - Math.min(1, falling * 2));
     this.amount.set(streaks, third * 0.92 + 0.3 * smoothstep(1, 2, f.boost), motes, falling);
 
-    this.air.mesh.visible = streaks > 0.001 || motes > 0.001 || falling > 0.001;
+    this.gust.value = calm ? 0 : f.gust;
+
+    this.air.mesh.visible = streaks > 0.001 || Math.abs(this.gust.value) > 0.001 || motes > 0.001 || falling > 0.001;
     this.air.mesh.geometry.instanceCount = falling > 0.001 ? this.air.capacity : this.steady;
 
     this.debris.windX = this.windX;

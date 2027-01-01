@@ -22,6 +22,24 @@ export interface VehicleDims {
   bonnet: readonly [number, number];
   /** Under hard braking the wing comes up by so many metres and leans by so many radians. */
   wing: readonly [number, number];
+  /** What else moves on the car, for the eye only. */
+  moves?: readonly Move[];
+}
+
+/** A part that moves, as a node of the model turns about its pivot. Axes of the game: x right, y up, z backwards. */
+export interface Move {
+  /** Its node. Where the model has `<node>_L` and `<node>_R` instead, both move like mirror images. */
+  node: string;
+  /** What it follows: the air brake as the wing does, the boost, the speed, or the steering wheel (-1..1). */
+  by: 'brake' | 'boost' | 'speed' | 'steer';
+  /** Radians at full stroke, about `axis` (default x). */
+  tilt?: number;
+  axis?: readonly [number, number, number];
+  /** Metres it also shifts. */
+  rise?: readonly [number, number, number];
+  /** Share of the stroke that passes before it starts, and how much of it the part then takes: rows that follow one another. */
+  late?: number;
+  span?: number;
 }
 
 /**
@@ -148,6 +166,9 @@ export interface VehicleSpec extends VehicleCard {
   /** The car this one was made of in the garage (src/features/setup). */
   stock?: VehicleSpec;
 }
+
+/** The steering wheel with the driver's gloves on it, in the cars that have somebody at the wheel. Always the last of the moves: only the near model has it. */
+const STEERING: Move = { node: 'Steering', by: 'steer', tilt: -0.9, axis: [0, 0.4, 0.92] };
 
 /** The tune of the SAO LA: a bit of everything. The other cars say where they differ from it. */
 const SPORT: VehicleTuning = {
@@ -303,6 +324,87 @@ const STRONG: VehicleTuning = {
   body: { ...SPORT.body, roll: 0.0041, pitch: 0.0058, rollRate: 1.4, pitchRate: 1.55, heaveRate: 1.75, damping: 0.4 },
 };
 
+/** CẮT LỚN: lives on downforce. The faster the bend, the harder it bites; in tight ones and off the line the others are quicker. */
+const DIVING: VehicleTuning = {
+  engine: { ...SPORT.engine, launch: 6.5, power: 286, topSpeed: 240 / 3.6, coasting: 1.4, gears: [17.5, 27.5, 37.5, 47.5, 57, 67, 82], shiftTime: 0.09, shiftThrust: 0.55 },
+  brakes: { decel: 14.4, downforce: 5 },
+  grip: { ...SPORT.grip, base: 16.1, downforce: 8.2, press: 4.4, wetLoss: 0.125, scrub: 1.35 },
+  steering: { minRadius: 7.6, responseLow: 0.085, responseHigh: 0.115, settle: 0.1, attitude: 0.04, hands: 0.98 },
+  drift: { ...SPORT.drift, minSpeed: 74 / 3.6, dropSpeed: 49 / 3.6, onset: 0.23, release: 0.4, angleSlow: 25, angleFast: 19, counterAngle: 8.5, cornering: 1.24, hold: 3.9, energy: 12 },
+  boost: {
+    ...SPORT.boost,
+    levels: [
+      { thrust: 6, topSpeed: 254 / 3.6, drain: 20 },
+      { thrust: 8.4, topSpeed: 264 / 3.6, drain: 22 },
+      { thrust: 10.8, topSpeed: 273 / 3.6, drain: 26 },
+    ],
+  },
+  air: { ...SPORT.air, steer: 3.2, level: 3.6 },
+  collision: { ...SPORT.collision, friction: 0.4, scrape: 5.6 },
+  body: { ...SPORT.body, roll: 0.0022, pitch: 0.0036, rollRate: 2, pitchRate: 2.2, heaveRate: 2.4, damping: 0.5 },
+};
+
+/** HỔ MANG CHÚA: the boost that does not end. Less of a kick than the BÒ TÓT, but it holds on far longer; the long nose is slow to turn in. */
+const COILED: VehicleTuning = {
+  engine: { ...SPORT.engine, launch: 6.7, power: 288, topSpeed: 239 / 3.6, rolling: 0.16, coasting: 1.6, gears: [18, 28.5, 39, 50, 61, 72, 86], shiftTime: 0.15, shiftThrust: 0.4 },
+  brakes: { decel: 14.1, downforce: 3.2 },
+  grip: { ...SPORT.grip, base: 16.7, downforce: 5.8, press: 3.5, wetLoss: 0.105, scrub: 1.45 },
+  steering: { minRadius: 7.9, responseLow: 0.1, responseHigh: 0.145, settle: 0.125, attitude: 0.05, hands: 0.9 },
+  drift: { ...SPORT.drift, minSpeed: 68 / 3.6, onset: 0.21, release: 0.46, angleSlow: 28.5, angleFast: 21, cornering: 1.245, hold: 3.5, drag: 8.1, energy: 13.5 },
+  boost: {
+    levels: [
+      { thrust: 5.9, topSpeed: 252 / 3.6, drain: 15 },
+      { thrust: 8.1, topSpeed: 263 / 3.6, drain: 16.5 },
+      { thrust: 10.5, topSpeed: 274 / 3.6, drain: 19.5 },
+    ],
+    climb: [1, 2.3],
+    need: [12, 55, 95],
+  },
+  air: { ...SPORT.air, steer: 2.7 },
+  collision: { restitution: 0.1, friction: 0.3, scrape: 4, crash: 24, maxSpin: 2.3 },
+  body: { ...SPORT.body, roll: 0.0034, pitch: 0.0052, rollRate: 1.55, pitchRate: 1.65, heaveRate: 1.9, damping: 0.44 },
+};
+
+/** CÁ BUỒM: water is its element. Calm, slippery, long-legged; on a dry road it does everything a little later than the best. */
+const SAILING: VehicleTuning = {
+  engine: { ...SPORT.engine, launch: 6.48, power: 281, topSpeed: 241 / 3.6, rolling: 0.13, coasting: 1.15, gears: [18, 28, 38, 48, 58, 68.5, 83], shiftTime: 0.13, shiftThrust: 0.45 },
+  brakes: { decel: 14.2, downforce: 3.4 },
+  grip: { ...SPORT.grip, base: 16.1, downforce: 5.9, press: 3.7, wetLoss: 0.005, scrub: 1.2 },
+  steering: { minRadius: 7.6, responseLow: 0.085, responseHigh: 0.135, settle: 0.12, attitude: 0.042, hands: 0.95 },
+  drift: { ...SPORT.drift, minSpeed: 72 / 3.6, onset: 0.24, release: 0.5, angleSlow: 26, angleFast: 20, cornering: 1.24, hold: 3.5, drag: 7.8, energy: 12.8 },
+  boost: {
+    ...SPORT.boost,
+    levels: [
+      { thrust: 5.8, topSpeed: 255 / 3.6, drain: 19 },
+      { thrust: 8.2, topSpeed: 266 / 3.6, drain: 21 },
+      { thrust: 10.5, topSpeed: 275 / 3.6, drain: 25 },
+    ],
+  },
+  air: { ...SPORT.air, steer: 2.8 },
+  collision: { ...SPORT.collision, friction: 0.33, scrape: 4.6 },
+  body: { ...SPORT.body, roll: 0.0035, pitch: 0.0045, rollRate: 1.45, pitchRate: 1.6, heaveRate: 1.75, damping: 0.54 },
+};
+
+/** TÊ TÊ: brakes later than anybody and is round the bend while the others still slow down. Runs out of breath on a straight. */
+const ROLLED: VehicleTuning = {
+  engine: { ...SPORT.engine, launch: 7.15, power: 270, topSpeed: 230 / 3.6, rolling: 0.17, coasting: 1.9, gears: [16, 25, 34, 43, 52.5, 62.5, 78], shiftTime: 0.13, shiftThrust: 0.45 },
+  brakes: { decel: 16.4, downforce: 4 },
+  grip: { ...SPORT.grip, base: 17.1, downforce: 5, press: 3.4, wetLoss: 0.095, brakeShare: 0.42, scrub: 1.4 },
+  steering: { minRadius: 6.6, responseLow: 0.065, responseHigh: 0.12, settle: 0.1, attitude: 0.05, hands: 1.08 },
+  drift: { ...SPORT.drift, minSpeed: 66 / 3.6, dropSpeed: 42 / 3.6, onset: 0.18, release: 0.38, angleSlow: 27.5, angleFast: 21, cornering: 1.25, hold: 4, drag: 8.3, energy: 14 },
+  boost: {
+    ...SPORT.boost,
+    levels: [
+      { thrust: 6.2, topSpeed: 245 / 3.6, drain: 20 },
+      { thrust: 8.7, topSpeed: 256 / 3.6, drain: 22 },
+      { thrust: 11.2, topSpeed: 264 / 3.6, drain: 26 },
+    ],
+  },
+  air: { ...SPORT.air, steer: 3.1 },
+  collision: { restitution: 0.1, friction: 0.28, scrape: 3.6, crash: 24, maxSpin: 2.2 },
+  body: { ...SPORT.body, roll: 0.0029, pitch: 0.005, rollRate: 1.85, pitchRate: 1.9, heaveRate: 2.2, damping: 0.45 },
+};
+
 export const VEHICLES: readonly VehicleSpec[] = [
   {
     id: 'saola',
@@ -384,6 +486,91 @@ export const VEHICLES: readonly VehicleSpec[] = [
     tuning: STRONG,
     mass: 1.5,
     voice: 'bigV8',
+  },
+  {
+    id: 'catlon',
+    name: 'CẮT LỚN',
+    tagline: {
+      en: 'Named after the peregrine falcon, fastest in a dive: the quicker the bend, the harder it holds',
+      vi: 'Loài chim lao nhanh nhất thế giới: cua càng nhanh, móng càng bám chặt',
+    },
+    stats: { speed: 88, acceleration: 73, handling: 81, boost: 76 },
+    topSpeedKmh: 240,
+    zeroToHundred: 4.6,
+    paintId: 'bac-suong',
+    modelPath: 'models/vehicles/catlon.glb',
+    dims: { length: 4.55, setback: 0.03, width: 1.98, height: 1.111, wheelbase: 2.7, trackFront: 1.676, trackRear: 1.644, wheelRadiusFront: 0.34, wheelRadiusRear: 0.356, tyreFront: 0.215, tyreRear: 0.27, bonnet: [0.98, 0.95], wing: [0.012, 0.36], moves: [STEERING] },
+    tuning: DIVING,
+    mass: 0.98,
+    voice: 'v10',
+  },
+  {
+    id: 'homang',
+    name: 'HỔ MANG CHÚA',
+    tagline: {
+      en: 'Named after the king cobra: it spreads its hood before it strikes, and strikes for long',
+      vi: 'Rắn chúa bạnh mang trước khi lao tới, mà đã lao là lao thật dài hơi',
+    },
+    stats: { speed: 86, acceleration: 76, handling: 74, boost: 98 },
+    topSpeedKmh: 239,
+    zeroToHundred: 4.6,
+    paintId: 'tim-hoa-sim',
+    modelPath: 'models/vehicles/homang.glb',
+    dims: {
+      length: 4.52, setback: -0.01, width: 2.02, height: 1.149, wheelbase: 2.7, trackFront: 1.7, trackRear: 1.684, wheelRadiusFront: 0.345, wheelRadiusRear: 0.36, tyreFront: 0.21, tyreRear: 0.265, bonnet: [1.02, 0.4], wing: [0.075, 0.2],
+      moves: [
+        { node: 'Cheek', by: 'boost', tilt: 0.42, axis: [0, 1, 0] },
+        { node: 'Jowl', by: 'boost', tilt: 0.5, axis: [0, 1, 0], late: 0.25, span: 0.75 },
+        STEERING,
+      ],
+    },
+    tuning: COILED,
+    mass: 1.25,
+    voice: 'v6',
+  },
+  {
+    id: 'cabuom',
+    name: 'CÁ BUỒM',
+    tagline: {
+      en: 'Named after the sailfish, among the fastest in the sea: the wetter the road, the more at home',
+      vi: 'Một trong những loài bơi nhanh nhất biển Đông: đường càng ướt, càng như về nhà',
+    },
+    stats: { speed: 90, acceleration: 72, handling: 64, boost: 79 },
+    topSpeedKmh: 241,
+    zeroToHundred: 4.7,
+    paintId: 'trang-ngoc-trai',
+    modelPath: 'models/vehicles/cabuom.glb',
+    dims: {
+      length: 4.89, setback: 0.08, width: 1.96, height: 1.171, wheelbase: 2.7, trackFront: 1.64, trackRear: 1.612, wheelRadiusFront: 0.34, wheelRadiusRear: 0.352, tyreFront: 0.2, tyreRear: 0.245, bonnet: [1, 0.65], wing: [0.05, 0.28],
+      moves: [{ node: 'Sail', by: 'speed', rise: [0, 0.168, 0] }, STEERING],
+    },
+    tuning: SAILING,
+    mass: 1,
+    voice: 'flat6',
+  },
+  {
+    id: 'tete',
+    name: 'TÊ TÊ',
+    tagline: {
+      en: 'Named after the pangolin: in tight bends it raises its scales and brakes later than anyone',
+      vi: 'Nhỏ mà lì: gặp cua gắt là dựng vảy, phanh muộn hơn tất cả',
+    },
+    stats: { speed: 74, acceleration: 84, handling: 85, boost: 87 },
+    topSpeedKmh: 230,
+    zeroToHundred: 4.3,
+    paintId: 'cam-hoang-hon',
+    modelPath: 'models/vehicles/tete.glb',
+    dims: {
+      length: 4.31, setback: -0.01, width: 2.0, height: 1.184, wheelbase: 2.6, trackFront: 1.672, trackRear: 1.68, wheelRadiusFront: 0.34, wheelRadiusRear: 0.356, tyreFront: 0.205, tyreRear: 0.26, bonnet: [1.02, 0.8], wing: [0, 0.62],
+      // The wing is the last row of scales; from there the others follow towards the roof.
+      moves: [
+        ...[0.58, 0.46, 0.34, 0.22, 0.1].map((late, i): Move => ({ node: `Scale${i + 1}`, by: 'brake', tilt: -0.34 - 0.05 * i, late, span: 0.42 })),
+        STEERING,
+      ],
+    },
+    tuning: ROLLED,
+    mass: 1.05,
+    voice: 'five',
   },
 ];
 

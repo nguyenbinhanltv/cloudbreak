@@ -120,6 +120,13 @@ export class ChaseCamera {
     this.energy = Math.min(1, this.energy + 0.16 * strength * this.calm);
   }
 
+  /** Something passes close by: the view shies away from it. `side` -1 to the left, 1 to the right. */
+  flinch(side: number): void {
+    this.side.velocity += side * 0.9 * this.calm;
+    this.roll.velocity -= side * 0.1 * this.calm;
+    this.energy = Math.min(1, this.energy + 0.14 * this.calm);
+  }
+
   private get calm(): number {
     return motion.reduced ? 0.25 : 1;
   }

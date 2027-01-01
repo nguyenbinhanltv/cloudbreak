@@ -16,7 +16,7 @@
 <p align="center">
   <a href="README.md">English</a> &nbsp;|&nbsp;
   <a href="#sáu-con-đèo">Đèo</a> &nbsp;|&nbsp;
-  <a href="#bốn-chiếc-xe">Xe</a> &nbsp;|&nbsp;
+  <a href="#tám-chiếc-xe">Xe</a> &nbsp;|&nbsp;
   <a href="#điều-khiển">Điều khiển</a> &nbsp;|&nbsp;
   <a href="#chạy-trên-máy-của-bạn">Chạy trên máy</a> &nbsp;|&nbsp;
   <a href="docs/DEVELOPMENT.vi.md">Phát triển</a>
@@ -83,9 +83,9 @@ Các đường đua phỏng theo đèo thật. Mỗi đường có một kiểu 
   </tr>
 </table>
 
-## Bốn chiếc xe
+## Tám chiếc xe
 
-Xe mang tên các loài vật của Việt Nam. Mỗi chiếc có dáng, tiếng máy và cách lái riêng.
+Xe mang tên các loài vật của Việt Nam. Mỗi chiếc có dáng, tiếng máy và cách lái riêng. Không chiếc nào giỏi nhất: chiếc nào cũng có chỗ nhanh hơn cả bọn. Đua đủ tám người thì mỗi người một xe khác nhau.
 
 <table>
   <tr>
@@ -116,6 +116,34 @@ Xe mang tên các loài vật của Việt Nam. Mỗi chiếc có dáng, tiếng
       V8 lớn, nặng, thoát cua rất khỏe.
     </td>
   </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/car-cat-lon.webp" alt="Chiếc CẮT LỚN bạc giữa ruộng bậc thang Khau Phạ">
+      <b>CẮT LỚN</b><br>
+      <sub>240 km/h, 0–100 km/h trong 4,6 giây</sub><br>
+      V10. Cua càng nhanh càng bám, đạp phanh là cánh gió dựng lên.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/car-ho-mang-chua.webp" alt="Chiếc HỔ MANG CHÚA tím trong nắng chiều Ngoạn Mục">
+      <b>HỔ MANG CHÚA</b><br>
+      <sub>239 km/h, 0–100 km/h trong 4,6 giây</sub><br>
+      V6 tăng áp kép. Bạnh mang khi bứt tốc, và bứt dài hơi hơn mọi xe khác.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/car-ca-buom.webp" alt="Chiếc CÁ BUỒM trắng trong mưa Hải Vân, nước tung sau bánh">
+      <b>CÁ BUỒM</b><br>
+      <sub>241 km/h, 0–100 km/h trong 4,7 giây</sub><br>
+      Sáu xi-lanh nằm ngang. Càng nhanh vây lưng càng vươn cao, và hầu như không ngán mưa.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/car-te-te.webp" alt="Chiếc TÊ TÊ cam trên đèo Ô Quy Hồ, cạnh đường là một vạt mây">
+      <b>TÊ TÊ</b><br>
+      <sub>230 km/h, 0–100 km/h trong 4,3 giây</sub><br>
+      Năm xi-lanh. Nhỏ mà lì: dựng vảy lên rồi phanh muộn hơn tất cả.
+    </td>
+  </tr>
 </table>
 
 ## Trong game có gì
@@ -127,6 +155,7 @@ Xe mang tên các loài vật của Việt Nam. Mỗi chiếc có dáng, tiếng
 - **Chạy tự do:** không đối thủ, không đồng hồ.
 - **Giải vô địch:** mỗi đèo một cuộc đua với cùng bảy đối thủ, chung một bảng điểm, cuối giải có lễ trao cúp. Lốp, hư hại và đà theo xe từ cuộc này sang cuộc khác; giữa hai cuộc, đội kỹ thuật chỉ kịp làm hai trong ba việc.
 - **Thời tiết:** Bình minh vàng, Trưa nhiệt đới, Sáng nhiều mây, Hoàng hôn vàng, Đường mưa, Đêm sau mưa, Trên tầng mây, và Tuyết đầu mùa ở Ô Quy Hồ. Đường ướt hay có tuyết thì bám kém hơn. Hai kiểu nữa đổi ngay trong lúc đua: Mưa đang tới thì giữa cuộc đua trời đổ mưa, Đêm dần buông thì mặt trời lặn dần rồi đèn pha bật lên.
+- **Xé mây:** mỗi con đường có hai đám mây nằm vắt ngang. Lao vào là xe xé ra một đường hầm, rồi mây khép lại sau lưng. Đêm và mưa thì đèn pha kéo thành luồng sáng, cua nhanh thì cánh xe để lại hai dải hơi trắng, lên tới cấp đà thứ ba là hơi nước bung ra quanh xe, và về đích có giấy màu tung lên.
 - **Huy chương và kỷ lục:** đường nào cũng có mốc thời gian cho huy chương vàng, bạc, đồng. Kỷ lục, giải đấu và cài đặt được lưu ngay trong trình duyệt của bạn, không cần tài khoản.
 - **Chỉnh xe:** hộp số, lốp, cân bằng phanh và hệ thống treo của từng xe, mỗi thứ năm nấc, cùng màu mâm và tem xe. Nấc nào cũng được cái này, mất cái kia.
 - **Xem lại:** về đích rồi thì xem lại cả cuộc đua từ ven đường, từ phía sau xe hay từ mũi xe, quay chậm cũng được.

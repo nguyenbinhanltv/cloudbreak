@@ -1,4 +1,4 @@
-import { Color, Mesh, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, type Group, type PerspectiveCamera } from 'three';
+import { Color, type Matrix4, Mesh, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, type Group, type PerspectiveCamera } from 'three';
 import type { AssetManager } from '../core/AssetManager';
 import { VEHICLES, type VehicleSpec } from '../config/VehicleConfig';
 import type { VehicleTelemetry } from '../core/types';
@@ -6,6 +6,7 @@ import { AMBER } from '../effects/fx-common';
 import type { GlintSystem } from '../effects/fx-glints';
 import type { Doings } from '../features/ghost/RunRecorder';
 import type { GhostRun } from '../racing/Ghost';
+import { MOVE_NORMAL, MOVE_PARS, MOVE_POSITION } from './materials/moves';
 import { restingTelemetry } from './restingTelemetry';
 import { VehicleModel, type VehicleModelOptions } from './VehicleModel';
 
@@ -14,12 +15,18 @@ const FADE_NEAR = 5;
 const FADE_FAR = 16;
 
 const VERTEX = /* glsl */ `
+attribute vec4 aInfo;
+${MOVE_PARS}
 varying vec3 vNormalV;
 varying vec3 vToEye;
 #include <fog_pars_vertex>
 void main() {
-  vec4 mvPosition = modelViewMatrix * vec4( position, 1.0 );
-  vNormalV = normalMatrix * normal;
+  vec3 transformed = position;
+  vec3 objectNormal = normal;
+  ${MOVE_NORMAL}
+  ${MOVE_POSITION}
+  vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
+  vNormalV = normalMatrix * objectNormal;
   vToEye = -mvPosition.xyz;
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -49,7 +56,7 @@ const ON_SNOW = { color: new Color(0.02, 0.5, 0.36), body: 0.55 };
 export class GhostCar {
   private readonly telemetry: VehicleTelemetry;
   private readonly material = new ShaderMaterial({
-    uniforms: { ...UniformsUtils.clone(UniformsLib.fog), uColor: { value: new Color() }, uStrength: { value: 0 }, uBody: { value: 0 } },
+    uniforms: { ...UniformsUtils.clone(UniformsLib.fog), uColor: { value: new Color() }, uStrength: { value: 0 }, uBody: { value: 0 }, uMoves: { value: [] as Matrix4[] } },
     vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, fog: true,
   });
   run: GhostRun | null = null;
@@ -58,6 +65,7 @@ export class GhostCar {
 
   private constructor(private readonly model: VehicleModel, spec: VehicleSpec, /** Of the run's record, also when that car has left the game. */ readonly vehicleId: string) {
     this.telemetry = restingTelemetry(spec);
+    this.material.uniforms.uMoves = model.moves;
     model.root.name = 'ghost';
     model.root.traverse((object) => {
       const mesh = object as Mesh;

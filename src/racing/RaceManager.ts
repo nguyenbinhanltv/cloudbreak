@@ -85,6 +85,8 @@ export class RaceManager {
   /** Seconds since the start signal; negative during the countdown. */
   time = 0;
   readonly entries: Entry[] = [];
+  /** Where the player's car stands on the grid. */
+  private readonly slot: number;
   readonly player: Vehicle;
   /** The computer drives the player's car (tests, demo). */
   autoDrive = false;
@@ -153,7 +155,7 @@ export class RaceManager {
       const rival = known?.[i];
       const personality = PERSONALITIES.find((p) => p.id === rival?.driver) ?? drivers[i];
       // Everybody drives what suits him.
-      const rivalSpec = (rival && VEHICLES.find((v) => v.id === rival.vehicleId)) ?? carFor(personality.id);
+      const rivalSpec = (rival && VEHICLES.find((v) => v.id === rival.vehicleId)) ?? carFor(personality.id, spec);
       const vehicle = make(i + 1, false, rivalSpec);
       const temper = Temper.of(personality, config.difficulty, path, draw + i * 77);
       if (temper) tempers.push({ vehicle, temper });
@@ -165,6 +167,7 @@ export class RaceManager {
       this.entries.push(this.entry(vehicle, ai.name, rival?.paintHex ?? free[i % free.length].hex, ai));
     }
     this.place(this.player, rivals);
+    this.slot = this.player.physics.s;
     this.entries.push(this.entry(this.player, 'Player', playerPaint.hex, null));
     this.cars = this.entries.map((e) => e.vehicle);
     this.autopilot = new OpponentAI({
@@ -354,10 +357,11 @@ export class RaceManager {
   respawnPlayer(): void {
     if (this.phase !== 'racing') return;
     const { safeS } = this.checkpoints;
-    // Around the start the car comes back at rest and never ahead of where it was: a reset must not be a better start.
+    // Around the start the car comes back at rest and behind its place: for a moment it passes through others, and a reset must not
+    // be a better start.
     const start = safeS < 15;
     // Slowly enough that even the tightest hairpin is quicker on the brakes than with this key.
-    this.respawn(this.player, start ? safeS : safeS - 4, start ? 0 : 6);
+    this.respawn(this.player, start ? Math.max(safeS, this.slot) - 3 : safeS - 4, start ? 0 : 6);
     // The slide it breaks off has no end of its own.
     this.closeDrift(false);
     this.checkpoints.turnedRound();

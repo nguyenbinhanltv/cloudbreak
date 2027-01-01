@@ -14,7 +14,7 @@ const VERTEX = /* glsl */ `
 ${VERTEX_PARS}
 attribute vec4 iPos;   // centre, half length
 attribute vec4 iTurn;  // orientation
-attribute vec4 iLook;  // tile, dryness, brightness, 1 for stones
+attribute vec4 iLook;  // tile, dryness, brightness, 1 for stones, -1 for coloured paper
 varying vec2 vQ;
 varying vec3 vWorld;
 varying float vSun;
@@ -51,7 +51,26 @@ varying vec3 vWorld;
 varying float vSun;
 flat varying vec4 vLook;
 
+// Colours of the flags along the road: red, gold, cream, blue, pink.
+vec3 dye( float n ) {
+  return n < 0.5 ? vec3( 0.62, 0.045, 0.03 ) : n < 1.5 ? vec3( 0.86, 0.5, 0.04 ) : n < 2.5 ? vec3( 0.84, 0.78, 0.62 ) : n < 3.5 ? vec3( 0.05, 0.24, 0.46 ) : vec3( 0.72, 0.17, 0.27 );
+}
+
 void main() {
+  if ( vLook.w < - 0.5 ) {
+    vec3 n = normalize( cross( dFdx( vWorld ), dFdy( vWorld ) ) );
+    vec3 view = normalize( cameraPosition - vWorld );
+    float facing = dot( n, uSunDir ) * sign( dot( n, view ) );
+    // Thin paper: a third of the light comes through.
+    color = dye( vLook.y ) * ( uSunLight * vSun * ( facing > 0.0 ? facing : - 0.35 * facing ) + uSkyLight * ( 0.7 + 0.3 * abs( n.y ) ) + uGroundLight * 0.5 );
+    color += uSunLight * vSun * pow( abs( dot( n, normalize( uSunDir + view ) ) ), 30.0 ) * 0.25;
+    #include <logdepthbuf_fragment>
+    gl_FragColor = vec4( color, 1.0 );
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+    return;
+  }
   float row = floor( vLook.x / 8.0 );
   vec2 cell = vec2( vLook.x - row * 8.0, 6.0 + row );
   vec4 t = texture2D( uAtlas, ( cell + clamp( vQ, 0.01, 0.99 ) ) * 0.125 );
@@ -90,6 +109,10 @@ const GONE = 0;
 const RESTING = 1;
 const FLYING = 2;
 
+/** Sheets of coloured paper fall slowly, and lie for some seconds before they shrink away. */
+const PAPER_LASTS = 7;
+const DYES = 5;
+
 /** Car width and length that push the air around. */
 const HALF_WIDTH = 0.95;
 
@@ -108,6 +131,9 @@ export class DebrisSystem {
   private readonly stones: number;
   private readonly p: Float32Array;
   private nextStone = 0;
+  private nextSheet = 0;
+  /** Sheets that have not gone yet, so that nobody looks for them in all the time without. */
+  private paperLeft = 0;
   private readonly coord: RoadCoord = { s: 0, d: 0 };
   private readonly point = { x: 0, y: 0, z: 0 };
   private time = 0;
@@ -117,10 +143,12 @@ export class DebrisSystem {
     leaves: number,
     stones: number,
     uniforms: FxUniforms,
+    /** How many sheets of coloured paper can be in the air. */
+    readonly paper = 0,
   ) {
     this.leaves = Math.round(leaves);
     this.stones = Math.max(8, Math.round(stones));
-    this.p = new Float32Array((this.leaves + this.stones) * S);
+    this.p = new Float32Array((this.leaves + this.stones + paper) * S);
     const material = createFxMaterial({ name: 'fx-debris', shared: uniforms, vertex: VERTEX, fragment: FRAGMENT, side: 2, solid: true });
     material.alphaToCoverage = true;
     // The alpha only chooses the samples. Where the picture is drawn straight to the canvas, a photo would get holes from it.
@@ -131,7 +159,7 @@ export class DebrisSystem {
     material.blendDstAlpha = OneFactor;
     this.layer = new InstancedLayer({
       name: 'fx-debris',
-      capacity: this.leaves + this.stones,
+      capacity: this.leaves + this.stones + paper,
       layout: { iPos: 4, iTurn: 4, iLook: 4 },
       shape: FOLDED,
       material,
@@ -161,6 +189,55 @@ export class DebrisSystem {
     p[o + STATE] = 1.1;
   }
 
+  /** Throws one sheet of coloured paper up. */
+  sheet(x: number, y: number, z: number, vx: number, vy: number, vz: number, s: number): void {
+    if (!this.paper) return;
+    const o = (this.leaves + this.stones + this.nextSheet) * S;
+    this.nextSheet = (this.nextSheet + 1) % this.paper;
+    const p = this.p;
+    p[o + X] = x;
+    p[o + Y] = y;
+    p[o + Z] = z;
+    p[o + VX] = vx;
+    p[o + VY] = vy;
+    p[o + VZ] = vz;
+    const half = Math.random() * Math.PI;
+    p[o + QX] = Math.sin(half) * 0.6;
+    p[o + QY] = Math.sin(half) * 0.8;
+    p[o + QZ] = 0;
+    p[o + QW] = Math.cos(half);
+    p[o + WX] = (Math.random() - 0.5) * 22;
+    p[o + WY] = (Math.random() - 0.5) * 22;
+    p[o + WZ] = (Math.random() - 0.5) * 22;
+    p[o + SIZE] = mix(0.055, 0.12, Math.random());
+    p[o + DRY] = Math.floor(Math.random() * DYES);
+    p[o + STATION] = s;
+    p[o + STATE] = PAPER_LASTS * mix(0.7, 1, Math.random());
+    this.paperLeft = PAPER_LASTS;
+  }
+
+  private updateSheet(o: number, dt: number): void {
+    const p = this.p;
+    p[o + STATE] -= dt;
+    const air = 1 - Math.exp(-2.2 * dt);
+    const flutter = Math.sin(this.time * 7.3 + p[o + SIZE] * 2100);
+    p[o + VX] += (this.windX + flutter * 1.1 - p[o + VX]) * air;
+    p[o + VZ] += (this.windZ + flutter * 0.9 - p[o + VZ]) * air;
+    p[o + VY] += (-1.5 + flutter * 0.5 - p[o + VY]) * air;
+    const q = this.path.project(p[o + X], p[o + Z], p[o + STATION], this.coord);
+    p[o + STATION] = q.s;
+    const floor = this.path.surfaceY(q.s, q.d) + 0.015;
+    if (p[o + Y] + p[o + VY] * dt <= floor) {
+      if (p[o + Y] > floor) this.flatten(o);
+      p[o + Y] = floor;
+      return;
+    }
+    p[o + X] += p[o + VX] * dt;
+    p[o + Y] += p[o + VY] * dt;
+    p[o + Z] += p[o + VZ] * dt;
+    this.spin(o, dt);
+  }
+
   /** `cover` is the canopy over the road; `lively` false (reduced motion) clears the road of loose things. */
   update(dt: number, camera: PerspectiveCamera, player: VehicleTelemetry, vehicles: readonly VehicleTelemetry[], cover: number, lively: boolean): void {
     this.time += dt;
@@ -182,6 +259,15 @@ export class DebrisSystem {
       this.updateStone(o, dt);
       if (this.p[o + STATE] > 0) this.write(out, count++, o, 1, clamp(this.p[o + STATE] * 8, 0, 1));
     }
+    if (this.paperLeft > 0) {
+      this.paperLeft -= dt;
+      for (let i = this.leaves + this.stones; i < this.leaves + this.stones + this.paper; i++) {
+        const o = i * S;
+        if (this.p[o + STATE] <= 0) continue;
+        this.updateSheet(o, dt);
+        if (this.p[o + STATE] > 0) this.write(out, count++, o, -1, clamp(this.p[o + STATE] * 2, 0, 1));
+      }
+    }
     this.drawn = count;
     this.layer.commit(count);
   }
@@ -198,8 +284,8 @@ export class DebrisSystem {
     out[w + 6] = p[o + QZ];
     out[w + 7] = p[o + QW];
     out[w + 8] = p[o + TILE];
-    out[w + 9] = stone ? 0 : p[o + DRY];
-    out[w + 10] = stone ? p[o + DRY] : 1;
+    out[w + 9] = stone > 0 ? 0 : p[o + DRY];
+    out[w + 10] = stone > 0 ? p[o + DRY] : 1;
     out[w + 11] = stone;
   }
 
@@ -393,6 +479,7 @@ export class DebrisSystem {
 
   reset(): void {
     this.p.fill(0);
+    this.paperLeft = 0;
     // Far behind: every leaf is dealt out again on the next update.
     for (let i = 0; i < this.leaves; i++) this.p[i * S + STATION] = -1e6;
     this.layer.commit(0);

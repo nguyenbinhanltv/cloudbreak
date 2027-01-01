@@ -27,6 +27,24 @@ export const FEATURE_FLAGS = {
   F09B_REPLAY: true,
   /** The gamepad shakes, the view feels the road, and the exhausts spit flames at a gear change. */
   F10_FEEDBACK: true,
+  /** Cars mirror the wall, the rail and the road they pass, get wet and dusty, and their brake discs glow. */
+  F11_CAR_SURFACE: true,
+  /** Flaps, fins and scales that move with the brake, the boost and the speed. Without it only the wings do. */
+  F12_ACTIVE_AERO: true,
+  /** Clouds across every road, and the tunnel a car tears into them. This and all that follow: not in the lowest quality. */
+  F13_TEAR_CLOUDS: true,
+  /** The third level of the boost: a cone of vapour, a ring of dust and a deep blow. */
+  F14_LIMIT_BREAK: true,
+  /** White ribbons off the wing in fast bends. */
+  F16_VAPOUR: true,
+  /** Headlamps draw their beams into rain, snow and mist. */
+  F17_LIGHT_SHAFTS: true,
+  /** The floor drags over the road after a hard landing: a tail of sparks. */
+  F18_SKID_PLATE: true,
+  /** Coloured paper at the finish, more of it for the podium. */
+  F19_FINISH: true,
+  /** A car that passes within a hand's breadth: a gust on that side. */
+  F20_NEAR_MISS: true,
 };
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS;

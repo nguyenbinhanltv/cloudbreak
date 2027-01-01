@@ -229,6 +229,46 @@ export const SOUNDS = {
     warm(out, 1.2);
     return [out];
   },
+  /** The third level: the air gives way. Deeper than everything else a car does. */
+  limitBreak: (fs, n) => {
+    const out = sketch(fs, 1.5);
+    air(out, fs, n, 0, 0.05, 1.5, () => 2700, 0.6, (x) => (1 - x) ** 3);
+    ring(out, fs, 0.004, 96, 0.34, 1.5, { to: 31, glide: 0.11, attack: 0.003 });
+    ring(out, fs, 0.004, 150, 0.12, 0.6, { to: 52, glide: 0.06, attack: 0.002 });
+    air(out, fs, n, 0.01, 0.5, 1.3, (x) => 900 * Math.exp(-x * 3) + 150, 0.7, (x) => Math.min(1, x * 60) * (1 - x) ** 2.2);
+    air(out, fs, n, 0.06, 1.3, 0.55, (x) => 2400 - 1700 * x, 0.8, swell(0.12, 2.4));
+    warm(out, 1.4);
+    return [out];
+  },
+  /** Into a cloud: a soft blow, then the hiss of damp air along the sides. */
+  tear: (fs, n) => {
+    const out = sketch(fs, 1.25);
+    ring(out, fs, 0.01, 74, 0.16, 0.8, { to: 42, glide: 0.1, attack: 0.02 });
+    air(out, fs, n, 0, 1.15, 1.25, (x) => 480 + 1500 * Math.exp(-((x - 0.3) ** 2) * 22), 0.7, swell(0.22, 1.9));
+    air(out, fs, n, 0.08, 0.9, 0.4, (x) => 5200 - 2600 * x, 0.6, swell(0.18, 2.2));
+    warm(out, 1.1);
+    return [out];
+  },
+  /** The floor of a car on asphalt. */
+  skid: (fs, n) => {
+    const out = sketch(fs, 0.75);
+    air(out, fs, n, 0, 0.6, 1.1, (x) => 2900 - 900 * x, 1.6, (x) => Math.min(1, x * 50) * (1 - x) ** 1.8 * (0.55 + 0.45 * Math.sin(x * 190)));
+    for (const [hz, g] of [[1730, 0.16], [2410, 0.12], [3380, 0.09]] as const) ring(out, fs, 0.005, hz, 0.11, g, { to: hz * 0.93 });
+    air(out, fs, n, 0.02, 0.5, 0.5, () => 700, 0.8, swell(0.05, 2));
+    warm(out, 1.3);
+    return [out];
+  },
+  /** Paper shot into the air on both sides of the finish, and its rustle on the way down. */
+  paper: (fs, n) => {
+    const out = sketch(fs, 1.6);
+    for (const [t, g] of [[0, 1], [0.055, 0.8]] as const) {
+      ring(out, fs, t, 210, 0.05, 0.9 * g, { to: 92, glide: 0.03, attack: 0.002 });
+      air(out, fs, n, t, 0.11, 1.2 * g, (x) => 2600 - 1400 * x, 0.7, (x) => (1 - x) ** 2.4);
+    }
+    for (let k = 0; k < 26; k++) air(out, fs, n, 0.15 + 1.2 * n.unit(), 0.03, 0.16 * n.range(0.4, 1), () => n.range(3000, 6500), 1.2, (x) => (1 - x) ** 2);
+    air(out, fs, n, 0.05, 1.4, 0.2, (x) => 4300 - 1500 * x, 0.6, swell(0.1, 2));
+    return [out];
+  },
   boostEnd: (fs, n) => {
     const out = sketch(fs, 0.7);
     air(out, fs, n, 0, 0.65, 1.3, (x) => 1700 * (1 - x) ** 1.6 + 240, 0.9, swell(0.05, 2.2));

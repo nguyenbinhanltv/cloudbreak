@@ -16,7 +16,7 @@
 <p align="center">
   <a href="README.vi.md">Tiếng Việt</a> &nbsp;|&nbsp;
   <a href="#the-six-passes">Passes</a> &nbsp;|&nbsp;
-  <a href="#the-four-cars">Cars</a> &nbsp;|&nbsp;
+  <a href="#the-eight-cars">Cars</a> &nbsp;|&nbsp;
   <a href="#controls">Controls</a> &nbsp;|&nbsp;
   <a href="#run-it">Run it</a> &nbsp;|&nbsp;
   <a href="docs/DEVELOPMENT.md">Development</a>
@@ -83,9 +83,9 @@ The tracks are modeled after real passes. Each has a weather it was made for, an
   </tr>
 </table>
 
-## The four cars
+## The eight cars
 
-They are named after animals of Vietnam, and each has a body, an engine sound and a way of driving of its own.
+They are named after animals of Vietnam, and each has a body, an engine sound and a way of driving of its own. None is the best: every one of them is the quickest somewhere. In a race against seven others, every driver has a different car.
 
 <table>
   <tr>
@@ -116,6 +116,34 @@ They are named after animals of Vietnam, and each has a body, an engine sound an
       Big V8, heavy, with a hard push out of every bend.
     </td>
   </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/car-cat-lon.webp" alt="The silver CẮT LỚN between the rice terraces of Khau Phạ">
+      <b>CẮT LỚN</b> (the peregrine falcon)<br>
+      <sub>240 km/h, 0 to 100 km/h in 4.6 s</sub><br>
+      V10. The faster the bend, the harder it holds; flaps rise when it brakes.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/car-ho-mang-chua.webp" alt="The purple HỔ MANG CHÚA in the evening light of Ngoạn Mục">
+      <b>HỔ MANG CHÚA</b> (the king cobra)<br>
+      <sub>239 km/h, 0 to 100 km/h in 4.6 s</sub><br>
+      V6 with two turbos. It spreads its hood for a boost that lasts longer than any other.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/car-ca-buom.webp" alt="The white CÁ BUỒM in the rain on Hải Vân, spray behind its wheels">
+      <b>CÁ BUỒM</b> (the sailfish)<br>
+      <sub>241 km/h, 0 to 100 km/h in 4.7 s</sub><br>
+      Flat six. A fin grows out of its back with the speed, and rain hardly bothers it.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/car-te-te.webp" alt="The orange TÊ TÊ on Ô Quy Hồ, a bank of cloud beside the road">
+      <b>TÊ TÊ</b> (the pangolin)<br>
+      <sub>230 km/h, 0 to 100 km/h in 4.3 s</sub><br>
+      Five cylinders. Small and stubborn: it raises its scales and brakes later than the rest.
+    </td>
+  </tr>
 </table>
 
 ## What you can do
@@ -127,6 +155,7 @@ They are named after animals of Vietnam, and each has a body, an engine sound an
 - **Free Drive:** no opponents and no clock.
 - **Championship:** one race on every pass against the same seven rivals, with one points table and a ceremony at the end. Tires, damage and boost carry over from race to race, and in between the crew has time for two of three jobs.
 - **Weather:** Golden Sunrise, Tropical Noon, Cloudy Morning, Golden Hour, Rainy Road, Wet Night, Above the Clouds, and First Snow on Ô Quy Hồ. Wet and snowy roads have less grip. Two more change while you drive: in Rain on the Way it starts to rain in the middle of the race, and in Nightfall the sun goes down and the headlights come on.
+- **Clouds to tear:** two clouds lie across every road. Drive into one, and you tear a tunnel that closes behind you. At night and in the rain the headlights draw beams, wings trail white ribbons in fast bends, the third level of the boost blows a cone of vapor off the car, and colored paper flies at the finish.
 - **Medals and records:** every track has times for gold, silver and bronze. Records, season and settings stay in your browser; there is no account.
 - **Car setup:** gears, tires, brake balance and suspension of every car in five steps each, with rims and a livery of your choice. Every step gives something and takes something.
 - **Replay:** after the finish, watch the race again from the roadside, from behind the car or from its bumper, in slow motion if you like.

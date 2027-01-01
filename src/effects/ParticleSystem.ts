@@ -45,6 +45,8 @@ export const PUFFS = {
   /** The cloud over an avalanche, and the wind before it. */
   avalanche: { style: 0, albedo: [1.12, 1.1, 1.07], life: 1.9, grow: 3.4, growRate: 2.4, drag: 0.8, lift: 0.4, thin: 0.3, erode: 0.55, smear: 0.02 },
   gust: { style: 0, albedo: [1.12, 1.1, 1.05], life: 1.1, grow: 1.6, growRate: 2.6, drag: 0.5, lift: -0.3, thin: 0.7, erode: 0.7, smear: 0.05 },
+  /** Torn from a cloud that stands on the road: rolls out to the side and hangs there. */
+  cloud: { style: 1, albedo: [1, 1, 1.02], life: 1.5, grow: 2.7, growRate: 2.4, drag: 1.9, lift: 0.1, thin: 0.35, erode: 0.35, smear: 0.03 },
   /** Powdered concrete from a barrier. */
   chalk: { style: 0, albedo: [0.62, 0.59, 0.54], life: 0.85, grow: 0.95, growRate: 3.6, drag: 3.4, lift: -0.4, thin: 0.8, erode: 0.7, smear: 0.03 },
 } as const satisfies Record<string, PuffKind>;

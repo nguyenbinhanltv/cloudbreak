@@ -1,7 +1,7 @@
 import { DataTexture, Fog, ShaderChunk, type Texture, type Vector2, type Vector3, type Vector4 } from 'three';
 import { FILM_NEUTRAL, FILM_TONE, filmMid } from '../effects/shaders/tone';
 import type { ColorGrade } from '../config/WeatherPresets';
-import { AIR_APPLY, AIR_BANKS, AIR_FULL, FOG_PARS_FRAGMENT, FOG_PARS_VERTEX, FOG_VERTEX } from './shaders/air';
+import { AIR_APPLY, AIR_FULL, AIR_STANDING, AIR_TEARS, FOG_PARS_FRAGMENT, FOG_PARS_VERTEX, FOG_VERTEX } from './shaders/air';
 import { SNOW_LAY } from './shaders/snow';
 
 let installed = false;
@@ -209,6 +209,8 @@ export interface StandingMist {
   width: number;
   height: number;
   density: number;
+  /** A cloud with billows instead of smooth mist. */
+  billows?: boolean;
 }
 
 /**
@@ -279,6 +281,10 @@ export class Air extends Fog {
     this.data[29] = clear;
   }
 
+  get mist(): number {
+    return this.data[23];
+  }
+
   set mist(density: number) {
     this.data[23] = density;
   }
@@ -331,7 +337,12 @@ export class Air extends Fog {
     fog.far = fog.isFogExp2 ? [light, place, this.land ?? NOTHING] : 1000;
   }
 
-  /** Room for mist that stands on the road. Like clouds and shade it has to be known before materials are compiled. */
+  /** Where the shaders look for banks of mist, and how many they know. */
+  get standing(): (typeof AIR_STANDING)['full' | 'small'] {
+    return (this as unknown as { isFogExp2: boolean }).isFogExp2 ? AIR_STANDING.full : AIR_STANDING.small;
+  }
+
+  /** Room for several banks of mist that stands on the road. Like clouds and shade it has to be known before materials are compiled. */
   set banks(on: boolean) {
     this.wide = on;
     this.attach();
@@ -368,18 +379,49 @@ export class Air extends Fog {
     this.data[107] = Math.min(1e3, 3 / metres || 1e3);
   }
 
-  /** The nearest banks of mist on the road: middle on the ground, extinction in it, compass direction, half sizes. */
-  setBanks(banks: readonly StandingMist[]): void {
-    for (let i = 0; i < AIR_BANKS; i++) {
-      const at = 112 + 8 * i;
-      const b = banks[i];
-      this.data[at + 3] = b?.density ?? 0;
-      if (!b) continue;
-      this.data[at] = b.x;
-      this.data[at + 1] = b.y;
-      this.data[at + 2] = b.z;
-      this.data.set([Math.sin(b.heading) / b.length, -Math.cos(b.heading) / b.length, b.length / b.width, 1 / b.height], at + 4);
+  /** One of the nearest banks of mist on the road: middle on the ground, extinction in it, compass direction, half sizes. */
+  setBank(index: number, b: StandingMist | null, density = b?.density ?? 0): void {
+    if (index < this.standing.banks) this.egg(4 * this.standing.row + 8 * index, b, density);
+  }
+
+  clearBanks(): void {
+    for (let i = 0; i < this.standing.banks; i++) this.setBank(i, null);
+    for (let i = 0; i < AIR_TEARS; i++) this.setTear(i, null, 0);
+  }
+
+  /** What a car has torn out of these banks: `density` is taken away from theirs. */
+  setTear(index: number, tear: Omit<StandingMist, 'density'> | null, density: number): void {
+    this.egg(4 * this.standing.tears + 8 * index, tear, density);
+  }
+
+  /** Extinction of the banks at a place, per metre. Only of those that are drawn. */
+  thickness(x: number, y: number, z: number): number {
+    const { data } = this;
+    let sum = 0;
+    const { row, banks } = this.standing;
+    for (let at = 4 * row; at < 4 * row + 8 * banks && data[at + 3] > 0; at += 8) {
+      const dx = x - data[at];
+      const dz = z - data[at + 2];
+      const a = dx * data[at + 4] + dz * data[at + 5];
+      const b = (dx * data[at + 5] - dz * data[at + 4]) * data[at + 6];
+      const c = (y - data[at + 1]) * data[at + 7];
+      sum += data[at + 3] * Math.max(0, 1 - a * a - b * b - c * c);
     }
+    return sum;
+  }
+
+  private egg(at: number, b: Omit<StandingMist, 'density'> | null, density: number): void {
+    const { data } = this;
+    data[at + 3] = b ? density : 0;
+    if (!b) return;
+    data[at] = b.x;
+    data[at + 1] = b.y;
+    data[at + 2] = b.z;
+    data[at + 4] = Math.sin(b.heading) / b.length;
+    data[at + 5] = -Math.cos(b.heading) / b.length;
+    // Only its square counts for the shape, so the sign is free to tell clouds from mist.
+    data[at + 6] = (b.length / b.width) * ((b as StandingMist).billows ? -1 : 1);
+    data[at + 7] = 1 / b.height;
   }
 
   /** Pixels of the picture that is drawn next, for looking up its clouds. */

@@ -60,7 +60,7 @@ export class EnvironmentManager {
     private readonly assets: AssetManager,
     private readonly quality: GraphicsPreset,
   ) {
-    this.weather = new WeatherSystem(renderer, scene, quality, world.weather);
+    this.weather = new WeatherSystem(renderer, scene, quality, world.weather, path.def.id);
     // The strip beside the road wears the terrain's own material, known once the terrain is prepared.
     this.road = new RoadGenerator(() => this.terrain.groundMaterial);
     this.chunks = new ChunkManager(path, this.terrain, world.legs !== 'apart');
