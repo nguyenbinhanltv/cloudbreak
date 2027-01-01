@@ -353,7 +353,7 @@ if (query.get('car') === 'real') {
 }
 let effects = new EffectsSystem({ scene, path, quality });
 const maps = { exhausts: new Map(cars.map((c) => [c.t.id, c.exhausts])), taillights: new Map(cars.map((c) => [c.t.id, c.lamps])) };
-const frame = { camera, vehicles: [], player: cars[0].t, ...maps, sunDirection: weather.sunDirection, rain: 0, canopy: 0, reducedMotion: false };
+const frame = { camera, vehicles: [], player: cars[0].t, ...maps, sunDirection: weather.sunDirection, rain: 0, snow: 0, gale: 0, mirror: null, canopy: 0, reducedMotion: false };
 let script = SCRIPTS['drift-left'], time = 0, count = 1, view = 'chase';
 const SUB = 1 / 480;
 
