@@ -59,7 +59,11 @@ function around(cdn, stamps, slow) {
   window.tell = (hook, value) => frame.contentWindow.postMessage({ hook, value }, '*');
   const answers = {
     hello: () => ({ profile: { id: me.profileId, username: me.username }, edges: window.edges ?? { top: 0, right: 0, bottom: 0, left: 0 } }),
-    getAllData: () => read('app', {}),
+    getAllData: () => {
+      // RUN finds out late who plays, and refuses what was asked before.
+      if (window.unsure-- > 0) throw new Error('[H5Storage] request aborted: identity changed before send');
+      return read('app', {});
+    },
     setItem: (key, value) => {
       if (typeof value !== 'string' || !key || key.includes('.') || key.startsWith('__')) throw new Error('INVALID_ARGUMENT');
       if (new Blob([value]).size > 1_000_000) throw new Error('PAYLOAD_TOO_LARGE');
@@ -100,7 +104,8 @@ function around(cdn, stamps, slow) {
 const { readdirSync } = await import('node:fs');
 const paths = readdirSync(join(DIST, 'cdn-assets'), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(join(DIST, 'cdn-assets').length + 1));
 const stamps = Object.fromEntries(paths.map((path) => [path, stamp(path)]));
-const page = `<!doctype html><title>Frame of RUN, copied</title><body style="margin:0;background:#222"><iframe style="border:0;width:100vw;height:100vh;display:block" data-src="${GAME}/index.html${test ? '?debug' : ''}" sandbox="allow-scripts allow-same-origin allow-downloads allow-forms allow-presentation allow-orientation-lock" allow="clipboard-read *; clipboard-write *; autoplay *; camera; microphone; gamepad *"></iframe><script>(${around})(${JSON.stringify(CDN)}, ${JSON.stringify(stamps)}, 60)</script>`;
+// Without the line about the viewport a phone lays the page out 980 pixels wide, and the game never sees a small screen.
+const page = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Frame of RUN, copied</title><body style="margin:0;background:#222"><iframe style="border:0;width:100vw;height:100vh;display:block" data-src="${GAME}/index.html${test ? '?debug' : ''}" sandbox="allow-scripts allow-same-origin allow-downloads allow-forms allow-presentation allow-orientation-lock" allow="clipboard-read *; clipboard-write *; autoplay *; camera; microphone; gamepad *"></iframe><script>(${around})(${JSON.stringify(CDN)}, ${JSON.stringify(stamps)}, 60)</script>`;
 
 const servers = [
   // Deploying takes cdn-assets/ out of the bundle: whoever asks for a file there by its path gets nothing.
@@ -117,7 +122,8 @@ else {
   let failed = 0;
   const check = (what, ok, more = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${more === '' ? '' : `  ${typeof more === 'string' ? more : JSON.stringify(more)}`}`); };
   try {
-    const context = await browser.newContext({ viewport: mobile ? { width: 844, height: 390 } : { width: 1280, height: 720 }, hasTouch: mobile, isMobile: mobile });
+    // RUN puts a bar of 56 pixels on both sides of the game on a phone of 844 x 390.
+    const context = await browser.newContext({ viewport: mobile ? { width: 732, height: 390 } : { width: 1280, height: 720 }, hasTouch: mobile, isMobile: mobile });
     const view = await context.newPage();
     const said = new Map();
     const note = (text) => { const key = text.slice(0, 300); said.set(key, (said.get(key) ?? 0) + 1); };
@@ -210,6 +216,19 @@ else {
     });
     await view.waitForTimeout(1200);
     await shot('results');
+    const covers = (one, others) => frame.evaluate(([a, b]) => {
+      const box = document.querySelector(a).getBoundingClientRect();
+      return [...document.querySelectorAll(b)].filter((el) => el.offsetParent).map((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const r = range.getBoundingClientRect();
+        return r.width && r.left < box.right && box.left < r.right && r.top < box.bottom && box.top < r.bottom ? el.textContent : '';
+      }).filter(Boolean);
+    }, [one, others]);
+    const under = await covers('.result-card button', '.award .medal-time, .verdict, .result-time, .found p');
+    check('the small postcard covers no words', !under.length, under);
+    const beside = await covers('.page-results .found', '.result-facts span, .result-main .hero, .result-time, .result-best');
+    check('the list covers no words', !beside.length, beside);
     const log = await view.evaluate(() => window.log);
     const calls = (name) => log.filter(([call]) => call === name);
     const names = await frame.evaluate(() => [...document.querySelectorAll('.page-results .board-list li')].map((li) => li.textContent));
@@ -236,10 +255,14 @@ else {
     });
     await view.waitForTimeout(500);
     await shot('postcard');
+    const behind = await covers('.postcard', '.page-postcard h2, .postcard-note, .page-postcard .btn');
+    check('the postcard covers no words', !behind.length, behind);
     await frame.evaluate(async () => { document.querySelector('.page-postcard .actions .btn').click(); await new Promise((done) => setTimeout(done, 600)); });
     const sent = (await view.evaluate(() => window.log.filter(([call]) => call === 'shareFile')))[0]?.[1];
     check('sends the postcard through the frame', card.wide === 1280 && card.buttons.length === 2 && sent?.bytes > 40_000 && sent.type === 'image/jpeg', `${card.words}: ${sent?.filename}, ${Math.round(sent?.bytes / 1000)} kB, "${sent?.text}"`);
     await frame.evaluate(async () => { [...document.querySelectorAll('.page-postcard .btn')].find((b) => /link/.test(b.textContent)).click(); await new Promise((done) => setTimeout(done, 400)); });
+    const told = await frame.evaluate(() => [...document.querySelectorAll('.page-postcard .btn')].map((b) => b.textContent));
+    check('says so when the link was only copied', told.includes('Link copied') === !mobile, told);
     const invited = (await view.evaluate(() => window.log.filter(([call]) => call === 'shareLink')))[0]?.[1];
     check('makes a link for a friend', /^\d+-/.test(invited?.shareParams.duel) && /points/.test(invited.metadata.description), `${invited?.shareParams.duel}: "${invited?.metadata.description}"`);
     await view.waitForTimeout(1800);
@@ -247,7 +270,7 @@ else {
     check('sends the save to the account', saves.length > 0, saves.map(([, key, size]) => `${key} ${size}`).join(', '));
     const before = await frame.evaluate(() => Object.keys(window.vetnang.game.save.finds).length);
     // The browser itself keeps nothing for a frame like this: what is there after a new start came from the account.
-    await view.addInitScript((duel) => { window.intent = { kind: 'share', params: { duel } }; }, invited.shareParams.duel);
+    await view.addInitScript((duel) => { window.intent = { kind: 'share', params: { duel } }; window.unsure = 1; }, invited.shareParams.duel);
     frame = await open();
     await frame.waitForSelector('.page-duel[data-open="1"]', { timeout: 5000 }).catch(() => undefined);
     await view.waitForTimeout(400);
@@ -256,7 +279,7 @@ else {
     check('shows the challenge of a friend who sent that link', /A friend challenges you/.test(dared) && dared.includes(invited.metadata.description.match(/[\d,]+/)[0]), dared.slice(0, 80));
     await frame.evaluate(() => { [...document.querySelectorAll('.page-duel .btn')][1].click(); });
     const after = await frame.evaluate(() => Object.keys(window.vetnang.game.save.finds).length);
-    check('knows the album again after a new start', after > 0 && after === before, `${before} -> ${after}`);
+    check('knows the album again after a new start, also when RUN asks for patience', after > 0 && after === before, `${before} -> ${after}`);
     const licences = await frame.evaluate(async () => {
       document.querySelector('.licences a').click();
       for (let i = 0; i < 40 && !document.querySelector('.licences pre'); i++) await new Promise((done) => setTimeout(done, 50));

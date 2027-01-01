@@ -35,11 +35,45 @@ class CloudStore {
   private open = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private sending = false;
+  /** Rises when somebody else is the player: what was asked for before belongs to the one before. */
+  private players = 0;
 
   async load(): Promise<void> {
-    const data = await within(PATIENCE, RundotGameAPI.appStorage.getAllData());
-    for (const [key, value] of Object.entries(data)) if (typeof value === 'string') this.held.set(key, value);
+    for (const [key, value] of await this.read()) this.held.set(key, value);
     this.open = true;
+  }
+
+  /**
+   * RUN starts the game before it is sure who plays, and refuses a question that was on its way when it found out. One
+   * more try then, and only then: after any other refusal nobody knows what is in the account.
+   */
+  private async read(again = true): Promise<[string, string][]> {
+    const { players } = this;
+    try {
+      const data = await within(PATIENCE, RundotGameAPI.appStorage.getAllData());
+      if (players === this.players) return Object.entries(data).filter(([, value]) => typeof value === 'string');
+    } catch (error) {
+      if (players === this.players && !/identity changed/i.test(String(error))) throw error;
+    }
+    if (!again) throw new Error('the player changed twice');
+    return this.read(false);
+  }
+
+  /**
+   * Somebody signs in while the game runs. An account with a save keeps it, and this visit is not kept any more: the game
+   * reads the save when it is opened again. Into an empty account goes what a guest has found so far.
+   */
+  async change(guest: boolean): Promise<void> {
+    this.players++;
+    // The game has not started yet: load() is under way and asks again by itself.
+    if (!this.open) return;
+    this.open = false;
+    this.due.clear();
+    clearTimeout(this.timer);
+    if (!guest || (await this.read()).length) return;
+    this.open = true;
+    for (const name of this.held.keys()) this.due.add(name);
+    this.later(SOON);
   }
 
   getItem(key: string): string | null {
@@ -70,10 +104,13 @@ class CloudStore {
     clearTimeout(this.timer);
     let lost = false;
     for (const name of [...this.due]) {
-      this.due.delete(name);
+      // Somebody else is the player since then.
+      if (!this.due.delete(name)) continue;
+      const { players } = this;
       try {
         await RundotGameAPI.appStorage.setItem(name, this.held.get(name)!);
       } catch {
+        if (players !== this.players) continue;
         this.due.add(name);
         lost = true;
       }
@@ -82,6 +119,9 @@ class CloudStore {
     if (this.due.size) this.later(lost ? AGAIN : SOON);
   }
 }
+
+/** RUN calls a visitor without an account by a long number. The list has its own word for an empty name. */
+const nameOf = (username: string): string => (/^(anonymous|guest)_\w{12,}$/i.test(username) ? '' : username);
 
 /** Names there must not have dots. */
 const named = (key: string): string => key.replaceAll('.', '-');
@@ -127,8 +167,8 @@ const board: Board = {
     try {
       const { id, username } = RundotGameAPI.getProfile();
       const [page, own] = await within(PATIENCE, Promise.all([RundotGameAPI.leaderboard.getPagedScores({ ...LIST, limit }), RundotGameAPI.leaderboard.getMyRank(LIST)]));
-      const rows = page.entries.map((e, i): BoardRow => ({ rank: e.rank ?? i + 1, name: e.username, points: e.score, me: e.profileId === id }));
-      const mine = rows.find((r) => r.me) ?? (own.rank !== null && own.score !== null ? { rank: own.rank, name: username, points: own.score, me: true } : null);
+      const rows = page.entries.map((e, i): BoardRow => ({ rank: e.rank ?? i + 1, name: nameOf(e.username), points: e.score, me: e.profileId === id }));
+      const mine = rows.find((r) => r.me) ?? (own.rank !== null && typeof own.score === 'number' ? { rank: own.rank, name: username, points: own.score, me: true } : null);
       return { rows, total: Math.max(page.totalEntries, own.totalPlayers, rows.length), mine };
     } catch {
       return null;
@@ -149,6 +189,9 @@ const host: Host = {
         insets.set(now);
         // The mirror is placed when the size of the window changes.
         window.dispatchEvent(new Event('resize'));
+      });
+      RundotGameAPI.lifecycles.onIdentityChanged(({ idChanged, previousProfile }) => {
+        if (idChanged) quietly(() => store.change(previousProfile?.isAnonymous === true));
       });
       await store.load();
     } catch (error) {
@@ -194,9 +237,10 @@ const host: Host = {
   },
   async invite(code, title, text) {
     try {
-      // A phone shows its sheet, a browser gets the link on the clipboard and is told so by the frame.
       await RundotGameAPI.social.shareLinkAsync({ shareParams: { duel: code }, metadata: { title, description: text }, slug: 'snow' });
-      return 'sent';
+      // A phone shows its sheet. On a computer RUN puts the link on the clipboard and says nothing about it.
+      const { system } = RundotGameAPI;
+      return system.isWeb() && !system.isMobile() ? 'copied' : 'sent';
     } catch {
       return 'failed';
     }

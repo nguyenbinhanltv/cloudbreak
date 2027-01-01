@@ -37,7 +37,8 @@ declare module '@series-inc/rundot-game-sdk/api' {
     leaderboard: {
       submitScore(run: { score: number; duration: number; mode?: string; metadata?: Record<string, unknown> }): Promise<{ accepted: boolean; rank: number | null }>;
       getPagedScores(options: Period & { limit?: number }): Promise<{ entries: Entry[]; totalEntries: number; playerRank: number | null }>;
-      getMyRank(options: Period): Promise<{ rank: number | null; score: number | null; totalPlayers: number }>;
+      /** Without an own entry `score` is missing. */
+      getMyRank(options: Period): Promise<{ rank: number | null; score?: number | null; totalPlayers: number }>;
     };
     notifications: {
       getPermissionStatusAsync(): Promise<'granted' | 'quiet' | 'askable' | 'blocked' | 'unsupported' | 'unknown'>;
@@ -56,13 +57,20 @@ declare module '@series-inc/rundot-game-sdk/api' {
       shareFileAsync(file: { data: Blob; filename: string; mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; title?: string; text?: string }): Promise<{ cancelled: boolean }>;
     };
     lifecycles: {
+      /** `idChanged`: what is kept under the old id no longer belongs to the player. */
+      onIdentityChanged(callback: (event: { idChanged: boolean; previousProfile: { id: string; isAnonymous?: boolean } | null }) => void): Subscription;
       onPause: Hook;
       onResume: Hook;
       onQuit: Hook;
       onBackButton: Hook;
       onSafeAreaChanged(callback: (insets: Insets) => void): Subscription;
     };
-    system: { getSafeArea(): Insets };
+    system: {
+      getSafeArea(): Insets;
+      isWeb(): boolean;
+      /** Also true in the browser of a phone. */
+      isMobile(): boolean;
+    };
     analytics: { recordCustomEvent(name: string, facts?: Record<string, unknown>): Promise<void> };
     triggerHapticAsync(style: 'light' | 'medium' | 'heavy' | 'success'): Promise<unknown>;
     requestPopOrQuit(): Promise<boolean>;

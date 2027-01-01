@@ -139,6 +139,7 @@ export const en = {
     missingDay: (days: number): string => (days === 1 ? 'It lies in the snow tomorrow, for one day.' : `It lies in the snow in ${days} days, for one day.`),
     board: {
       title: 'Best today',
+      guest: 'Guest',
       wait: 'Looking who was here today',
       first: 'Nobody has driven on this snow yet. Be the first!',
       place: (rank: string, total: string): string => `Place ${rank} of ${total}`,

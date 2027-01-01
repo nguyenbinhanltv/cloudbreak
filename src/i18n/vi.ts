@@ -129,6 +129,7 @@ export const vi: Messages = {
     missingDay: (days) => (days === 1 ? 'Ngày mai nó nằm trong tuyết, chỉ một ngày.' : `${days} ngày nữa nó nằm trong tuyết, chỉ một ngày.`),
     board: {
       title: 'Cao nhất hôm nay',
+      guest: 'Khách',
       wait: 'Đang xem hôm nay ai đã tới',
       first: 'Chưa ai chạy trên lớp tuyết này. Bạn mở đầu nhé!',
       place: (rank: string, total: string): string => `Hạng ${rank}/${total}`,
