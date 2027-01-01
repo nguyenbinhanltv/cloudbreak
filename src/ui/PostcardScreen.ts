@@ -3,7 +3,7 @@ import { TRACKS } from '../config/GameConfig';
 import { button, heading } from './controls';
 import { fill, h } from './dom';
 import { formatInt, titleCase } from './format';
-import { inviteButton } from './invite';
+import { inviteButton, ownPoints } from './invite';
 import { drawPostcard, wordsOf } from './postcard';
 import type { Screen, Shell } from './screen';
 
@@ -27,7 +27,7 @@ export class PostcardScreen implements Screen {
     const { shell } = this;
     const { card, hunt, code } = shell.card!;
     const text = t.snow.card;
-    const points = formatInt(hunt.points);
+    const points = formatInt(ownPoints(hunt));
     this.note.textContent = code ? text.link(points) : '';
     this.file = null;
     this.picture.alt = wordsOf(card, hunt);
@@ -35,7 +35,7 @@ export class PostcardScreen implements Screen {
     const send = share && button(text.sendCard, () => {
       if (this.file) void share(this.file, t.brand.name, text.message(points), code).then((opened) => opened || (this.note.textContent = text.hold));
     }, { kind: 'primary' });
-    const invite = code !== null && inviteButton(shell, code, hunt.points, text.sendLink, send ? 'plain' : 'primary');
+    const invite = code !== null && inviteButton(shell, code, ownPoints(hunt), text.sendLink, send ? 'plain' : 'primary');
     const save = button(text.save, () => {
       if (!this.file) return;
       h('a', { href: this.picture.src, download: this.file.name }).click();

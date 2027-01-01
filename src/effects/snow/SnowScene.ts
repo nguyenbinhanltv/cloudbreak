@@ -1,6 +1,8 @@
 import { Group, PerspectiveCamera, Vector3, type Object3D, type Scene } from 'three';
 import type { GameEventMap, GameEventName, VehicleTelemetry } from '../../core/types';
 import { MOST_SLIDES, SAOLA, type SnowHunt } from '../../racing/SnowHunt';
+import { t } from '../../i18n';
+import type { GiftHeap } from '../../racing/gifts';
 import type { RoadPath } from '../../world/RoadPath';
 import type { GhostRun } from '../../racing/Ghost';
 import { BestTracks } from './BestTracks';
@@ -11,6 +13,7 @@ import { DragonShow } from './DragonShow';
 import { Front } from './Front';
 import { Heaps } from './Heaps';
 import { Omen } from './Omen';
+import { Pennants } from './Pennants';
 import { Pheasant } from './Pheasant';
 import { Prints } from './Prints';
 import { Saola } from './Saola';
@@ -27,6 +30,9 @@ export class SnowScene {
   private readonly front: Front;
   private readonly omen: Omen;
   private readonly man: Snowman;
+  private readonly pennants: Pennants;
+  /** Those that stand in the snow by now: they come when the run begins. */
+  private gifts: readonly GiftHeap[] = [];
   private readonly coat: Coat;
   private readonly saola = new Saola();
   private readonly bird: Pheasant;
@@ -52,6 +58,7 @@ export class SnowScene {
     this.group.name = 'snow-secrets';
     this.heaps = new Heaps(path, stage, detail.heaps);
     this.man = new Snowman(path, this.heaps);
+    this.pennants = new Pennants(path);
     this.coat = new Coat(stage);
     this.slides = new Slides(path, stage, MOST_SLIDES);
     this.prints = new Prints(path, stage.uniforms);
@@ -60,7 +67,7 @@ export class SnowScene {
     this.bird = new Pheasant(path, this.heaps, stage);
     this.dragon = new DragonShow(path, stage, this.heaps, dragon, heightAt, detail.mirror);
     this.best = new BestTracks(path, stage.uniforms);
-    this.group.add(this.best.mesh, this.bird.group, this.dragon.group, this.heaps.group, this.slides.group, this.prints.group, this.front.mesh, this.omen.mesh, this.man.root, this.saola.root);
+    this.group.add(this.best.mesh, this.bird.group, this.dragon.group, this.heaps.group, this.slides.group, this.prints.group, this.front.mesh, this.omen.mesh, this.man.root, this.pennants.group, this.saola.root);
     scene.add(this.group);
   }
 
@@ -72,6 +79,7 @@ export class SnowScene {
     this.time = 0;
     this.met = false;
     this.heaps.start(hunt?.piles ?? []);
+    this.pennants.start((this.gifts = []), '');
     this.slides.start(hunt?.slides ?? []);
     this.prints.start(hunt?.trails ?? [], hunt?.kind === 'night' ? 1.7 : 1);
     this.front.start();
@@ -94,7 +102,12 @@ export class SnowScene {
       if (event.payload.kind === 'rock') this.coat.knock(player);
     } else if (event.name === 'snow:saola') this.stand(event.payload.phase === 'met' ? SAOLA.meets : SAOLA.glimpse, event.payload.phase === 'met');
     else if (event.name === 'snow:man') event.payload.phase === 'hit' ? this.man.burst(player) : this.man.wear();
-    else if (event.name === 'snow:dig') {
+    else if (event.name === 'snow:gift') {
+      const heap = event.payload.phase === 'dug' && this.gifts.find(({ gift }) => gift.id === event.payload.id);
+      if (!heap) return;
+      this.heaps.burst(heap.pile, player.velocity.x, player.velocity.z);
+      this.pennants.burst(heap, player.velocity.x, player.velocity.z);
+    } else if (event.name === 'snow:dig') {
       this.front.shake(player, event.payload.side, event.payload.phase === 'free');
       if (event.payload.phase === 'free') this.coat.dugOut();
     }
@@ -128,6 +141,8 @@ export class SnowScene {
     if (!hunt) return;
     this.time += dt;
     const { s } = player;
+    if (this.gifts !== hunt.gifts) this.flag(hunt.gifts);
+    this.pennants.update(dt, s);
     this.heaps.update(dt, s, hunt.clock);
     this.slides.update(dt, s);
     this.prints.update(s, this.met ? this.saola.root.position : null, this.time);
@@ -141,6 +156,13 @@ export class SnowScene {
     this.best.update(s);
     this.coat.update(dt, player);
     this.saola.update(dt, player.position);
+  }
+
+  /** What other players have buried. */
+  private flag(gifts: readonly GiftHeap[]): void {
+    this.gifts = gifts;
+    this.heaps.add(gifts.map(({ pile }) => pile));
+    this.pennants.start(gifts, t.snow.gifts.somebody);
   }
 
   /** What the driver cannot help looking at: the saola, from when it is there until the car has passed it. Null most of the time. */
@@ -168,14 +190,14 @@ export class SnowScene {
   /** Everything once in front of the camera, so that no shader is made and no buffer sent for the first time during the run. */
   showAll(at: Vector3): void {
     if (!this.hunt) return;
-    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.bird, this.dragon]) part.showAll(at);
+    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.pennants, this.bird, this.dragon]) part.showAll(at);
     this.best.showAll();
     this.blossom?.showAll(at);
     this.saola.place(at.x, at.y, at.z, 0);
   }
 
   dispose(): void {
-    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.saola, this.bird, this.dragon, this.best]) part.dispose();
+    for (const part of [this.heaps, this.slides, this.prints, this.front, this.omen, this.man, this.pennants, this.saola, this.bird, this.dragon, this.best]) part.dispose();
     this.blossom?.dispose();
     this.group.removeFromParent();
   }

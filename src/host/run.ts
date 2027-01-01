@@ -1,7 +1,8 @@
 import RundotGameAPI from '@series-inc/rundot-game-sdk/api';
 import { within } from '../core/patience';
 import { insets } from './insets';
-import type { Board, BoardRow, Host } from './Host';
+import { readGift, type Gift } from '../racing/gifts';
+import type { Board, BoardRow, Gifts, Host } from './Host';
 
 /**
  * The game in the frame of RUN (https://run.world). The frame has no storage, no full screen and no files of its own: RUN
@@ -176,6 +177,54 @@ const board: Board = {
   },
 };
 
+/** What players bury for each other lies with what players make there. A hundred of them from everybody, and one a day is more than three months. */
+const GIFTS = { contentType: 'snow-gift' } as const;
+/** The latest ones: each lies in the snow for three days. */
+const LATEST = 60;
+
+const gifts: Gifts = {
+  asks() {
+    try {
+      return RundotGameAPI.accessGate.requiresSignIn('ugc.create');
+    } catch {
+      return true;
+    }
+  },
+  async bury(thing, place) {
+    try {
+      const create = RundotGameAPI.ugc.create({ ...GIFTS, data: { version: 1, thing, place }, isPublic: true });
+      // Somebody who signs in first takes their time.
+      await (gifts.asks() ? create : within(PATIENCE, create));
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  async others() {
+    try {
+      const { id } = RundotGameAPI.getProfile();
+      return (await entries(RundotGameAPI.ugc.browse({ ...GIFTS, sortBy: 'recent', limit: LATEST }))).filter(({ author }) => author !== id);
+    } catch {
+      return null;
+    }
+  },
+  async own() {
+    try {
+      return gifts.asks() ? null : await entries(RundotGameAPI.ugc.listMine({ ...GIFTS, limit: LATEST }));
+    } catch {
+      return null;
+    }
+  },
+  dig: (id) => quietly(() => RundotGameAPI.ugc.recordUse(id)),
+};
+
+async function entries(answer: ReturnType<typeof RundotGameAPI.ugc.browse>): Promise<Gift[]> {
+  const page = await within(PATIENCE, answer);
+  return page.entries
+    .map((e) => readGift({ id: e.id, data: e.data, by: nameOf(e.authorName ?? ''), author: e.authorId, at: e.createdAt, dug: e.useCount }))
+    .filter((gift) => gift !== null);
+}
+
 const store = new CloudStore();
 const addresses = new Addresses();
 const opened = performance.now();
@@ -203,6 +252,7 @@ const host: Host = {
   store,
   locate: addresses.locate,
   board,
+  gifts,
   async remind(title, body, delaySeconds) {
     const { notifications } = RundotGameAPI;
     try {

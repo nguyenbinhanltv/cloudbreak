@@ -20,6 +20,10 @@ const run = vi.hoisted(() => ({
   liked: false,
   likes: 0,
   shared: [] as { filename: string; mimeType: string; title: string; text: string }[],
+  guest: false,
+  /** What the players have buried, and what RUN was asked to do with it. */
+  gifts: [] as object[],
+  ugc: [] as unknown[][],
   mine: { rank: null as number | null, score: null as number | null | undefined, totalPlayers: 6 },
   hooks: {} as Record<string, (value?: unknown) => void>,
 }));
@@ -44,6 +48,13 @@ vi.mock('@series-inc/rundot-game-sdk/api', () => {
         getPagedScores: ({ limit }: { limit: number }) => answer(() => ({ entries: ['a', 'b', 'c', 'd', 'e'].slice(0, limit).map((id, i) => ({ profileId: id, username: id === 'e' ? 'anonymous_vz4Rgek4cwSaL6dCUF58kFGFEyy1' : id, score: 9000 - i, rank: i + 1 })), totalEntries: 6, playerRank: null })),
         getMyRank: () => answer(() => run.mine),
       },
+      ugc: {
+        create: (entry: object) => answer(() => { run.ugc.push(['create', entry]); return entry; }),
+        browse: (query: object) => answer(() => { run.ugc.push(['browse', query]); return { entries: run.gifts }; }),
+        listMine: (query: object) => answer(() => { run.ugc.push(['mine', query]); return { entries: run.gifts.filter((g) => (g as { authorId: string }).authorId === 'me') }; }),
+        recordUse: (id: string) => answer(() => { run.ugc.push(['use', id]); return { useCount: 1 }; }),
+      },
+      accessGate: { requiresSignIn: () => run.guest },
       lifecycles: { onPause: hook('pause'), onResume: hook('resume'), onQuit: hook('quit'), onBackButton: hook('back'), onSafeAreaChanged: hook('edges'), onIdentityChanged: hook('player') },
       app: { resolveLaunchIntent: () => answer(() => run.intents.shift() ?? { kind: 'organic' }) },
       social: {
@@ -75,7 +86,7 @@ const start = async (): Promise<Host> => {
 };
 
 beforeEach(() => {
-  Object.assign(run, { account: {}, offline: false, device: 'app', unsure: 0, sent: [], asked: [], scores: [], shares: true, shared: [], intents: [], links: [], notes: [], liked: false, likes: 0, hooks: {}, mine: { rank: null, score: null, totalPlayers: 6 } });
+  Object.assign(run, { guest: false, gifts: [], ugc: [], account: {}, offline: false, device: 'app', unsure: 0, sent: [], asked: [], scores: [], shares: true, shared: [], intents: [], links: [], notes: [], liked: false, likes: 0, hooks: {}, mine: { rank: null, score: null, totalPlayers: 6 } });
   vi.stubGlobal('document', { hidden: false, addEventListener: () => undefined, documentElement: { dataset: {}, style: { setProperty: (name: string, value: string) => style.set(name, value) } } });
   vi.stubGlobal('window', { dispatchEvent: () => true });
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -420,5 +431,50 @@ describe('the link of a friend', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     await expect((await web(browser)).invite('code', 'Snow Secrets', 'Your turn:')).resolves.toBe('sent');
     expect(sent).toEqual([{ title: 'Snow Secrets', text: 'Your turn:', url: 'https://game.test/?duel=code' }]);
+  });
+});
+
+describe('the gifts that players bury for each other', () => {
+  const entry = (id: string, more: object = {}): object => ({ id, authorId: 'p7', authorName: 'kestrel', data: { version: 1, thing: 'khen', place: 2 }, createdAt: 1_800_000_000_000, useCount: 4, ...more });
+
+  it('come with the name, and only those the game can show', async () => {
+    run.gifts = [entry('a'), entry('mine', { authorId: 'me' }), entry('guest', { authorName: 'anonymous_vz4Rgek4abcdefgh' }), entry('gone', { authorName: undefined, useCount: undefined }), entry('odd', { data: { thing: 'bomb', place: 0 } }), entry('none', { data: undefined })];
+    const host = await start();
+    expect(await host.gifts!.others()).toEqual([
+      { id: 'a', thing: 'khen', place: 2, by: 'kestrel', author: 'p7', at: 1_800_000_000_000, dug: 4 },
+      { id: 'guest', thing: 'khen', place: 2, by: '', author: 'p7', at: 1_800_000_000_000, dug: 4 },
+      { id: 'gone', thing: 'khen', place: 2, by: '', author: 'p7', at: 1_800_000_000_000, dug: 0 },
+    ]);
+    expect((await host.gifts!.own())!.map(({ id }) => id)).toEqual(['mine']);
+    expect(run.ugc[0]).toEqual(['browse', { contentType: 'snow-gift', sortBy: 'recent', limit: 60 }]);
+  });
+
+  it('are buried for everybody to see, and counted when they are dug out', async () => {
+    const host = await start();
+    expect(await host.gifts!.bury('pao', 1)).toBe(true);
+    host.gifts!.dig('a');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run.ugc).toEqual([['create', { contentType: 'snow-gift', data: { version: 1, thing: 'pao', place: 1 }, isPublic: true }], ['use', 'a']]);
+  });
+
+  it('ask a guest for an account only when one is to be buried', async () => {
+    run.guest = true;
+    run.gifts = [entry('a')];
+    const host = await start();
+    expect(host.gifts!.asks()).toBe(true);
+    expect(await host.gifts!.others()).toHaveLength(1);
+    expect(await host.gifts!.own()).toBeNull();
+    host.gifts!.dig('a');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run.ugc.map(([call]) => call)).toEqual(['browse', 'use']);
+  });
+
+  it('are left out when RUN does not answer', async () => {
+    const host = await start();
+    run.offline = true;
+    expect(await host.gifts!.others()).toBeNull();
+    expect(await host.gifts!.own()).toBeNull();
+    expect(await host.gifts!.bury('pao', 1)).toBe(false);
+    expect(() => host.gifts!.dig('a')).not.toThrow();
   });
 });

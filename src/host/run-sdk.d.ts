@@ -20,6 +20,16 @@ declare module '@series-inc/rundot-game-sdk/api' {
     score: number;
     rank: number | null;
   }
+  /** One thing a player has left for the others. What `data` holds came from a browser: it can be anything. */
+  interface UgcEntry {
+    id: string;
+    authorId: string;
+    /** Blank when the account is gone. */
+    authorName: string;
+    data: Record<string, unknown>;
+    createdAt: number;
+    useCount?: number;
+  }
   interface Period {
     mode?: string;
     period?: string;
@@ -39,6 +49,18 @@ declare module '@series-inc/rundot-game-sdk/api' {
       getPagedScores(options: Period & { limit?: number }): Promise<{ entries: Entry[]; totalEntries: number; playerRank: number | null }>;
       /** Without an own entry `score` is missing. */
       getMyRank(options: Period): Promise<{ rank: number | null; score?: number | null; totalPlayers: number }>;
+    };
+    /** `browse` and `recordUse` are open to guests. `create` opens the sign-in for them and goes on after it. */
+    ugc: {
+      create(entry: { contentType: string; data: Record<string, unknown>; isPublic?: boolean }): Promise<UgcEntry>;
+      browse(query: { contentType: string; sortBy?: 'recent' | 'mostUsed'; limit?: number }): Promise<{ entries: UgcEntry[]; nextCursor?: string }>;
+      listMine(query: { contentType: string; limit?: number }): Promise<{ entries: UgcEntry[]; nextCursor?: string }>;
+      /** Once a day for each player and entry. */
+      recordUse(id: string): Promise<{ useCount: number }>;
+    };
+    accessGate: {
+      /** True when the player is a guest and the call is closed to guests. Opens nothing. */
+      requiresSignIn(call: 'ugc.create'): boolean;
     };
     notifications: {
       getPermissionStatusAsync(): Promise<'granted' | 'quiet' | 'askable' | 'blocked' | 'unsupported' | 'unknown'>;

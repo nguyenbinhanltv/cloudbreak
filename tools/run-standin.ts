@@ -36,14 +36,22 @@ const hook = (name: string) => (callback: (value?: never) => void) => {
 };
 
 let profile = { id: '', username: '' };
+let guest = false;
 let edges = { top: 0, right: 0, bottom: 0, left: 0 };
 
 export default {
-  initializeAsync: async () => ({ profile, edges } = await ask<{ profile: typeof profile; edges: typeof edges }>('hello')),
+  initializeAsync: async () => ({ profile, edges, guest } = await ask<{ profile: typeof profile; edges: typeof edges; guest: boolean }>('hello')),
   getProfile: () => profile,
   appStorage: { getAllData: () => ask('getAllData'), setItem: (key: string, value: string) => ask('setItem', key, value) },
   cdn: { resolveAssetUrls: (paths: string[]) => ask('resolveAssetUrls', paths) },
   leaderboard: { submitScore: (run: object) => ask('submitScore', run), getPagedScores: (o: object) => ask('getPagedScores', o), getMyRank: (o: object) => ask('getMyRank', o) },
+  ugc: {
+    browse: (query: object) => ask('ugcBrowse', query),
+    listMine: (query: object) => ask('ugcMine', query),
+    create: (entry: object) => ask('ugcCreate', entry),
+    recordUse: (id: string) => ask('ugcUse', id),
+  },
+  accessGate: { requiresSignIn: () => guest },
   notifications: { getPermissionStatusAsync: () => ask('getPermissionStatus'), requestPermissionAsync: () => ask('requestPermission'), submitMessageAsync: (message: object) => ask('submitMessage', message) },
   app: { resolveLaunchIntent: () => ask('launchIntent') },
   social: { shareLinkAsync: (link: object) => ask('shareLink', link), canShareFileAsync: () => ask('canShareFile'), shareFileAsync: async ({ data, ...file }: { data: Blob }) => ask('shareFile', { ...file, bytes: data.size, type: data.type }) },

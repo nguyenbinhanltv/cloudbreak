@@ -662,6 +662,11 @@ export class AudioManager {
         // Every step of the multiplier is heard: a little higher each time.
         else this.cue(e.kind === 'gold' ? 'treasure' : 'gift', e.kind === 'gold' ? -5 : -8, 2.5, 0.3, 1 + 0.06 * (e.multiplier - 1));
         break;
+      case 'snow:gift':
+        if (e.phase === 'near') break;
+        this.hit('heap', -7, null);
+        this.cue('treasure', -6, 2.5, 0.3, 1.12);
+        break;
       case 'snow:task':
         this.cue('escaped', -7, 3, 0.5, 1.12);
         break;

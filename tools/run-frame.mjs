@@ -58,7 +58,7 @@ function around(cdn, stamps, slow) {
   window.log = [];
   window.tell = (hook, value) => frame.contentWindow.postMessage({ hook, value }, '*');
   const answers = {
-    hello: () => ({ profile: { id: me.profileId, username: me.username }, edges: window.edges ?? { top: 0, right: 0, bottom: 0, left: 0 } }),
+    hello: () => ({ profile: { id: me.profileId, username: me.username }, edges: window.edges ?? { top: 0, right: 0, bottom: 0, left: 0 }, guest: window.guest ?? false }),
     getAllData: () => {
       // RUN finds out late who plays, and refuses what was asked before.
       if (window.unsure-- > 0) throw new Error('[H5Storage] request aborted: identity changed before send');
@@ -80,6 +80,23 @@ function around(cdn, stamps, slow) {
       const mine = list().find((e) => e.profileId === 'me');
       return { rank: mine?.rank ?? null, score: mine?.score ?? null, totalPlayers: list().length };
     },
+    // Gifts lie with RUN, not with the player: `window.gifts` are those of others.
+    ugcBrowse: ({ contentType, limit }) => {
+      if (window.offline) throw new Error('offline');
+      return { entries: [...(window.gifts ?? []), ...read('gifts', [])].filter((e) => e.contentType === contentType).sort((a, b) => b.createdAt - a.createdAt).slice(0, limit) };
+    },
+    ugcMine: ({ contentType }) => {
+      if (window.guest) throw new Error('sign in');
+      return { entries: read('gifts', []).filter((e) => e.contentType === contentType) };
+    },
+    ugcCreate: ({ contentType, data }) => {
+      if (window.offline) throw new Error('offline');
+      if (!/^[\w-]{1,64}$/.test(contentType) || new Blob([JSON.stringify(data)]).size > 102400) throw new Error('INVALID_ARGUMENT');
+      const entry = { id: `own-${read('gifts', []).length}`, contentType, data, authorId: me.profileId, authorName: me.username, createdAt: Date.now(), useCount: 0 };
+      write('gifts', [...read('gifts', []), entry]);
+      return entry;
+    },
+    ugcUse: (id) => ({ useCount: (window.gifts ?? []).find((e) => e.id === id).useCount += 1 }),
     note: () => undefined,
     funnel: () => undefined,
     canLike: () => ({ available: true }),
@@ -135,6 +152,7 @@ else {
     view.on('pageerror', (error) => note(`[pageerror] ${error.stack ?? error}`));
     const workers = [];
     view.on('worker', (w) => workers.push(w.url().slice(0, 30)));
+    await view.addInitScript(() => { window.gifts = [{ id: 'g1', contentType: 'snow-gift', data: { version: 1, thing: 'khen', place: 0 }, authorId: 'p3', authorName: 'kestrel', createdAt: Date.now() - 36e5, useCount: 0 }]; });
     if (mobile) await view.addInitScript(() => { window.edges = { top: 36, right: 20, bottom: 14, left: 44 }; });
     const open = async () => {
       await view.goto(`${HOST}/`);
@@ -195,6 +213,8 @@ else {
       return { stage: v.stage?.(), kmh: Math.round(v.game.session.race.player.telemetry.speed * 3.6), synths: audio.synths, sounds: audio.bank?.buffers.size ?? 0, frameTop: getComputedStyle(document.documentElement).getPropertyValue('--frame-top') };
     });
     check('races', race.kmh > 40, race);
+    const flags = await frame.evaluate(() => window.vetnang.game.session.race.hunt.gifts.map(({ gift }) => gift.by));
+    check('finds the flag of another player in the snow', flags.join() === 'kestrel', flags);
     console.log(`     with the race: ${served.files} files, ${(served.bytes / 1e6).toFixed(1)} MB`);
     await shot('race');
     await view.evaluate(() => window.tell('pause'));
@@ -253,6 +273,15 @@ else {
     const message = (await view.evaluate(() => window.log.filter(([call]) => call === 'submitMessage')))[0]?.[1];
     check('leaves one for the next snow', message?.delaySeconds > 0 && message.delaySeconds < 48 * 3600 && message.notificationId === 'new-snow', `${reminded}: ${message?.body} in ${(message?.delaySeconds / 3600).toFixed(1)} h`);
     check('keeps to four buttons after a run', (await frame.evaluate(() => document.querySelectorAll('.page-results > .actions .btn').length)) <= 4);
+    await view.waitForTimeout(1900);
+    await frame.evaluate(() => [...document.querySelectorAll('.page-results > .actions .btn')].find((b) => /Bury a gift/.test(b.textContent))?.click());
+    await view.waitForTimeout(700);
+    await shot('bury');
+    await frame.evaluate(async () => { document.querySelector('.page-bury .primary')?.click(); await new Promise((done) => setTimeout(done, 900)); });
+    await shot('buried');
+    const gift = (await view.evaluate(() => window.log.filter(([call]) => call === 'ugcCreate')))[0]?.[1];
+    await frame.evaluate(async () => { document.querySelector('.page-bury .heading-back')?.click(); await new Promise((done) => setTimeout(done, 400)); });
+    check('buries one of the things for whoever comes next, once a day', !!gift?.data.thing && gift.isPublic && !(await frame.evaluate(() => /Bury a gift/.test(document.querySelector('.page-results > .actions').textContent))), gift?.data);
     const card = await frame.evaluate(async () => {
       const wait = (ms) => new Promise((done) => setTimeout(done, ms));
       document.querySelector('.result-card button')?.click();

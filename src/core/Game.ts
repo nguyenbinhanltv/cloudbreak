@@ -30,6 +30,7 @@ import { BackButton } from './BackButton';
 import { EventBus } from './EventBus';
 import { GameLoop } from './GameLoop';
 import { FirstRun } from './FirstRun';
+import { GiftPost } from './GiftPost';
 import { setQuiet } from './pace';
 import { within } from './patience';
 import { InputManager, createRawInput, type InputAction } from './InputManager';
@@ -104,6 +105,8 @@ export class Game {
   private backButton!: BackButton;
   private sessionKey = '';
   private readonly firstRun = new FirstRun(host);
+  /** What players bury for each other, where the place keeps it. */
+  private readonly gifts: GiftPost | null;
   /** The flight over the snow has been shown on this visit. */
   private flown = false;
   /** What the first button of the menu is about to ask for. */
@@ -137,6 +140,7 @@ export class Game {
     /** Lets tracks in that are not finished yet, as soon as they have a world. */
     unfinished = false,
   ) {
+    this.gifts = host.gifts && new GiftPost(host.gifts, save);
     // Before any material is compiled: every shader gets the same air.
     installAtmosphere();
     this.renderer = new Renderer(canvas, this.save.settings.quality);
@@ -160,6 +164,11 @@ export class Game {
       this.carFeel?.onEvent(name, payload, me);
     });
     this.events.on('snow:man', ({ phase, hat }) => phase === 'worn' && save.keepHat(hat));
+    this.events.on('snow:gift', ({ phase, id, thing }) => {
+      if (phase !== 'dug') return;
+      this.gifts?.dig(id);
+      host.note('gift_dug', { thing });
+    });
     this.events.on('snow:dragon', ({ phase }) => {
       const race = this.session?.race;
       if (phase !== 'scale' || !race) return;
@@ -203,6 +212,7 @@ export class Game {
       setups: this.setups,
       bestOfDay: (day) => save.bestOf(day),
       logOfDay: (day) => save.logOf(day),
+      gifts: this.gifts,
       huntNow: () => {
         const run = this.session?.race.hunt?.results(Infinity);
         return run ? { run, day: this.config.daily ?? null } : null;
@@ -278,6 +288,7 @@ export class Game {
     });
     // Another tab has saved something.
     window.addEventListener('storage', () => save.adopt());
+    if (this.gifts) this.gifts.onNews = () => this.ui.news();
     this.toMenu();
     this.firstRun.reach('menu');
     void host.invitation().then((code) => {
@@ -612,6 +623,11 @@ export class Game {
       hunt.tasks = tasksOfDay(daily).filter((task) => !this.save.logOf(daily).done.includes(taskKey(task)));
       hunt.special = findOfDay(daily);
       hunt.hat = hatOfDay(daily);
+      // A friend has driven without them.
+      if (this.gifts && !this.config.duel) {
+        hunt.plant(this.gifts.lying(daily));
+        hunt.thanks = this.gifts.news()?.points ?? 0;
+      }
     }
     this.newScale = false;
     if (hunt) hunt.snapshot.goal = this.config.duel?.points ?? null;
@@ -667,6 +683,7 @@ export class Game {
     this.audio.stopRace();
     this.audio.menuAmbience(true);
     this.save.store();
+    void this.gifts?.look();
     this.garage.setPose('menu');
     this.renderer.arrive();
     this.renderer.post.setGrade(GarageScene.grade);
@@ -756,7 +773,9 @@ export class Game {
       if (this.firstRun.finish(this.save.lastDay === null, hunt.medal !== null)) this.askForLike();
       hunt.duel = config.duel?.points;
       hunt.card = this.session!.postcard(hunt);
-      hunt.fresh = this.save.collect(hunt.saola ? [...hunt.finds, SAOLA_PAGE] : hunt.finds);
+      hunt.fresh = this.save.collect([...new Set([...hunt.finds, ...hunt.gifts.map(({ thing }) => thing), ...(hunt.saola ? [SAOLA_PAGE] : [])])]);
+      // For the next run, while this one is looked at.
+      void this.gifts?.look();
       const { scales } = this.save;
       hunt.scales = { count: scales.length, today: scales.includes(dayOf(new Date())), fresh: this.newScale };
       if (config.daily) {
@@ -960,6 +979,7 @@ function touchOf<K extends GameEventName>(name: K, payload: GameEventMap[K], me:
   switch (event.name) {
     case 'snow:pile': return event.payload.kind === 'rock' ? 'heavy' : event.payload.kind === 'ice' ? 'medium' : 'light';
     case 'snow:avalanche': return event.payload.phase === 'escaped' || event.payload.phase === 'close' ? 'success' : 'heavy';
+    case 'snow:gift': return event.payload.phase === 'dug' ? 'success' : null;
     case 'snow:man': return event.payload.phase === 'hit' ? 'medium' : 'light';
     case 'snow:dig': return event.payload.phase === 'free' ? 'medium' : 'light';
     case 'snow:omen': return event.payload.phase === 'crack' ? 'medium' : null;

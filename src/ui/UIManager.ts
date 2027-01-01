@@ -18,6 +18,7 @@ import type {
   DayLog, HuntResults, GameCatalog, GameEventMap, GameEventName, GameMode, QualityLevel, RaceConfig, RaceResults, RaceSnapshot, RacingLineHelp, RawInput, Settings, TrackCard, TrackRecord,
 } from '../core/types';
 import { AlbumScreen } from './AlbumScreen';
+import { BuryScreen } from './BuryScreen';
 import { CeremonyScreen } from './CeremonyScreen';
 import { h, svg } from './dom';
 import { DriftLesson } from './DriftLesson';
@@ -37,6 +38,7 @@ import { PhotoScreen } from './PhotoBar';
 import { RaceHUD } from './RaceHUD';
 import { ResultsScreen } from './ResultsScreen';
 import { PostcardScreen } from './PostcardScreen';
+import type { GiftPost } from '../core/GiftPost';
 import type { Screen, ScreenName, Shell } from './screen';
 import { SeasonScreen } from './SeasonScreen';
 import { SettingsScreen } from './SettingsPanel';
@@ -98,6 +100,7 @@ export interface UIOptions {
   setups: SetupStore;
   bestOfDay: (day: string) => number | null;
   logOfDay: (day: string) => DayLog;
+  gifts: GiftPost | null;
   huntNow: () => { run: HuntResults; day: string | null } | null;
 }
 
@@ -124,7 +127,7 @@ export function storage(): Store | null {
 /** km/h from which on nobody needs to be told where the keys are. */
 const UNDER_WAY = 50;
 
-type Pages = Record<ScreenName, Screen> & { setup: SetupScreen; settings: SettingsScreen; pause: PauseScreen; results: ResultsScreen };
+type Pages = Record<ScreenName, Screen> & { main: MainMenu; setup: SetupScreen; settings: SettingsScreen; pause: PauseScreen; results: ResultsScreen };
 
 /** Builds the interface once and shows the part that the game asks for. Only a new language builds the pages again. */
 export class UIManager {
@@ -215,6 +218,9 @@ export class UIManager {
       snowToday: true,
       board: host.board,
       remind: host.remind,
+      reminded: false,
+      gifts: o.gifts,
+      found: [],
       share: host.share,
       home: host.home,
       saves: !host.framed,
@@ -282,6 +288,11 @@ export class UIManager {
 
   // ── Language ────────────────────────────────────────────────────────────────────────────────────
 
+  /** Something was heard about the gifts of the player. */
+  news(): void {
+    this.screens.main.tell();
+  }
+
   private buildPages(): Pages {
     const { shell } = this;
     const prepare = (mode: GameMode): void => {
@@ -316,6 +327,7 @@ export class UIManager {
       season: new SeasonScreen(shell),
       podium: new CeremonyScreen(shell),
       album: new AlbumScreen(shell),
+      bury: new BuryScreen(shell),
       postcard: new PostcardScreen(shell),
       duel: new DuelScreen(shell),
     };

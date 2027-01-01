@@ -1,4 +1,5 @@
 import type { GameMode } from '../core/types';
+import type { Gift } from '../racing/gifts';
 
 /**
  * What the game asks of the place it runs in, beyond what every browser gives. `virtual:host` is the one of the build
@@ -16,6 +17,8 @@ export interface Host {
   readonly locate: ((path: string) => Promise<string>) | null;
   /** The best of everybody on the snow of the day. Null where nobody keeps one. */
   readonly board: Board | null;
+  /** What players bury in the snow for each other. Null where nobody keeps it. */
+  readonly gifts: Gifts | null;
   /**
    * Leaves one message for later, in place of the one that was left before. Asks for the permission first, so only from
    * something the player has pressed. False when nothing will come. Null where there are no messages.
@@ -79,4 +82,17 @@ export interface Board {
   submit(points: number, seconds: number, facts: Readonly<Record<string, string | number>>): Promise<void>;
   /** The first `limit` of the day. Null when they cannot be had now. */
   top(limit: number): Promise<BoardPage | null>;
+}
+
+export interface Gifts {
+  /** Nobody is signed in: `bury` asks for that first, so only from something the player has pressed. Everything else works without. */
+  asks(): boolean;
+  /** Leaves a thing at one of the places for three days, under the name of the player. False when it did not come to that. */
+  bury(thing: string, place: number): Promise<boolean>;
+  /** The latest ones of others. Null when they cannot be had now. */
+  others(): Promise<Gift[] | null>;
+  /** The latest ones of the player. Null when they cannot be had now, and without an account. */
+  own(): Promise<Gift[] | null>;
+  /** Counts that the player has dug this one out. */
+  dig(id: string): void;
 }

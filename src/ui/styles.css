@@ -541,7 +541,7 @@
 
 /* ── Album of the snow mode ────────────────────────────────────────────────────────────────────── */
 
-.vn[data-page='album'] .shade { background: rgb(10 12 14 / 0.9); }
+.vn:is([data-page='album'], [data-page='bury']) .shade { background: rgb(10 12 14 / 0.9); }
 .album-head { position: absolute; top: var(--edge-y); left: var(--edge-x); right: var(--edge-r); }
 .album-head .heading { margin: 0; }
 .album { position: absolute; top: calc(var(--edge-y) + 150 * var(--u)); left: var(--edge-x); right: var(--edge-r); display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: calc(14 * var(--u)); }
@@ -560,6 +560,27 @@
 .album-detail h3 { font-size: calc(56 * var(--u)); }
 .album-detail h3 small { margin-left: 0.5em; color: var(--faint); font: 560 0.55em / 1 var(--figures); }
 .album-detail p { max-width: 60ch; margin-top: calc(8 * var(--u)); color: var(--soft); font-size: var(--t-lead); }
+.vn .album-page[data-chosen] { background: rgb(248 242 232 / 0.16); box-shadow: inset 0 0 0 max(2px, calc(3 * var(--u))) var(--red); }
+.vn .album-page[data-chosen]:focus { box-shadow: inset 0 0 0 max(2px, calc(3 * var(--u))) var(--white); }
+.bury-detail > div:not(.bury-after) { flex: 1; min-width: 0; }
+.bury-detail h3 { white-space: nowrap; }
+.bury-picture { display: contents; }
+.vn .bury-places { margin: calc(14 * var(--u)) 0 0; }
+.vn .bury-places .option { background: rgb(248 242 232 / 0.05); }
+.vn .bury-places .option[aria-checked='true'] { background: var(--red-deep); color: #fff; }
+.vn .bury-places .option[aria-checked='true']:focus { background: var(--white); color: var(--graphite); }
+.album-detail .bury-note:empty { display: none; }
+.bury-after { display: flex; gap: calc(20 * var(--u)); }
+.page-bury .album[hidden] { display: none; }
+/* Buried: the flag in the middle of the page. */
+.page-bury[data-done='1'] .bury-detail { top: 50%; transform: translateY(-50%); }
+.page-bury[data-done='1'] .bury-picture { position: relative; display: block; flex: none; width: calc(330 * var(--u)); height: calc(330 * var(--u)); }
+.page-bury[data-done='1'] .bury-picture .find { position: absolute; inset: 0; width: 100%; height: 100%; }
+.page-bury[data-done='1'] .bury-picture .find + .find { inset: auto 0 2% auto; width: 38%; height: 38%; }
+.event-news { display: flex; align-items: center; gap: calc(12 * var(--u)); margin: calc(8 * var(--u)) calc(-8 * var(--u)) 0; padding: calc(8 * var(--u)) calc(12 * var(--u)); background: rgb(195 22 31 / 0.82); color: #fff; font-size: var(--t-small); line-height: 1.25; text-align: left; }
+.event-news[hidden] { display: none; }
+.event-news .find { flex: none; width: calc(46 * var(--u)); height: calc(46 * var(--u)); }
+.event-news b { display: block; font-weight: 640; }
 
 /* ── Tracks ────────────────────────────────────────────────────────────────────────────────────── */
 
@@ -821,8 +842,8 @@
 .found-title { color: var(--soft); font-size: var(--t-small); }
 /* What this run has just done comes in one after the other. */
 .found-tasks { margin-bottom: calc(22 * var(--u)); padding-bottom: calc(20 * var(--u)); border-bottom: 1px solid var(--line); }
-.found-tasks .found-title { display: flex; justify-content: space-between; }
-.found-tasks .found-title b { color: var(--white); font-weight: 600; }
+.found-title:has(b) { display: flex; justify-content: space-between; gap: 1em; }
+.found-title b { color: var(--white); font-weight: 600; }
 .found-tasks .tasks { margin-top: calc(14 * var(--u)); }
 .task[data-fresh] .task-mark { animation: task-done 0.6s 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) backwards; }
 @keyframes task-done { from { transform: rotate(-90deg) scale(0); } }
@@ -1170,6 +1191,15 @@
   .album-detail .find { width: calc(56 * var(--k)); height: calc(56 * var(--k)); }
   .album-detail h3 { font-size: calc(23 * var(--k)); }
   .album-detail p { margin-top: 0; font-size: var(--t-body); }
+  .vn .bury-places { margin-top: calc(4 * var(--k)); }
+  .page-bury .heading-text { flex: 1; min-width: 0; flex-wrap: nowrap; align-items: center; }
+  .page-bury .heading-text h2 { flex: none; }
+  .page-bury .heading-detail { white-space: normal; font-size: max(10.500px, calc(10.500 * var(--k))); line-height: 1.3; }
+  .page-bury[data-done='1'] .bury-picture { width: calc(128 * var(--k)); height: calc(128 * var(--k)); }
+  .page-results[data-hunt='1'] .result-time { white-space: nowrap; }
+  .bonus-word { display: none; }
+  .event-news { gap: calc(6 * var(--k)); margin-top: calc(3 * var(--k)); padding: calc(3 * var(--k)) calc(7 * var(--k)); }
+  .event-news .find { width: calc(22 * var(--k)); height: calc(22 * var(--k)); }
   /* Four buttons in one row, one of them with the name of a place: a second row would cover the figures. */
   .page-results > .actions { right: var(--edge-r); bottom: max(calc(18 * var(--k)), var(--inset-b)); gap: calc(10 * var(--k)); }
   .vn .page-results > .actions > .btn { padding: 0 calc(16 * var(--k)); }
@@ -1189,6 +1219,7 @@
 @media (max-height: 656px) and (max-width: 740px) {
   .vn .page-results > .actions > .btn { padding: 0 1.8vw; }
   .page-results[data-hunt='1'] .result-facts { font-size: max(10px, calc(11 * var(--k))); white-space: nowrap; }
+  .page-results:has(.result-card button) .award { max-width: calc(188 * var(--k)); }
   .page-results:has(.result-card button) .medals { gap: calc(7 * var(--k)); }
   .page-results:has(.result-card button) .medal-time { gap: calc(4 * var(--k)); }
   .page-results:has(.result-card button) .result-card { width: 14%; }

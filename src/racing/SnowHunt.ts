@@ -6,6 +6,7 @@ import type { RoadPath } from '../world/RoadPath';
 import { taskDone, type DayTask } from './dayTasks';
 import { DragonRun } from './dragon';
 import { FINDS, type FindId } from './finds';
+import { GIFT_POINTS, GIFT_TOLD, layGifts, type Gift, type GiftHeap } from './gifts';
 import { BIRD, flightOf, type Flight } from './pheasant';
 import type { SnowKind } from './snowKinds';
 
@@ -335,6 +336,10 @@ export class SnowHunt {
   tet = false;
   /** What only the snow of this day holds. */
   special: FindId | null = null;
+  /** What other players have buried here. */
+  gifts: readonly GiftHeap[] = [];
+  /** Points that others have earned the player by digging out their gifts. */
+  thanks = 0;
 
   private opened = 0;
   private treasures = 0;
@@ -405,6 +410,7 @@ export class SnowHunt {
     this.before = s;
     this.meetPiles(from, s, d);
     this.meetMan(from, s, d);
+    this.meetGifts(from, s, d);
     this.follow(s, d);
     this.chase(from, s, d);
     this.slip(dt);
@@ -485,10 +491,34 @@ export class SnowHunt {
     const front = s + car.physics.halfLength - 0.4;
     while (this.nextPile < piles.length && piles[this.nextPile].s < from - 12) this.nextPile++;
     for (let i = this.nextPile; i < piles.length && piles[i].s < front; i++) {
-      const pile = piles[i];
-      if (pile.burst >= 0 || pile.s < from - 2.4 || Math.abs(pile.d - d) > REACH * (0.6 + 0.4 * pile.size) || car.physics.wheelsDown === 0) continue;
-      this.open(pile);
+      if (this.touches(piles[i], from, front, d)) this.open(piles[i]);
     }
+  }
+
+  private touches(pile: Pile, from: number, front: number, d: number): boolean {
+    return pile.burst < 0 && pile.s < front && pile.s >= from - 2.4 && Math.abs(pile.d - d) <= REACH * (0.6 + 0.4 * pile.size) && this.car.physics.wheelsDown > 0;
+  }
+
+  /** What others have buried. It brings the thing itself, and points only at the finish: the chain and the tasks are about the snow that everybody has. */
+  private meetGifts(from: number, s: number, d: number): void {
+    const { gifts, car, events } = this;
+    for (const heap of gifts) {
+      const { pile, gift } = heap;
+      const tell = (phase: GameEventMap['snow:gift']['phase']): void => events.emit('snow:gift', { phase, id: gift.id, thing: gift.thing, by: gift.by, s: pile.s, d: pile.d });
+      if (!heap.told && pile.s > s && pile.s < s + GIFT_TOLD) {
+        heap.told = true;
+        tell('near');
+      }
+      if (!this.touches(pile, from, s + car.physics.halfLength - 0.4, d)) continue;
+      pile.burst = this.time;
+      car.physics.knock(0.985, false);
+      tell('dug');
+    }
+  }
+
+  /** Puts a flag on everything that other players have left for this run. */
+  plant(gifts: readonly Gift[]): void {
+    this.gifts = layGifts(this.path, gifts, this);
   }
 
   private meetMan(from: number, s: number, d: number): void {
@@ -807,9 +837,12 @@ export class SnowHunt {
 
   results(time: number): HuntResults {
     const timeBonus = Math.round(Math.max(0, PAR - time) * PER_SECOND);
-    const points = this.snapshot.points + timeBonus;
+    const dug = this.gifts.filter(({ pile }) => pile.burst >= 0).map(({ gift }) => gift);
+    // Like the time, they count once the run is over.
+    const giftBonus = Number.isFinite(time) ? dug.length * GIFT_POINTS + this.thanks : 0;
+    const points = this.snapshot.points + timeBonus + giftBonus;
     return {
-      kind: this.kind, points, timeBonus, medal: MEDALS[medalsFor(points) - 1] ?? null,
+      kind: this.kind, points, timeBonus, gifts: dug, giftBonus, medal: MEDALS[medalsFor(points) - 1] ?? null,
       opened: this.opened, heaps: this.piles.filter((p) => p.kind !== 'rock' && p.kind !== 'ice').length, stones: this.stones,
       treasures: this.treasures, trails: this.snapshot.trails, laid: this.trails.length, dodged: this.dodged, slides: this.slides.length,
       avalanche: this.wasBuried ? 'buried' : this.escapes ? 'escaped' : 'none', escapes: this.escapes, closest: Number.isFinite(this.closest) ? Math.max(0, this.closest) : null,

@@ -100,6 +100,18 @@ with the race, for four seconds at most; without it the race is the same, only n
 `SaveData.scales` holds the days that brought a scale of ice, seven at most, and `SaveData.wake` whether their cloud follows the car (`RaceConfig.wake`, on
 every road and every level of quality). `features/spectacle/DragonCloud.ts` draws it, and with all seven a second `Dragon` of the length of a car.
 
+### Presents buried in the snow
+
+Players leave each other things they have found, with a flag on each. Only where the place keeps them (`Host.gifts`, so far RUN): everywhere else no flag, no
+button and no line of text is there. `racing/gifts.ts` holds the rules, `core/GiftPost.ts` asks for the latest sixty before a run needs them and remembers what
+was dug out and told (`SaveData.gifts`), `effects/snow/Pennants.ts` draws the flags, `ui/BuryScreen.ts` is the page on which one is buried.
+
+`layGifts` finds room for three at most, clear of everything that lies in the snow of the day. So the snow stays the same for everybody and `RULES` did not go up.
+Points for presents (50 for each, 50 for every time an own one was found, 250 at most) come at the finish and only on the snow of today: the link to a friend and
+the postcard leave them out, because nobody else has the same flags. Nothing waits for an answer: without one the run is as it was before there were any.
+
+What others send is not trusted: `readGift` drops whatever is not a thing and a place this game knows, and takes signs out of a name that hide or turn it around.
+
 ## Car model — `src/vehicle/VehicleModel.ts`
 
 ```ts
