@@ -1,5 +1,6 @@
 import type { DayLog, GameCatalog, GameMode, HuntResults, Postcard, RaceConfig, Settings, TrackRecord } from '../core/types';
 import type { SetupStore } from '../features/setup/SetupStore';
+import type { GiftPost } from '../core/GiftPost';
 import type { Board, Host } from '../host/Host';
 import type { Language } from '../i18n';
 import type { Championship } from '../racing/Championship';
@@ -7,7 +8,7 @@ import type { Duel } from '../racing/duel';
 import type { HatId } from '../racing/hats';
 import type { UIActions } from './UIManager';
 
-export type ScreenName = 'main' | 'tracks' | 'setup' | 'vehicles' | 'garage' | 'tune' | 'challenges' | 'settings' | 'pause' | 'results' | 'photo' | 'replay' | 'season' | 'podium' | 'album' | 'postcard' | 'duel';
+export type ScreenName = 'main' | 'tracks' | 'setup' | 'vehicles' | 'garage' | 'tune' | 'challenges' | 'settings' | 'pause' | 'results' | 'photo' | 'replay' | 'season' | 'podium' | 'album' | 'bury' | 'postcard' | 'duel';
 
 /** One full page of the interface. Only the top one is shown and receives input. */
 export interface Screen {
@@ -66,6 +67,12 @@ export interface Shell {
   board: Board | null;
   /** Leaves a message for later, where the place can. */
   readonly remind: Host['remind'];
+  /** One is on its way. */
+  reminded: boolean;
+  /** What players bury in the snow for each other, where somebody keeps it. */
+  readonly gifts: Pick<GiftPost, 'open' | 'asks' | 'bury' | 'news'> | null;
+  /** What the last run on the snow has brought. */
+  found: readonly string[];
   /** Sends a picture to somebody, where the place can. */
   readonly share: Host['share'];
   /** The address people open the game with. Null where it stands in the frame of somebody else. */

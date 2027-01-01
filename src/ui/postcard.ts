@@ -126,6 +126,6 @@ export async function drawPostcard(card: Postcard, hunt: HuntResults, place: str
   pen.fillText(wordsOf(card, hunt), rim + 6, base + 66, room);
   pen.fillStyle = '#6b625a';
   pen.font = face(520, 25);
-  pen.fillText(`${formatInt(hunt.points)} ${t.pointsUnit}  ·  ${t.snow.kinds[hunt.kind].name}  ·  ${t.snow.card.from(place)}`, rim + 6, base + 108, room);
+  pen.fillText(`${formatInt(hunt.points - hunt.giftBonus)} ${t.pointsUnit}  ·  ${t.snow.kinds[hunt.kind].name}  ·  ${t.snow.card.from(place)}`, rim + 6, base + 108, room);
   return sheet;
 }

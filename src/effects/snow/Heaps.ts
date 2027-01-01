@@ -118,6 +118,11 @@ export class Heaps {
     this.flying.length = this.loose.length = 0;
   }
 
+  /** More of them, that are not part of the snow of the day. */
+  add(piles: readonly Pile[]): void {
+    this.piles = [...this.piles, ...piles];
+  }
+
   /** Snow in clods and powder, thrown up `lift` metres above the road at a place where a car went through. */
   scatter(s: number, d: number, vx: number, vz: number, lift = 0): void {
     const { path, stage } = this;

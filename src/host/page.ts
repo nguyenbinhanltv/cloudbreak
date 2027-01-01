@@ -59,6 +59,7 @@ export const onPage = (home: () => string): Host => ({
   store: null,
   locate: null,
   board: null,
+  gifts: null,
   remind: null,
   share: sends()
     // Inside of the text: next to a file many programs drop an address of its own.

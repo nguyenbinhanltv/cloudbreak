@@ -2,23 +2,28 @@ import type { HuntResults, PaintCard, RaceResults, TrackCard } from '../core/typ
 import { say, t } from '../i18n';
 import { SCALES } from '../racing/dragon';
 import { findOfDay, meetings, SAOLA_PAGE } from '../racing/finds';
-import { HUNT_MEDALS, secondsToNewSnow } from '../racing/SnowHunt';
+import { isThing, shortName } from '../racing/gifts';
+import { HUNT_MEDALS } from '../racing/SnowHunt';
 import { kindOfDay } from '../racing/snowKinds';
 import { pointsOf } from '../racing/Championship';
 import { button } from './controls';
 import { fill, h, named, svg, type Child } from './dom';
-import { duelOf, inviteButton } from './invite';
+import { duelOf, inviteButton, ownPoints } from './invite';
 import { wordsOf } from './postcard';
 import { findPicture, SCALE } from './findIcons';
 import { formatDecimal, formatDelta, formatInt, formatTime, titleCase } from './format';
 import { albumCount } from './AlbumScreen';
 import { BoardPanel } from './BoardPanel';
 import { dot, driverName } from './PointsTable';
+import { reminderButton } from './reminder';
 import type { Screen, Shell } from './screen';
 import { MODES } from './text';
 import { streakText, taskList } from './TaskList';
 import { medalTimes } from './TrackSelect';
 import { dayAfter, dayName, ticking, timeTo } from './today';
+
+/** Milliseconds in which one can read what has become of a button before another one takes its place. */
+const READ = 1500;
 
 function stat(label: string, value: string, unit = ''): HTMLElement {
   return h('div', 'figure', h('dt', null, label), h('dd', null, value, unit && h('small', null, ` ${unit}`)));
@@ -48,6 +53,9 @@ export class ResultsScreen implements Screen {
   private readonly card = h('div', 'result-card');
   private readonly figures = h('dl', 'figures');
   private readonly actions = h('div', 'actions');
+  private bury: HTMLButtonElement | null = null;
+  /** The word for tomorrow has been on this page before. */
+  private offered = false;
 
   /** `leave` goes to the menu and opens a page there. */
   constructor(private readonly shell: Shell, private readonly leave: (page: 'tracks' | 'season') => void) {
@@ -83,7 +91,7 @@ export class ResultsScreen implements Screen {
       const code = r.hunt.card ? null : duelOf(r, r.hunt);
       fill(this.actions,
         again('primary', t.results.again),
-        button(`${t.snow.album} ${albumCount(this.shell)}`, () => this.shell.open('album')), code ? inviteButton(this.shell, code, r.hunt.points) : r.hunt.today && this.reminder(), menu);
+        button(`${t.snow.album} ${albumCount(this.shell)}`, () => this.shell.open('album')), code ? inviteButton(this.shell, code, ownPoints(r.hunt)) : r.hunt.today && this.tomorrow(), menu);
       return;
     }
     const next = r.config.mode === 'quick' ? this.following(r.config.trackId) : null;
@@ -97,18 +105,30 @@ export class ResultsScreen implements Screen {
       button(t.results.otherTrack, () => this.leave('tracks')), look, menu);
   }
 
-  /** Where the place can send a message: a word when there is new snow. It comes once, and only when it was asked for. */
-  private reminder(): HTMLElement | null {
-    const { remind } = this.shell;
-    if (!remind) return null;
-    const text = t.snow.remind;
-    const ask = button(text.ask, () => {
-      ask.disabled = true;
-      void remind(t.modes.snow.name, text.message, secondsToNewSnow(new Date())).then((comes) => {
-        ask.textContent = comes ? text.comes : text.blocked;
-      });
-    });
-    return ask;
+  /**
+   * One place for the two things that bring somebody back: the word for tomorrow, and the gift for others. The gift comes
+   * once the word is on its way, or when it was offered before.
+   */
+  private tomorrow(): HTMLElement | null {
+    const { gifts, finds } = this.shell;
+    this.bury = gifts?.open() && Object.keys(finds).some(isThing) ? button(t.snow.gifts.bury, () => this.shell.open('bury')) : null;
+    const { bury } = this;
+    if (bury && this.offered) return bury;
+    this.offered = true;
+    return reminderButton(this.shell, (asked) => {
+      if (bury) setTimeout(() => {
+        if (!asked.isConnected) return;
+        // A button that was pressed has lost the focus when it went out.
+        const idle = !this.el.contains(document.activeElement);
+        asked.replaceWith(bury);
+        if (idle) bury.focus({ preventScroll: true });
+      }, READ);
+    }) ?? bury;
+  }
+
+  /** Back from the page of the gift. */
+  opened(): void {
+    if (this.bury?.isConnected && !this.shell.gifts!.open()) this.bury.remove();
   }
 
   show(r: RaceResults): void {
@@ -205,7 +225,7 @@ export class ResultsScreen implements Screen {
     fill(this.left,
       h('p', 'result-facts', h('span', null, t.modes.snow.name), h('span', null, t.snow.kinds[hunt.kind].name), today ? h('span', null, dayName(today.day)) : named('span', null, titleCase(r.trackName))),
       h('p', 'hero hero-score', formatInt(points), h('small', null, t.pointsUnit)),
-      h('p', 'result-time', formatTime(r.time), hunt.timeBonus > 0 && h('small', null, `${text.time} +${formatInt(hunt.timeBonus)}`)),
+      h('p', 'result-time', formatTime(r.time), hunt.timeBonus > 0 && h('small', null, h('span', hunt.giftBonus > 0 ? 'bonus-word' : null, `${text.time} `), `+${formatInt(hunt.timeBonus)}`), hunt.giftBonus > 0 && h('small', null, `${t.snow.gifts.bonus} +${formatInt(hunt.giftBonus)}`)),
       (record || coming) && h('p', 'result-best', record && h('span', null, record), coming && h('span', null, ticking('span', null, () => { const time = timeTo(after!); return time === null ? t.snow.here : t.snow.coming(time); }), h('b', null, coming))),
       against ? h('p', { class: 'verdict', 'data-good': points > duel! }, against, h('i', 'ray')) : h('p', { class: 'verdict', 'data-good': medal !== null }, next ? text.toMedal[next](formatInt(HUNT_MEDALS[next] - points)) : text.top, h('i', 'ray')),
       h('div', 'award', medal && h('p', 'award-medal', h('i', `sun sun-${medal}`), t.medals[medal]), huntMedals(points)));
@@ -215,13 +235,18 @@ export class ResultsScreen implements Screen {
     const paint = hunt.saola && this.shell.catalog.paints.find((p) => p.saola && p.saola >= meetings(this.shell.finds));
     const met = meetings(this.shell.finds);
     const list = [...(hunt.saola ? [SAOLA_PAGE] : []), ...hunt.finds].sort((a, b) => Number(fresh.has(b)) - Number(fresh.has(a)));
+    this.shell.found = [...new Set([...list, ...hunt.gifts.map(({ thing }) => thing)])];
+    const givers = [...new Set(hunt.gifts.map(({ by }) => shortName(by || t.snow.gifts.somebody)))];
     // What only this day holds still lies up there.
     const special = today && findOfDay(today.day);
     const left = special && !this.shell.finds[special];
     fill(this.found,
       today && h('div', 'found-tasks', h('p', 'found-title', t.snow.tasksRow, streakText(today.log) && h('b', null, streakText(today.log))), taskList(today.log, today.before)),
-      h('p', 'found-title', list.length ? text.found : text.nothing),
-      h('div', 'found-list', paint && paint.saola === met && h('span', { class: 'found-item', 'data-fresh': true }, paintDrop(paint), h('span', null, t.snow.results.newPaint(say(paint.name))), h('b', null, t.snow.fresher)), ...list.map((id) => h('span', { class: 'found-item', 'data-fresh': fresh.has(id) },
+      h('p', 'found-title', list.length || hunt.gifts.length ? text.found : text.nothing, givers.length > 0 && h('b', null, t.snow.gifts.givers(givers[0], givers.length - 1))),
+      h('div', 'found-list', paint && paint.saola === met && h('span', { class: 'found-item', 'data-fresh': true }, paintDrop(paint), h('span', null, t.snow.results.newPaint(say(paint.name))), h('b', null, t.snow.fresher)),
+        ...hunt.gifts.map(({ thing, by }) => h('span', { class: 'found-item', 'data-fresh': fresh.has(thing), 'data-gift': true }, findPicture(thing),
+          h('span', null, t.snow.gifts.from(shortName(by || t.snow.gifts.somebody))), fresh.has(thing) && h('b', null, t.snow.fresher))),
+        ...list.map((id) => h('span', { class: 'found-item', 'data-fresh': fresh.has(id) },
         findPicture(id), h('span', null, t.finds[id].name), fresh.has(id) && h('b', null, t.snow.fresher))),
         hunt.scales && (hunt.scale || (!hunt.scales.today && hunt.scales.count < SCALES)) && h('span', { class: 'found-item', 'data-fresh': hunt.scales.fresh, 'data-missing': !hunt.scale }, svg(SCALE),
           h('span', null, hunt.scale ? t.snow.dragon.scale(hunt.scales.count, SCALES) : t.snow.dragon.missing), hunt.scales.fresh && h('b', null, t.snow.fresher)),

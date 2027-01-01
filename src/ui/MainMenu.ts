@@ -1,6 +1,7 @@
 import { SNOW_PLACE } from '../config/GameConfig';
 import { say, t } from '../i18n';
-import { fill, h, named } from './dom';
+import { fill, h, named, svg } from './dom';
+import { PENNANT } from './findIcons';
 import { formatDistance, formatInt, formatTime, titleCase } from './format';
 import { heading, languageSwitch } from './controls';
 import type { Screen, Shell } from './screen';
@@ -67,6 +68,8 @@ export class MainMenu implements Screen {
   /** What the snow is like today. */
   private readonly event = h('span', 'event-text');
   private readonly marks = h('span', 'event-text event-marks');
+  /** What has become of the gifts of the player. */
+  private readonly news = h('span', { class: 'event-news', role: 'status', hidden: true });
 
   constructor(private readonly shell: Shell, hunt: () => void) {
     const items: Item[] = [
@@ -90,6 +93,7 @@ export class MainMenu implements Screen {
         h('span', 'event-title', t.modes.snow.name),
         this.event,
         this.marks,
+        this.news,
         h('i', 'ray')),
     );
   }
@@ -105,11 +109,21 @@ export class MainMenu implements Screen {
     this.event.textContent = `${dayName(today)}: ${t.snow.kinds[kind].name}`;
     const log = this.shell.logOfDay(today);
     fill(this.marks, taskMarks(log), h('span', null, streakText(log)));
+    this.tell();
     this.shell.actions.setGarage('menu');
     const season = this.shell.championship.season !== null;
     this.season.hidden = !season;
     this.el.dataset.season = season ? '1' : '';
     if (!this.caption.textContent) this.caption.textContent = raceSummary(this.shell);
+  }
+
+  /** That somebody has dug out what the player has buried. It can also come while the page is open. */
+  tell(): void {
+    const news = this.shell.gifts?.news() ?? null;
+    this.news.hidden = news === null;
+    if (!news) return;
+    const text = t.snow.gifts;
+    fill(this.news, svg(PENNANT), h('span', null, (news.one ? text.people : text.times)(news.times), h('b', null, text.thanks(formatInt(news.points)))));
   }
 
   /** The top of the menu: nothing to go back to. */

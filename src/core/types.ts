@@ -139,6 +139,8 @@ export interface GameEventMap {
   /** The end of a trail of hoofprints, followed or lost. */
   /** The snowman was knocked over, and a little later his hat sits on the car. */
   'snow:man': { phase: 'hit' | 'worn'; hat: HatId; points: number; multiplier: number };
+  /** What another player has buried: it comes into sight, and the car has gone through it. */
+  'snow:gift': { phase: 'near' | 'dug'; id: string; thing: string; by: string; s: number; d: number };
   'snow:trail': { vehicle: VehicleId; trail: number; found: boolean; points: number; multiplier: number; trails: number; needed: number };
   /** `gap`: metres behind the car, or how close it came. */
   'snow:avalanche': { phase: 'start' | 'escaped' | 'close' | 'buried'; gap: number; points: number; /** Not the first one of this run. */ again?: boolean };
@@ -256,6 +258,9 @@ export interface HuntResults {
   kind: SnowKind;
   points: number;
   timeBonus: number;
+  /** What others had buried and this run has dug out, and the points for that and for the own ones that were found. */
+  gifts: readonly { id: string; thing: string; by: string }[];
+  giftBonus: number;
   medal: 'gold' | 'silver' | 'bronze' | null;
   opened: number;
   heaps: number;

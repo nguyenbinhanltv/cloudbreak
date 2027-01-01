@@ -2,11 +2,12 @@ import type { GameEventMap, GameEventName, HuntSnapshot } from '../core/types';
 import { t } from '../i18n';
 import { SCALES } from '../racing/dragon';
 import { DAY_FINDS } from '../racing/finds';
+import { shortName } from '../racing/gifts';
 import type { HatId } from '../racing/hats';
 import { dayOf, HUNT_MEDALS, MEDALS, medalsFor } from '../racing/SnowHunt';
 import { fill, h, svg, type Child } from './dom';
 import { Digits } from './digits';
-import { EMBER, FEATHER, findPicture, HOOF, PHEASANT, RIVAL, SCALE, SNOWMAN } from './findIcons';
+import { EMBER, FEATHER, findPicture, HOOF, PENNANT, PHEASANT, RIVAL, SCALE, SNOWMAN } from './findIcons';
 import { taskText } from './TaskList';
 import { formatInt } from './format';
 import { mirrorBox } from './mirrorBox';
@@ -296,6 +297,17 @@ export class SnowHUD {
         const e = payload as GameEventMap['snow:man'];
         if (e.phase === 'hit') this.say(3, 'gold', svg(SNOWMAN), snow.man, e.multiplier > 1 ? `×${e.multiplier}` : '', e.points);
         else this.say(3, 'gold', svg(SNOWMAN), snow.worn(snow.hats[e.hat]), this.hats.includes(e.hat) ? '' : snow.hatKept);
+        break;
+      }
+      case 'snow:gift': {
+        const e = payload as GameEventMap['snow:gift'];
+        const by = shortName(e.by || snow.gifts.somebody, 20);
+        if (e.phase === 'near') this.say(1, 'plain', svg(PENNANT), snow.gifts.near(by), '');
+        else {
+          const fresh = !this.known.has(e.thing);
+          if (fresh) this.known = new Set([...this.known, e.thing]);
+          this.say(3, 'gold', findPicture(e.thing), t.finds[e.thing].name, [snow.gifts.from(by), fresh && snow.fresher].filter(Boolean).join('  '));
+        }
         break;
       }
       case 'snow:trail': {

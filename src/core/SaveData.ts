@@ -2,6 +2,7 @@ import { DEFAULT_LANGUAGE } from '../i18n';
 import { GRAPHICS } from '../config/GraphicsConfig';
 import { betterSeason, readChampionship, type ChampionshipSave } from '../racing/Championship';
 import { SCALES } from '../racing/dragon';
+import { joinGiftLogs, readGiftLog, type GiftLog } from '../racing/gifts';
 import { isHat, type HatId } from '../racing/hats';
 import type { DayLog, DayRun, GameMode, RaceConfig, Settings, TrackRecord } from './types';
 
@@ -52,6 +53,8 @@ interface SaveFile {
   today: DayBest | null;
   /** What was done on the snow of the last day that was played. */
   log: DayLog | null;
+  /** What was buried in the snow and dug out of it. */
+  gifts: GiftLog;
 }
 
 export interface DayBest {
@@ -190,6 +193,8 @@ export class SaveData {
   hat: HatId | null;
   /** A hat has come that is not stored yet. */
   private loose = false;
+  /** src/core/GiftPost.ts changes it. */
+  gifts: GiftLog;
   private today: DayBest | null;
   private log: DayLog | null;
   private readonly records: Record<string, TrackRecord>;
@@ -212,6 +217,7 @@ export class SaveData {
     this.wake = stored.wake !== false;
     this.today = goodDay(stored.today);
     this.log = goodLog(stored.log);
+    this.gifts = readGiftLog(stored.gifts);
     this.known = this.present();
   }
 
@@ -346,14 +352,14 @@ export class SaveData {
   /** The game may be open in several tabs: each one only writes what was changed in it. */
   save(): void {
     const file = this.adopt();
-    const { known, weathers, paints, records, championship, finds, hats, hat, scales, wake, log } = this;
+    const { known, weathers, paints, records, championship, finds, hats, hat, scales, wake, log, gifts } = this;
     this.loose = false;
     // Every tab goes on with its own settings and its own choice of car and track, but what another one has stored stays stored.
     const settings = JSON.stringify(this.settings) === known.settings && file.settings ? sane(merge(DEFAULT_SETTINGS, file.settings)) : this.settings;
     const selection = JSON.stringify(this.selection) === known.selection && file.selection ? merge(DEFAULT_SELECTION, file.selection) : this.selection;
     const write = (runs: Record<string, TrackRecord>, today: DayBest | null): boolean => {
       try {
-        this.storage?.setItem(KEY, JSON.stringify({ settings, selection, weathers, paints, records: runs, championship, finds, hats, hat, scales, wake, today, log } satisfies SaveFile));
+        this.storage?.setItem(KEY, JSON.stringify({ settings, selection, weathers, paints, records: runs, championship, finds, hats, hat, scales, wake, today, log, gifts } satisfies SaveFile));
         return this.storage !== null;
       } catch {
         return false;
@@ -381,6 +387,7 @@ export class SaveData {
     const log = goodLog(file.log);
     if (log && (!this.log || log.day > this.log.day)) this.log = log;
     else if (log && this.log && log.day === this.log.day) this.log = { ...log, done: [...new Set([...log.done, ...this.log.done])], streak: Math.max(log.streak, this.log.streak) };
+    this.gifts = joinGiftLogs(this.gifts, readGiftLog(file.gifts));
     for (const part of ['weathers', 'paints'] as const) {
       for (const [key, id] of Object.entries(ownChoices(file[part]))) if (this[part][key] === known[part][key]) this[part][key] = known[part][key] = id;
     }
