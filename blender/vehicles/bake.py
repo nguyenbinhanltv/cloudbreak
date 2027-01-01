@@ -61,7 +61,7 @@ def bake(nodes):
         v = v.reshape(-1, 4)[:, 0]
         k = 0
         for m in meshes:
-            out[id(m)] = v[k:k + len(m.p)].copy()
+            out[id(m)] = np.maximum(v[k:k + len(m.p)], m.least)
             k += len(m.p)
     for ob in objects:
         bpy.data.objects.remove(ob)

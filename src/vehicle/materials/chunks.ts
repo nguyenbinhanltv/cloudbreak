@@ -11,7 +11,8 @@ varying vec4 vPart;
 
 export const INFO_VERTEX = /* glsl */ `
 #include <uv_vertex>
-vLook = aInfo.x;
+// What stands above these bits names a part that moves, see moves.ts.
+vLook = mod( aInfo.x, 32.0 );
 vPart = vec4( uv, aInfo.yz / 255.0 );
 `;
 

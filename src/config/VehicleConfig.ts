@@ -22,6 +22,24 @@ export interface VehicleDims {
   bonnet: readonly [number, number];
   /** Under hard braking the wing comes up by so many metres and leans by so many radians. */
   wing: readonly [number, number];
+  /** What else moves on the car, for the eye only. */
+  moves?: readonly Move[];
+}
+
+/** A part that moves, as a node of the model turns about its pivot. Axes of the game: x right, y up, z backwards. */
+export interface Move {
+  /** Its node. Where the model has `<node>_L` and `<node>_R` instead, both move like mirror images. */
+  node: string;
+  /** What it follows: the air brake as the wing does, the boost, the speed, or the steering wheel (-1..1). */
+  by: 'brake' | 'boost' | 'speed' | 'steer';
+  /** Radians at full stroke, about `axis` (default x). */
+  tilt?: number;
+  axis?: readonly [number, number, number];
+  /** Metres it also shifts. */
+  rise?: readonly [number, number, number];
+  /** Share of the stroke that passes before it starts, and how much of it the part then takes: rows that follow one another. */
+  late?: number;
+  span?: number;
 }
 
 /**

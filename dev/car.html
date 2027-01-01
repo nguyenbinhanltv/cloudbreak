@@ -137,7 +137,7 @@ const rest = () => ({
 });
 const cars = [];
 async function addCar(detail, paintHex, x = 0, distance = null) {
-  const model = await VehicleModel.load(assets, { modelPath, paintHex, detail, quality });
+  const model = await VehicleModel.load(assets, { modelPath, paintHex, detail, quality, outside: query.has('road') });
   const t = rest();
   t.position.x = x;
   scene.add(model.root);
@@ -196,8 +196,23 @@ function set(o) {
     t.wheels.forEach((w, i) => (w.suspension = travel?.[i] ?? -t.bodyHeave - t.bodyPitch * (i < 2 ? 1.35 : -1.35) - t.bodyRoll * (i % 2 ? 0.82 : -0.82)));
     if (spin !== undefined) t.wheels.forEach((w) => (w.spin = spin));
     if (headlights !== undefined) model.setHeadlights(headlights);
+    if (model.surface) beside(model, o);
   }
   play(1.5);
+}
+/** With &road in the address: what stands beside the road, and what the car wears of it. set({ wall: 2.7, rail: [.43, .74], rain: 1, dust: .8, disc: 1 }) */
+function beside(model, { wall = 2.7, rail = [0.43, 0.74], rain, dust, disc }) {
+  const u = model.surface;
+  u.near.value = 1;
+  u.at.value.set(1.5, 1, 0, 40);
+  u.sides.value[0].set(5.5, 0, ...rail);
+  u.sides.value[1].set(5.5, wall, 0, 0);
+  u.hues.value[0].set(0.42, 0.43, 0.44, 0);
+  u.hues.value[1].set(0.13, 0.13, 0.1, 0);
+  u.road.value.set(0.09, 0.09, 0.09, 4.5);
+  if (rain !== undefined) u.rain.value.set(rain, 3, Math.min(1, cars[0].t.speed / 26));
+  if (dust !== undefined) u.dust.value.w = dust;
+  if (disc !== undefined) model.glowDiscs(disc);
 }
 function play(seconds) {
   for (let k = 0; k < seconds * 30; k++) {

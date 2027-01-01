@@ -2,16 +2,19 @@ import {
   Color,
   Group,
   InstancedBufferGeometry,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   Object3D,
   SpotLight,
   Vector3,
   type BufferGeometry,
+  type Camera,
   type Material,
   type WebGLRenderer,
 } from 'three';
 import type { GraphicsPreset } from '../config/GraphicsConfig';
+import { VEHICLES, type Move } from '../config/VehicleConfig';
 import type { AssetManager } from '../core/AssetManager';
 import { within } from '../core/patience';
 import type { VehicleTelemetry } from '../core/types';
@@ -26,7 +29,9 @@ import { createPaint, mixPaint, type PaintMix } from './materials/paint';
 import { lookIndex } from './materials/looks';
 import { createParts } from './materials/parts';
 import { patternTexture, PLATE_TEXT } from './materials/patterns';
+import { hinged, moveParts, MOVE_COUNT, type Drives } from './materials/moves';
 import { settleSnow } from './materials/snow';
+import { createSurface, weather, type CarSurface } from './materials/surface';
 
 export interface VehicleModelOptions {
   modelPath: string;
@@ -35,6 +40,8 @@ export interface VehicleModelOptions {
   quality: GraphicsPreset;
   /** Snow settles on it, see `snow`. */
   snowed?: boolean;
+  /** It is out on a road, which shows on it, see `surface`. */
+  outside?: boolean;
 }
 
 /** The player's headlights: a wide one that lights the road ahead and a narrow one for the bend. */
@@ -68,6 +75,17 @@ const BLUR_OFF = 34;
 /** Seconds the shutter is open. */
 const SHUTTER = 1 / 120;
 
+/** Metres per second between which a part comes out that follows the speed. */
+const OPENS = [22, 58];
+
+/** What moves on the car with this model. The wing did so before the others came. */
+export function movesOf(modelPath: string): Move[] {
+  const dims = VEHICLES.find((v) => v.modelPath === modelPath)?.dims;
+  if (!dims) return [];
+  const [rise, tilt] = dims.wing;
+  return [{ node: 'Spoiler', by: 'brake', rise: [0, rise, 0], tilt: -tilt }, ...((FEATURE_FLAGS.F12_ACTIVE_AERO && dims.moves) || [])];
+}
+
 const FONT = '"Archivo VN", "Archivo Variable", "Saira Variable", system-ui, sans-serif';
 /** Seconds a car that is ready waits for that font. */
 const FONT_PATIENCE = 3;
@@ -93,7 +111,7 @@ function dispose(geometry: CarGeometry): void {
 }
 
 function buffers(c: CarGeometry): BufferGeometry[] {
-  return [c.paint, c.parts, c.glass, c.lamps, c.wing.parts, c.wing.lamps, ...c.wheels, ...c.fastWheels, ...c.veils, ...c.calipers].filter((g) => g !== null);
+  return [c.paint, c.parts, c.glass, c.lamps, ...c.wheels, ...c.fastWheels, ...c.veils, ...c.calipers].filter((g) => g !== null);
 }
 
 /** The highest place of the roof, in the middle of the car. */
@@ -109,12 +127,12 @@ function topOf({ paint, parts, glass }: CarGeometry, out: Vector3): void {
 }
 
 /** Loads the levels of detail from the finest to the simplest that is wanted. */
-async function loadLevels(shared: Shared, assets: AssetManager, modelPath: string, finest: Detail, simplest: Detail): Promise<CarGeometry[]> {
+async function loadLevels(shared: Shared, assets: AssetManager, modelPath: string, finest: Detail, simplest: Detail, moves: readonly Move[]): Promise<CarGeometry[]> {
   const base = modelPath.replace(/\.glb$/, '');
   const all = [modelPath, `${base}_lod1.glb`, `${base}_lod2.glb`].map((path, i) => ({ path, detail: i as Detail }));
   const load = async (wanted: typeof all): Promise<CarGeometry[]> => {
     const scenes = await Promise.all(wanted.map((l) => assets.modelScene(l.path)));
-    return scenes.flatMap((scene, i) => (scene ? [assemble(scene, wanted[i].detail)] : []));
+    return scenes.flatMap((scene, i) => (scene ? [assemble(scene, wanted[i].detail, moves)] : []));
   };
   const levels = await load(all.slice(finest, simplest + 1));
   shared.whole = levels.length > simplest - finest;
@@ -138,7 +156,6 @@ interface Rig {
   root: Group;
   /** Everything that leans with the body. */
   body: Group;
-  wing: Group;
   /** Steering and suspension of each wheel, and the part in it that turns. */
   hubs: Object3D[];
   spinners: Mesh[];
@@ -195,7 +212,9 @@ export class VehicleModel {
   readonly roof = new Group();
   private brake = 0;
   private heat = 0;
-  private wing = 0;
+  private readonly drives: Drives = { brake: 0, boost: 0, speed: 0, steer: 0 };
+  /** Where the parts that move are now, for the shaders. */
+  readonly moves = { value: Array.from({ length: MOVE_COUNT }, () => new Matrix4()) };
   private readonly spin = [0, 0, 0, 0];
   private readonly fast = [false, false, false, false];
   /** The one mesh that casts the shadow, whichever model is seen. Not on Ultra and not in the garage. */
@@ -209,7 +228,7 @@ export class VehicleModel {
     let shared = library.get(key);
     if (!shared) {
       library.set(key, (shared = { key, users: 0, whole: true } as Shared));
-      shared.levels = loadLevels(shared, assets, o.modelPath, finest, simplest);
+      shared.levels = loadLevels(shared, assets, o.modelPath, finest, simplest, movesOf(o.modelPath));
     }
     shared.users++;
     // The tyre walls also carry Vietnamese letters that live in a font file of their own. The browser would wait for it without
@@ -224,6 +243,8 @@ export class VehicleModel {
   private readonly paint;
   private readonly parts;
   private readonly glass;
+  /** What the road does to it, for CarSkin to fill in. Null in the garage. */
+  readonly surface: CarSurface | null = null;
   private readonly livery: ((looks: CarLooks) => void) | null = null;
 
   private constructor(
@@ -237,11 +258,21 @@ export class VehicleModel {
     this.paint = createPaint(patterns, o.detail !== 'opponent' || fine);
     this.parts = createParts(patterns);
     this.glass = createGlass(this.parts.turn);
-    if (FEATURE_FLAGS.F07_SETUP && o.detail !== 'opponent') this.livery = addLivery(this.paint.material, this.parts.material, geometry[0].wing.parts ? geometry[0].wingAt : new Vector3());
+    if (FEATURE_FLAGS.F07_SETUP && o.detail !== 'opponent') this.livery = addLivery(this.paint.material, this.parts.material);
     if (o.snowed) {
       settleSnow(this.paint.material, this.snow);
       settleSnow(this.parts.material, this.snow, WHEELS.map((name) => `look == ${lookIndex(name)}`).join(' || '));
     }
+    // On Low only the player's own car shows the road, and without what costs the most.
+    if (o.outside && FEATURE_FLAGS.F11_CAR_SURFACE && (o.quality.level !== 'low' || o.detail === 'player')) {
+      const surface = (this.surface = createSurface());
+      const rich = o.quality.level !== 'low';
+      const wheels = WHEELS.map((name) => `look == ${lookIndex(name)}`).join(' || ');
+      weather(this.paint.material, surface, 'paint', rich);
+      weather(this.parts.material, surface, 'parts', rich, wheels);
+      weather(this.glass, surface, 'glass', rich);
+    }
+    for (const material of [this.paint.material, this.parts.material, this.glass, this.lamps.material]) hinged(material, this.moves);
     if (caster) this.root.add((this.shadow = shadowOnly((shared.shadow ??= shadowGeometry(caster)))));
     for (const g of geometry) this.rigs.push(this.build(g));
     this.rigs.forEach((rig, i) => {
@@ -254,16 +285,24 @@ export class VehicleModel {
   }
 
   private build(g: CarGeometry): Rig {
-    const root = new Group(), body = new Group(), wing = new Group();
+    const root = new Group(), body = new Group();
     const { lamps, parts } = this;
     const expose = (renderer: WebGLRenderer): void => {
       lamps.glow.value = parts.glow.value = lampGlow(renderer.toneMappingExposure);
       lamps.texel.value = 2 / (renderer.getRenderTarget()?.height ?? renderer.domElement.height);
     };
+    const { root: car, surface } = this;
+    const seen = surface && ((camera: Camera): void => void surface.view.value.copy(car.matrixWorld).invert().multiply(camera.matrixWorld));
     const add = (geometry: BufferGeometry | null, material: Material, parent: Object3D, cast = true): Mesh | null => {
       if (!geometry) return null;
       const mesh = new Mesh(geometry, material);
-      if (material === lamps.material || material === parts.material) mesh.onBeforeRender = expose;
+      const shines = material === lamps.material || material === parts.material;
+      if (seen && material !== lamps.material) {
+        mesh.onBeforeRender = (renderer, _, camera) => {
+          if (shines) expose(renderer);
+          seen(camera);
+        };
+      } else if (shines) mesh.onBeforeRender = expose;
       // Lights blend with the body behind them and shine through glass and smoke in front of them.
       if (material === lamps.material) mesh.renderOrder = -1;
       mesh.castShadow = cast && !this.shadow;
@@ -275,10 +314,6 @@ export class VehicleModel {
     add(g.parts, parts.material, body);
     add(g.lamps, lamps.material, body, false);
     add(g.glass, this.glass, body, false);
-    wing.position.copy(g.wingAt);
-    add(g.wing.parts, parts.material, wing);
-    add(g.wing.lamps, lamps.material, wing, false);
-    body.add(wing);
     const hubs: Object3D[] = [], spinners: Mesh[] = [];
     CORNERS.forEach((_, i) => {
       const hub = new Group();
@@ -292,7 +327,7 @@ export class VehicleModel {
     });
     const veils = g.veils.map((v, i) => add(v, this.glass, g.veils.length > 1 ? spinners[i] : root, false)!);
     root.add(body);
-    return { root, body, wing, hubs, spinners, veils };
+    return { root, body, hubs, spinners, veils };
   }
 
   /** False while a file of the car is missing. */
@@ -304,6 +339,11 @@ export class VehicleModel {
     mixPaint(hex, this.mix);
     this.paint.set(this.mix);
     this.parts.setPaint(this.mix);
+  }
+
+  /** 0..1: how hot the brake discs glow. */
+  glowDiscs(heat: number): void {
+    this.parts.disc.value = heat;
   }
 
   /** Rims and livery from the garage. */
@@ -354,7 +394,12 @@ export class VehicleModel {
 
     this.brake = approach(this.brake, t.brake > 0.05 ? 0.55 + 0.45 * t.brake : 0, t.brake > 0.05 ? 40 : 14, dt);
     this.heat = approach(this.heat, t.boostLevel / 3, t.boostLevel / 3 > this.heat ? 2.6 : 0.8, dt);
-    this.wing = approach(this.wing, t.aero, 18, dt);
+    const { drives } = this;
+    drives.brake = approach(drives.brake, t.aero, 18, dt);
+    drives.boost = approach(drives.boost, t.boostLevel / 3, 5, dt);
+    drives.speed = approach(drives.speed, Math.min(1, Math.max(0, (t.speed - OPENS[0]) / (OPENS[1] - OPENS[0]))), 2.5, dt);
+    drives.steer = approach(drives.steer, t.steerAngle / 0.55, 14, dt);
+    moveParts(this.geometry[0].hinges, drives, this.moves.value);
     this.lamps.brake.value = this.brake;
     const on = this.headlights ? this.shine : 0;
     this.lamps.tail.value = 0.6 + 0.4 * on;
@@ -363,8 +408,8 @@ export class VehicleModel {
     this.parts.wet.value = t.wetness;
     this.parts.plate.value = on;
 
-    const { body, wing, hubs, spinners, veils } = this.rigs[this.level];
-    const { wheelAt, wingAt, wheels, fastWheels } = this.geometry[this.level];
+    const { body, hubs, spinners, veils } = this.rigs[this.level];
+    const { wheelAt, wheels, fastWheels } = this.geometry[this.level];
     body.position.y = t.bodyHeave;
     body.rotation.set(t.bodyPitch, 0, t.bodyRoll);
     this.mast.position.copy(body.position);
@@ -373,9 +418,6 @@ export class VehicleModel {
       this.shadow.position.copy(body.position);
       this.shadow.rotation.copy(body.rotation);
     }
-    const [rise, tilt] = t.spec.dims.wing;
-    wing.position.y = wingAt.y + rise * this.wing;
-    wing.rotation.x = -tilt * this.wing;
     for (let i = 0; i < 4; i++) {
       const wheel = t.wheels[i];
       const at = wheelAt[i];

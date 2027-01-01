@@ -17,7 +17,7 @@ async function load(path: string): Promise<Object3D> {
 }
 /** What the graphics card is asked to draw for a car: every buffer is one call. */
 const draws = (g: CarGeometry): number =>
-  [g.paint, g.parts, g.glass, g.lamps, g.wing.parts, g.wing.lamps, ...g.wheels, ...g.calipers, ...g.veils].filter((b): b is BufferGeometry => b !== null).length;
+  [g.paint, g.parts, g.glass, g.lamps, ...g.wheels, ...g.calipers, ...g.veils].filter((b): b is BufferGeometry => b !== null).length;
 
 describe('the models', () => {
   const cars = new Map<string, { scene: Object3D; built: CarGeometry }[]>();

@@ -21,6 +21,8 @@ import type { RunRecorder } from '../features/ghost/RunRecorder';
 import { Recording } from '../features/replay/Recording';
 import { Replay, type ReplayControls } from '../features/replay/Replay';
 import { ReplayDirector } from '../features/replay/ReplayDirector';
+import { CarSkin } from '../features/surface/CarSkin';
+import { Roadsides } from '../features/surface/Roadsides';
 import { SessionFeatures } from '../features/SessionFeatures';
 import { NEUTRAL } from '../features/setup/setup';
 import { RoofHat } from '../effects/snow/RoofHat';
@@ -38,9 +40,13 @@ import { RaceManager } from './RaceManager';
 export { bakeFxAhead } from '../effects/fx-atlas';
 
 type Pair = [Vector3, Vector3];
+/** What falls on the car that is being looked at. */
+const overhead = { rain: 0, canopy: 0 };
 interface Body {
   key: string;
   model: VehicleModel;
+  /** Dust, water, glowing discs, and what it passes. */
+  skin: CarSkin;
 }
 
 /**
@@ -65,6 +71,8 @@ export class RaceSession {
   /** Null while the weather stays as it is. */
   private sky: SkyClock | null = null;
   private readonly bodies = new Map<VehicleId, Body>();
+  /** What the cars mirror beside the road. */
+  private readonly roadsides: Roadsides;
   private readonly exhausts = new Map<VehicleId, Pair>();
   private readonly taillights = new Map<VehicleId, Pair>();
   /** Time trial and the snow of a day: the best run drives along, and this run is written down. */
@@ -99,6 +107,7 @@ export class RaceSession {
     readonly weatherId: string,
   ) {
     const { gl, quality } = renderer;
+    this.roadsides = new Roadsides(path, world.road);
     this.environment = new EnvironmentManager(gl, this.scene, path, world, assets, quality);
     this.chase = new ChaseCamera(this.camera, path, settings);
     this.cinematic = new CinematicCamera(this.camera, path);
@@ -165,12 +174,15 @@ export class RaceSession {
         }
         if (!body) {
           const model = await VehicleModel.load(this.assets, {
-            modelPath: vehicle.spec.modelPath, paintHex, detail, quality: this.renderer.quality, snowed: vehicle.isPlayer && this.path.snowy,
+            modelPath: vehicle.spec.modelPath, paintHex, detail, quality: this.renderer.quality, snowed: vehicle.isPlayer && this.path.snowy, outside: true,
           });
-          body = { key, model };
+          body = { key, model, skin: new CarSkin(model, this.roadsides) };
           this.bodies.set(vehicle.id, body);
           this.scene.add(model.root);
-        } else body.model.setPaint(paintHex);
+        } else {
+          body.model.setPaint(paintHex);
+          body.skin.reset();
+        }
         if (vehicle.isPlayer) body.model.setLooks(config.setup ?? NEUTRAL);
         const { headlights } = this.environment.weather.preset;
         body.model.setHeadlights(headlights > 0, headlights);
@@ -411,9 +423,12 @@ export class RaceSession {
     const { weather } = this.environment;
     const { along } = weather.preset;
     for (const { vehicle } of race.entries) {
-      const model = this.bodies.get(vehicle.id)!.model;
+      const { model, skin } = this.bodies.get(vehicle.id)!;
       if (along?.headlights || weather.changing) model.dimHeadlights(weather.headlightsAt(vehicle.telemetry.s));
       model.update(dt, vehicle.telemetry, camera.position);
+      overhead.rain = weather.rain;
+      overhead.canopy = this.path.lookup(this.path.canopy, vehicle.telemetry.s);
+      skin.update(dt, vehicle.telemetry, overhead, camera.position.distanceTo(vehicle.telemetry.position));
       model.getExhausts(this.exhausts.get(vehicle.id)!);
       model.getTaillights(this.taillights.get(vehicle.id)!);
     }

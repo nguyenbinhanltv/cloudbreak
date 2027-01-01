@@ -27,6 +27,10 @@ export const FEATURE_FLAGS = {
   F09B_REPLAY: true,
   /** The gamepad shakes, the view feels the road, and the exhausts spit flames at a gear change. */
   F10_FEEDBACK: true,
+  /** Cars mirror the wall, the rail and the road they pass, get wet and dusty, and their brake discs glow. */
+  F11_CAR_SURFACE: true,
+  /** Flaps, fins and scales that move with the brake, the boost and the speed. Without it only the wings do. */
+  F12_ACTIVE_AERO: true,
 };
 
 export type FeatureFlag = keyof typeof FEATURE_FLAGS;

@@ -7,6 +7,8 @@ export interface Parts {
   material: MeshPhysicalMaterial;
   /** 0..1: how hot the exhaust pipes glow. */
   heat: { value: number };
+  /** 0..1: how hot the brake discs glow. */
+  disc: { value: number };
   /** 0..1: rain on rubber and carbon. */
   wet: { value: number };
   /** 0..1: the lamp over the number plate. */
@@ -26,6 +28,7 @@ const table = lookUniforms();
 export function createParts(patterns: DataArrayTexture): Parts {
   const material = new MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.05 });
   const heat = { value: 0 };
+  const disc = { value: 0 };
   const wet = { value: 0 };
   const plate = { value: 0 };
   const glow = { value: 1 };
@@ -37,7 +40,7 @@ export function createParts(patterns: DataArrayTexture): Parts {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uPatterns: { value: patterns }, uLookA: lookA, uLookB: { value: table.b }, uLookC: { value: table.c },
-      uHeat: heat, uWet: wet, uPlate: plate, uGlow: glow, uTurn: turn, uPaint: paint, uPaintMetal: paintMetal,
+      uHeat: heat, uDisc: disc, uWet: wet, uPlate: plate, uGlow: glow, uTurn: turn, uPaint: paint, uPaintMetal: paintMetal,
     });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', INFO_VERTEX_PARS).replace('#include <uv_vertex>', INFO_VERTEX);
     shader.fragmentShader = shader.fragmentShader
@@ -52,6 +55,7 @@ uniform vec4 uLookC[ ${LOOK_COUNT} ];
 uniform vec4 uPaint;
 uniform float uPaintMetal;
 uniform float uHeat;
+uniform float uDisc;
 uniform float uWet;
 uniform float uPlate;
 uniform float uGlow;
@@ -105,6 +109,9 @@ if ( look == ${lookIndex('exhaust')} ) {
 	diffuseColor.rgb *= temper;
 	float hot = uHeat * smoothstep( 0.12, 0.9, inside );
 	totalEmissiveRadiance += ( vec3( 5.5, 1.35, 0.22 ) * hot * hot + vec3( 0.9, 0.12, 0.02 ) * hot ) * uGlow;
+} else if ( look == ${lookIndex('disc')} && uDisc > 0.0 ) {
+	// Dark red, not the amber of the boost. The holes stay dark, and so does what is below some 500 degrees.
+	totalEmissiveRadiance += ( vec3( 0.34, 0.014, 0.002 ) * uDisc + vec3( 0.75, 0.085, 0.008 ) * uDisc * uDisc * uDisc ) * smoothstep( 0.2, 0.9, pattern.b ) * uGlow;
 } else if ( look == ${lookIndex('plate')} ) {
 	totalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.94, 0.82 ) * 0.5 * uPlate * uGlow;
 }
@@ -134,6 +141,7 @@ ${OCCLUSION}`,
   return {
     material,
     heat,
+    disc,
     wet,
     plate,
     glow,
