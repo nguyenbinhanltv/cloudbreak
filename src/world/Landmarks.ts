@@ -1,4 +1,5 @@
 import { Group, Vector3, type HemisphereLight, type MeshStandardMaterial, type Texture } from 'three';
+import { breathe } from '../core/pace';
 import type { WorldContext, WorldSystem, WorldView } from './types';
 import { Area, Batch } from './landmarks/batch';
 import { Cables } from './landmarks/cables';
@@ -116,8 +117,7 @@ export class Landmarks implements WorldSystem {
     if (kit.site.landed) {
       for (let i = 0; i < this.areas.length; i++) {
         this.areas[i].bake(path, terrain);
-        // The loading screen keeps moving.
-        if (i % 3 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+        await breathe();
       }
     }
     onProgress?.(0.9);

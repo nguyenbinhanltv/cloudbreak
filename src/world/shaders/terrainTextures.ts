@@ -20,6 +20,8 @@ import {
   type Texture,
   type WebGLRenderer,
 } from 'three';
+import { breathe } from '../../core/pace';
+import { disposeLater } from './skyBake';
 import type { AssetManager } from '../../core/AssetManager';
 import type { TerrainPlan } from '../plans/terrain';
 import type { LandLevel } from './terrainData';
@@ -61,10 +63,13 @@ export function landNormals(l: LandLevel, out: Uint8Array, offset: number): void
   }
 }
 
-export function createNormalArray(levels: LandLevel[]): DataArrayTexture {
+export async function createNormalArray(levels: LandLevel[]): Promise<DataArrayTexture> {
   const { nx, nz } = levels[0];
   const data = new Uint8Array(nx * nz * 2 * levels.length);
-  levels.forEach((l, k) => landNormals(l, data, k * nx * nz * 2));
+  for (const [k, l] of levels.entries()) {
+    landNormals(l, data, k * nx * nz * 2);
+    await breathe();
+  }
   return dataArray(data, nx, nz, levels.length, 2, 2);
 }
 
@@ -277,6 +282,12 @@ export async function packGround(
   if (!packed) for (const t of [colours, reliefs]) t?.dispose();
   const sets = packed ? [] : await Promise.all(GROUND_ORDER.map((role) => load(ground[role].surface, role)));
   const canopy = await forest;
+  // Every picture goes to the graphics card in a turn of its own.
+  for (const { albedo, normal, orm } of [canopy, ...sets]) for (const t of [albedo, normal, orm]) {
+    await breathe();
+    renderer.initTexture(t);
+  }
+  await breathe();
 
   const camera = new OrthographicCamera();
   const scene = new Scene();
@@ -319,7 +330,7 @@ export async function packGround(
   renderer.autoClear = autoClear;
   renderer.shadowMap.autoUpdate = shadows;
   quad.geometry.dispose();
-  for (const pass of passes) pass.dispose();
+  disposeLater(passes);
   // The originals are not needed on the graphics card any more; three uploads them again should anybody else use them.
   // Boulders and road cuttings wear the same rock as the ground.
   for (const set of [canopy, ...sets]) for (const t of set.own) t.dispose();

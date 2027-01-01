@@ -1,4 +1,5 @@
-/** Delaunay triangulation and the split of a large mesh into pieces for frustum culling. No dependencies, no DOM. */
+/** Delaunay triangulation and the split of a large mesh into pieces for frustum culling. No DOM. */
+import { atOnce, type Steps } from '../../core/pace';
 
 const EPS = 1e-12;
 
@@ -7,7 +8,11 @@ const EPS = 1e-12;
  * triangle, each new one is joined to the visible part of the hull, and edges are flipped until every circle is empty.
  * Returns vertex indices, three per triangle, all turning the same way.
  */
-export function triangulate(xs: Float32Array | Float64Array, ys: Float32Array | Float64Array, n = xs.length): Uint32Array {
+export const triangulate = (xs: Float32Array | Float64Array, ys: Float32Array | Float64Array): Uint32Array => atOnce(triangulating(xs, ys));
+
+/** The same in steps. */
+export function* triangulating(xs: Float32Array | Float64Array, ys: Float32Array | Float64Array): Steps<Uint32Array> {
+  const n = xs.length;
   if (n < 3) return new Uint32Array(0);
   const area = (a: number, b: number, c: number): number => (ys[a] - ys[c]) * (xs[b] - xs[c]) - (xs[a] - xs[c]) * (ys[b] - ys[c]);
 
@@ -37,6 +42,7 @@ export function triangulate(xs: Float32Array | Float64Array, ys: Float32Array | 
     }
     return index;
   };
+  yield;
   const i0 = nearest(midX, midY, -1);
   let i1 = nearest(xs[i0], ys[i0], i0);
   let i2 = -1;
@@ -55,6 +61,7 @@ export function triangulate(xs: Float32Array | Float64Array, ys: Float32Array | 
   const cx = xs[i0] + ox;
   const cy = ys[i0] + oy;
 
+  yield;
   const distance = new Float64Array(n);
   const order = new Uint32Array(n);
   for (let i = 0; i < n; i++) {
@@ -157,7 +164,9 @@ export function triangulate(xs: Float32Array | Float64Array, ys: Float32Array | 
 
   let lastX = NaN;
   let lastY = NaN;
+  yield;
   for (let k = 0; k < n; k++) {
+    if ((k & 1023) === 1023) yield;
     const i = order[k];
     const x = xs[i];
     const y = ys[i];
@@ -255,14 +264,17 @@ export interface MeshPiece {
  * size of a piece also puts neighbours next to each other in the index buffer, which the vertex cache likes.
  * `index` is reordered in place. `widest(x, z)` limits the size of the piece around a place.
  */
-export function splitMesh(
+export const splitMesh = (...of: Parameters<typeof splitting>): MeshPiece[] => atOnce(splitting(...of));
+
+/** The same in steps. */
+export function* splitting(
   index: Uint32Array,
   x: Float32Array,
   y: Float32Array,
   z: Float32Array,
   mostTriangles: number,
   widest: (x: number, z: number) => number,
-): MeshPiece[] {
+): Steps<MeshPiece[]> {
   const n = index.length / 3;
   const cx = new Float32Array(n);
   const cz = new Float32Array(n);
@@ -278,8 +290,14 @@ export function splitMesh(
   const pieces: MeshPiece[] = [];
   const leaf = 24;
   const work: [from: number, to: number, settled: boolean][] = [[0, n, false]];
+  let since = 0;
   while (work.length) {
     const [from, to, settled] = work.pop()!;
+    since += to - from;
+    if (since > 40000) {
+      since = 0;
+      yield;
+    }
     let x0 = Infinity;
     let x1 = -Infinity;
     let z0 = Infinity;
@@ -312,6 +330,7 @@ export function splitMesh(
     sorted[k * 3 + 2] = index[t + 2];
   }
   index.set(sorted);
+  yield;
   for (const p of pieces) {
     p.start *= 3;
     p.count *= 3;

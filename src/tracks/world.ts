@@ -7,6 +7,7 @@ import type { StreamsPlan } from '../world/plans/streams';
 import type { TerrainPlan } from '../world/plans/terrain';
 import type { WaterPlan } from '../world/plans/water';
 import type { WeatherPlan } from '../world/plans/weather';
+import type { PlaceFiles } from '../core/AssetManager';
 import type { LocalText } from '../i18n';
 import type { WorldSystem } from '../world/types';
 
@@ -48,6 +49,8 @@ export interface TrackWorld {
   legs?: 'apart' | 'stacked';
   /** Things only this place has (terraces, waterfalls, pipelines …). Loaded last, after everything they may stand on. */
   extras?: () => Extra[];
+  /** What it fetches, to be asked for all at once. Without it every part waits for its own files when its turn comes. */
+  files?: PlaceFiles;
   /** Lines of the loading screen that fit this place better than the general ones, such as "Raising the limestone towers". */
   loading?: Partial<Record<LoadingPart, LocalText>>;
 }

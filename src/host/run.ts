@@ -247,7 +247,7 @@ const host: Host = {
   },
   first: 'snow',
   framed: true,
-  watch({ away, back }) {
+  watch({ away, back, where }) {
     const { lifecycles } = RundotGameAPI;
     // Nobody waits for a page that leaves: the save is on its way before the first sound is off.
     lifecycles.onPause(() => {
@@ -262,13 +262,19 @@ const host: Host = {
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) return;
       void store.flush();
-      host.note('session_end', { trigger: 'hidden', duration_seconds: Math.round((performance.now() - opened) / 1000) });
+      host.note('session_end', { screen: where(), trigger: 'hidden', duration_seconds: Math.round((performance.now() - opened) / 1000) });
     });
   },
   buzz: (touch) => quietly(() => RundotGameAPI.triggerHapticAsync(touch)),
   // These are single knocks, which end by themselves.
   hush: () => undefined,
   note: (what, facts) => quietly(() => RundotGameAPI.analytics.recordCustomEvent(what, facts && { ...facts })),
+  step: (number, name) => quietly(() => RundotGameAPI.analytics.trackFunnelStep(number, name, 'first_run', 1)),
+  like: () => quietly(async () => {
+    const { popups } = RundotGameAPI;
+    if (!(await popups.canShowLikeDialog()).available || (await popups.getLikeState()).isLiked) return;
+    await popups.showLikeDialog();
+  }),
 };
 
 export default host;

@@ -7,9 +7,11 @@ import {
   ShaderMaterial,
   WebGL3DRenderTarget,
   type IUniform,
+  type Material,
   type WebGLRenderTarget,
   type WebGLRenderer,
 } from 'three';
+import { isQuiet, nextPicture, nextTask } from '../../core/pace';
 
 export const BAKE_VERTEX = /* glsl */ `
 varying vec2 vUv;
@@ -60,16 +62,14 @@ export function bakeMaterial(fragmentShader: string, uniforms: Record<string, IU
   return new ShaderMaterial({ vertexShader: BAKE_VERTEX, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false, blending: NoBlending });
 }
 
-/** Resolves in a new task, without the 4 ms minimum of nested timers, so that the page can draw and react. */
-function nextTask(): Promise<void> {
-  return new Promise((resolve) => {
-    const channel = new MessageChannel();
-    channel.port1.onmessage = () => {
-      channel.port1.close();
-      resolve();
-    };
-    channel.port2.postMessage(0);
-  });
+/**
+ * For shaders that are used once. The browser goes on asking for a while whether a program is compiled, and complains when
+ * it has gone by then.
+ */
+export function disposeLater(materials: readonly Material[]): void {
+  setTimeout(() => {
+    for (const m of materials) m.dispose();
+  }, 3000);
 }
 
 async function gpuDone(gl: WebGL2RenderingContext): Promise<void> {
@@ -80,6 +80,9 @@ async function gpuDone(gl: WebGL2RenderingContext): Promise<void> {
   while (!gl.isContextLost() && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) await nextTask();
   gl.deleteSync(sync);
 }
+
+/** Milliseconds from one picture of the menu to the next above which a piece was too large. */
+const LATE = 24;
 
 /**
  * Runs a full-screen shader over a target in pieces of a few milliseconds, so that a heavy bake neither freezes the
@@ -128,12 +131,14 @@ export async function bakeInPieces(
     renderer.setRenderTarget(outer);
     renderer.autoClear = autoClear;
     done += count;
-    await gpuDone(gl);
+    // Behind the menu every piece has a picture to itself. Its own time cannot be told apart from that of the picture then.
+    const quiet = isQuiet();
+    await (quiet ? nextPicture() : gpuDone(gl));
     const spent = Math.max(0.5, performance.now() - started);
-    size = Math.max(1, Math.round(size * Math.min(2, budgetMs / spent)));
+    size = quiet ? Math.max(Math.ceil(total / 64), Math.round(size * (spent > LATE ? 0.5 : 1.5))) : Math.max(1, Math.round(size * Math.min(2, budgetMs / spent)));
   }
   target.scissorTest = false;
   target.scissor.set(0, 0, target.width, target.height);
   mesh.geometry.dispose();
-  material.dispose();
+  disposeLater([material]);
 }

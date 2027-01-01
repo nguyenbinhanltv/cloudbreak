@@ -16,6 +16,9 @@ const run = vi.hoisted(() => ({
   shares: true,
   intents: [] as { kind: string; params?: Record<string, string> }[],
   links: [] as object[],
+  notes: [] as unknown[][],
+  liked: false,
+  likes: 0,
   shared: [] as { filename: string; mimeType: string; title: string; text: string }[],
   mine: { rank: null as number | null, score: null as number | null | undefined, totalPlayers: 6 },
   hooks: {} as Record<string, (value?: unknown) => void>,
@@ -48,7 +51,15 @@ vi.mock('@series-inc/rundot-game-sdk/api', () => {
         canShareFileAsync: () => answer(() => ({ supported: run.shares })),
         shareFileAsync: (file: (typeof run.shared)[number]) => answer(() => { run.shared.push(file); return { cancelled: false }; }),
       },
-      analytics: { recordCustomEvent: () => answer(() => undefined) },
+      analytics: {
+        recordCustomEvent: (...event: unknown[]) => answer(() => void run.notes.push(event)),
+        trackFunnelStep: (...step: unknown[]) => answer(() => void run.notes.push(step)),
+      },
+      popups: {
+        canShowLikeDialog: () => answer(() => ({ available: run.device !== 'computer' })),
+        getLikeState: () => answer(() => ({ isLiked: run.liked, likesCount: 3 })),
+        showLikeDialog: () => answer(() => { run.likes++; return { shown: true, liked: false }; }),
+      },
       triggerHapticAsync: () => answer(() => undefined),
       requestPopOrQuit: () => answer(() => { run.sent.push(['quit', '']); return true; }),
     },
@@ -64,7 +75,7 @@ const start = async (): Promise<Host> => {
 };
 
 beforeEach(() => {
-  Object.assign(run, { account: {}, offline: false, device: 'app', unsure: 0, sent: [], asked: [], scores: [], shares: true, shared: [], intents: [], links: [], hooks: {}, mine: { rank: null, score: null, totalPlayers: 6 } });
+  Object.assign(run, { account: {}, offline: false, device: 'app', unsure: 0, sent: [], asked: [], scores: [], shares: true, shared: [], intents: [], links: [], notes: [], liked: false, likes: 0, hooks: {}, mine: { rank: null, score: null, totalPlayers: 6 } });
   vi.stubGlobal('document', { hidden: false, addEventListener: () => undefined, documentElement: { dataset: {}, style: { setProperty: (name: string, value: string) => style.set(name, value) } } });
   vi.stubGlobal('window', { dispatchEvent: () => true });
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -99,7 +110,7 @@ describe('the save in the account of the player', () => {
   it('goes at once when the frame covers the game or closes it', async () => {
     const host = await start();
     const covered: boolean[] = [];
-    host.watch({ away: (now) => covered.push(now), back: () => false });
+    host.watch({ away: (now) => covered.push(now), back: () => false, where: () => 'menu' });
     host.store!.setItem('a', '1');
     run.hooks.pause();
     await vi.advanceTimersByTimeAsync(0);
@@ -226,12 +237,60 @@ describe('files, the list of the day and the frame', () => {
     const host = await start();
     expect([style.get('--frame-top'), style.get('--frame-left')]).toEqual(['30px', '44px']);
     let pages = 1;
-    host.watch({ away: () => undefined, back: () => pages-- > 0 });
+    host.watch({ away: () => undefined, back: () => pages-- > 0, where: () => 'menu' });
     run.hooks.back();
     expect(run.sent).toEqual([]);
     run.hooks.back();
     await vi.advanceTimersByTimeAsync(0);
     expect(run.sent).toEqual([['quit', '']]);
+  });
+});
+
+describe('the statistics of RUN', () => {
+  it('say on which screen somebody has left', async () => {
+    const host = await start();
+    let gone = (): void => undefined;
+    Object.assign(document, { addEventListener: (_: string, listener: () => void) => (gone = listener) });
+    let screen = 'main_menu';
+    host.watch({ away: () => undefined, back: () => false, where: () => screen });
+    gone();
+    expect(run.notes).toEqual([]);
+    screen = 'gameplay';
+    Object.assign(document, { hidden: true });
+    await vi.advanceTimersByTimeAsync(3000);
+    gone();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run.notes).toEqual([['session_end', { screen: 'gameplay', trigger: 'hidden', duration_seconds: 3 }]]);
+  });
+
+  it('get the steps of a newcomer as one funnel', async () => {
+    (await start()).step(2, 'race_pressed');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run.notes).toEqual([[2, 'race_pressed', 'first_run', 1]]);
+  });
+});
+
+describe('the question whether somebody likes the game', () => {
+  const ask = async (): Promise<number> => {
+    (await start()).like!();
+    await vi.advanceTimersByTimeAsync(0);
+    return run.likes;
+  };
+
+  it('is for whoever has not said so yet, where RUN can show it', async () => {
+    expect(await ask()).toBe(1);
+    run.liked = true;
+    expect(await ask()).toBe(1);
+    Object.assign(run, { liked: false, device: 'computer' });
+    expect(await ask()).toBe(1);
+    Object.assign(run, { device: 'app', offline: true });
+    expect(await ask()).toBe(1);
+  });
+
+  it('is not asked on the open web', async () => {
+    vi.resetModules();
+    vi.stubGlobal('navigator', {});
+    expect((await import('../../src/host/web')).default.like).toBeNull();
   });
 });
 

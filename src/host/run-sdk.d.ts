@@ -71,7 +71,16 @@ declare module '@series-inc/rundot-game-sdk/api' {
       /** Also true in the browser of a phone. */
       isMobile(): boolean;
     };
-    analytics: { recordCustomEvent(name: string, facts?: Record<string, unknown>): Promise<void> };
+    analytics: {
+      recordCustomEvent(name: string, facts?: Record<string, unknown>): Promise<void>;
+      trackFunnelStep(step: number, name: string, funnel?: string, order?: number): Promise<void>;
+    };
+    popups: {
+      canShowLikeDialog(): Promise<{ available: boolean }>;
+      getLikeState(): Promise<{ isLiked: boolean; likesCount: number }>;
+      /** RUN draws it, and only the player can press it. Not again on a visit on which it was closed. */
+      showLikeDialog(): Promise<{ shown: boolean; liked?: boolean }>;
+    };
     triggerHapticAsync(style: 'light' | 'medium' | 'heavy' | 'success'): Promise<unknown>;
     requestPopOrQuit(): Promise<boolean>;
   };

@@ -18,6 +18,7 @@ import { readDuel } from '../racing/duel';
 import { dayOf, drawOfDay } from '../racing/SnowHunt';
 import { tetOf } from '../racing/tet';
 import { anyKind, kindOfDay, weatherOfKind } from '../racing/snowKinds';
+import type { TrackWorld } from '../tracks/world';
 import { hasWorld, loadWorld } from '../tracks/worlds';
 import { readKeyboard } from '../ui/keys';
 import { motion } from '../ui/motion';
@@ -28,6 +29,8 @@ import { AssetManager } from './AssetManager';
 import { BackButton } from './BackButton';
 import { EventBus } from './EventBus';
 import { GameLoop } from './GameLoop';
+import { FirstRun } from './FirstRun';
+import { setQuiet } from './pace';
 import { within } from './patience';
 import { InputManager, createRawInput, type InputAction } from './InputManager';
 import { textureLimits } from './ktx2/limits';
@@ -48,8 +51,28 @@ const CODE_PATIENCE = 30;
 const STRAIN = 7;
 const LOWER: Partial<Record<QualityLevel, QualityLevel>> = { ultra: 'high', high: 'medium', medium: 'low' };
 
+/** Milliseconds between the results and the question whether somebody likes the game. */
+const LIKE_DELAY = 4000;
+
+/** What the statistics of the place call the stages, where they have a word of their own for one. */
+const SCREENS: Partial<Record<Stage, string>> = { menu: 'main_menu', race: 'gameplay' };
+
 /** A championship race is driven like a quick race, so both share one personal best. */
 const bookOf = (mode: GameMode): GameMode => (mode === 'championship' ? 'quick' : mode);
+
+/** A world that is built before anybody has asked for it. */
+interface Ahead {
+  key: string;
+  session: RaceSession;
+  /** False when nothing came of it. Never rejects. */
+  done: Promise<boolean>;
+  working: boolean;
+  /** Nobody will come for it any more. */
+  dropped: () => boolean;
+  /** Who watches it, once somebody does, and how far it has come. */
+  tell: ((fraction: number, label: string) => void) | null;
+  reached: [fraction: number, label: string];
+}
 
 /** Owns the systems and moves the player from the menu through the race to the results and back. */
 export class Game {
@@ -78,6 +101,11 @@ export class Game {
   private ui!: UIManager;
   private backButton!: BackButton;
   private sessionKey = '';
+  private readonly firstRun = new FirstRun(host);
+  /** The flight over the snow has been shown on this visit. */
+  private flown = false;
+  /** What the first button of the menu is about to ask for. */
+  private ahead: Ahead | null = null;
   /** Track whose world is, or was last, in memory. */
   private place = '';
   private config: RaceConfig;
@@ -119,6 +147,7 @@ export class Game {
     this.championship = new Championship({ tracks: this.catalog.tracks, vehicles: VEHICLES, saved: save.championship, save: () => save.save() });
     this.loop = new GameLoop({ fixed: (dt) => this.fixed(dt), frame: (dt, alpha) => this.frame(dt, alpha) });
     this.events.tap((name, payload) => {
+      if (this.config.mode === 'snow') this.firstRun.onEvent(name, payload);
       this.ui.onEvent(name, payload);
       this.audio.onEvent(name, payload);
       this.session?.onEvent(name, payload);
@@ -233,10 +262,12 @@ export class Game {
         this.keepSelection(this.ui.selection);
       },
       back: () => this.goBack(),
+      where: () => (this.paused ? 'pause' : SCREENS[this.stage] ?? this.stage),
     });
     // Another tab has saved something.
     window.addEventListener('storage', () => save.adopt());
     this.toMenu();
+    this.firstRun.reach('menu');
     void host.invitation().then((code) => {
       const duel = readDuel(code);
       if (duel) this.ui.challenge(duel);
@@ -244,10 +275,15 @@ export class Game {
     this.loop.start();
     // Fetched while the player looks at the menu. If that fails, the race asks again and says so.
     setTimeout(() => {
+      this.fetchAhead();
       const code = raceCode();
-      void code.then(({ bakeFxAhead }) => bakeFxAhead()).catch(() => undefined);
-      void code.catch(() => undefined).then(() => this.garage.settle());
-    }, 1500);
+      void code
+        .then(async ({ bakeFxAhead }) => {
+          await Promise.all([bakeFxAhead(), this.garage.settle()]);
+          this.buildAhead(await code);
+        })
+        .catch(() => this.garage.settle());
+    }, 400);
   }
 
   /** Buttons of a gamepad send no event that could start the sound. Whether they are allowed to is up to the browser. */
@@ -323,6 +359,8 @@ export class Game {
     const paint = PAINTS.find((p) => p.id === paintId) ?? PAINTS[0];
     void this.garage.wear(this.save.hat);
     await this.garage.show(spec, paint.hex, this.setups.of(spec.id));
+    // A road may be in the making meanwhile, and would take the car along when it goes.
+    this.assets.keep(spec.modelPath);
   }
 
   /** Snow lies before the garage of whoever drove through it last, and always where the snow run is what people come for. */
@@ -368,6 +406,8 @@ export class Game {
     const config = (this.config = { ...request, ...this.own(request.vehicleId), tet: request.mode === 'snow' ? tetOf(request.daily ?? dayOf(new Date())) : null, draw: request.draw ?? (request.daily ? drawOfDay(request.daily) : Math.floor(Math.random() * 1e9)) });
     const ticket = ++this.ticket;
     this.stage = 'loading';
+    // Somebody waits now.
+    setQuiet(false);
     this.setPaused(false);
     this.audio.menuAmbience(false);
     // The cars of the last race would go on computing, unheard, through the whole loading.
@@ -375,6 +415,7 @@ export class Game {
     this.ui.showLoading(this.trackCard(config.trackId), config);
     goFullscreenOnPhones();
     host.note('race_start', { mode: config.mode, track: config.trackId });
+    if (config.mode === 'snow') this.firstRun.reach('race_pressed');
     this.keepWayBack();
     // Let the loading screen appear before the heavy work begins.
     await nextFrames(2);
@@ -387,6 +428,82 @@ export class Game {
     return mode === 'snow' && daily && duel === undefined ? this.save.runOf(daily) : null;
   }
 
+  /** Whether the first button of the menu starts today's snow, and nothing speaks against having it ready. */
+  private get snowNext(): boolean {
+    const thrifty = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+    return this.stage === 'menu' && !this.session && this.ui.selection.mode === 'snow' && !thrifty;
+  }
+
+  /** The files of that pass, before anything else: for somebody who presses at once every second counts. */
+  private fetchAhead(): void {
+    if (!this.snowNext) return;
+    const { trackId } = SNOW_PLACE;
+    const { ticket } = this;
+    this.loading = this.loading.then(async () => {
+      const world = await within(CODE_PATIENCE, loadWorld(trackId), () => ticket !== this.ticket).catch(() => null);
+      if (world && ticket === this.ticket) this.takePlace(trackId, world);
+    });
+  }
+
+  /**
+   * Builds the pass of today's snow while the menu is on the screen, when that is what its first button starts. Only the
+   * world: nobody knows yet who drives. Once for every visit, and never over a world that is already there.
+   */
+  private buildAhead({ RaceSession }: Awaited<ReturnType<typeof raceCode>>): void {
+    if (!this.snowNext) return;
+    const track = TRACKS.find((t) => t.id === SNOW_PLACE.trackId)!;
+    const weatherId = weatherOfKind(kindOfDay(dayOf(new Date())));
+    const { ticket } = this;
+    this.loading = this.loading.then(async () => {
+      const world = await within(CODE_PATIENCE, loadWorld(track.id), () => ticket !== this.ticket).catch(() => null);
+      if (!world || ticket !== this.ticket) return;
+      this.takePlace(track.id, world);
+      const session = new RaceSession(this.renderer, this.assets, this.events, this.save.settings, pathOf(track), world, weatherId);
+      const me: Ahead = {
+        key: this.keyOf(track.id, weatherId), session, working: true, dropped: () => this.ahead !== me, tell: null, reached: [0, t.loading.ready], done: Promise.resolve(false),
+      };
+      this.ahead = me;
+      me.done = session.build((f, label) => (me.tell ? me.tell(f, label) : (me.reached = [f, label])), () => me.dropped()).then(
+        () => true,
+        (error: unknown) => {
+          if (!me.dropped()) console.warn('Not built ahead', error);
+          return false;
+        },
+      ).finally(() => (me.working = false));
+    });
+  }
+
+  /** The world that was built ahead if it is this one. Any other is given back first. */
+  private async claimAhead(key: string, left: () => boolean, tell: Ahead['tell']): Promise<RaceSession | null> {
+    const { ahead } = this;
+    if (!ahead) return null;
+    if (ahead.key === key) {
+      ahead.dropped = left;
+      ahead.tell = tell;
+      tell!(...ahead.reached);
+      this.ahead = null;
+      if (await ahead.done) return ahead.session;
+    }
+    this.ahead = null;
+    await ahead.done;
+    ahead.session.dispose();
+    return null;
+  }
+
+  private keyOf(trackId: string, weatherId: string): string {
+    return `${trackId}|${weatherId}|${this.renderer.quality.level}`;
+  }
+
+  /** A new track finds an empty memory; another weather over the same one finds its pictures again. */
+  private takePlace(trackId: string, { files }: TrackWorld): void {
+    const fresh = this.place !== trackId;
+    if (fresh) this.assets.releasePlace();
+    this.place = trackId;
+    this.limitTextures();
+    this.assets.takeLost();
+    if (fresh && files) this.assets.expect(files);
+  }
+
   /** Never throws. Leaving the loading screen raises the ticket, which ends the work before its next part. */
   private async load(config: RaceConfig, ticket: number): Promise<void> {
     if (ticket !== this.ticket) return;
@@ -397,7 +514,7 @@ export class Game {
     try {
       this.renderer.arrive();
       const best = this.save.reference(track.id, bookOf(config.mode), config.vehicleId);
-      const key = `${track.id}|${config.weatherId}|${this.renderer.quality.level}`;
+      const key = this.keyOf(track.id, config.weatherId);
       if (this.session && this.sessionKey === key) {
         fetched = true;
         await this.session.newRace(config, best, this.rival(config));
@@ -405,16 +522,17 @@ export class Game {
       } else {
         this.session?.dispose();
         this.session = null;
-        // A new track finds an empty memory; another weather over the same one finds its pictures again.
-        if (this.place !== track.id) this.assets.releasePlace();
-        this.place = track.id;
-        this.limitTextures();
-        this.assets.takeLost();
         const left = (): boolean => ticket !== this.ticket;
-        const [code, world] = await within(CODE_PATIENCE, Promise.all([raceCode(), loadWorld(track.id)]), left);
+        const tell = (f: number, label: string): void => void (left() || this.ui.setLoading(f, label));
+        session = await this.claimAhead(key, left, tell);
+        if (left()) throw new Error('left');
+        if (!session) {
+          const [code, world] = await within(CODE_PATIENCE, Promise.all([raceCode(), loadWorld(track.id)]), left);
+          this.takePlace(track.id, world);
+          session = new code.RaceSession(this.renderer, this.assets, this.events, this.save.settings, pathOf(track), world, config.weatherId);
+        }
         fetched = true;
-        session = new code.RaceSession(this.renderer, this.assets, this.events, this.save.settings, pathOf(track), world, config.weatherId);
-        await session.load(config, best, this.rival(config), (f, label) => left() || this.ui.setLoading(f, label), left);
+        await session.load(config, best, this.rival(config), tell, left);
         this.session = session;
         // With stand-ins in it the track is good for this race only.
         const lost = this.assets.takeLost();
@@ -456,8 +574,20 @@ export class Game {
     this.stage = 'intro';
     this.input.enabled = true;
     this.loop.timeScale = 1;
-    session.cinematic.playIntro(session.environment.weather.sight);
+    session.cinematic.playIntro(session.environment.weather.sight, this.inHaste(config));
     this.ui.showRaceIntro(card, config);
+  }
+
+  /**
+   * Whoever comes to the snow for the first time wants to drive, and whoever has seen the pass today has seen it. The
+   * flight over it is for the first run of another day.
+   */
+  private inHaste({ mode }: RaceConfig): boolean {
+    if (mode !== 'snow') return false;
+    const { lastDay } = this.save;
+    const seen = this.flown || lastDay === null || lastDay === dayOf(new Date());
+    this.flown = true;
+    return seen;
   }
 
   private toGrid(): void {
@@ -518,6 +648,7 @@ export class Game {
     this.setPaused(false);
     this.session?.closePhoto();
     this.stage = 'menu';
+    setQuiet(true);
     this.input.enabled = false;
     this.loop.timeScale = 1;
     this.audio.stopRace();
@@ -609,6 +740,7 @@ export class Game {
     const { hunt } = results;
     this.save.store();
     if (hunt) {
+      if (this.firstRun.finish(this.save.lastDay === null, hunt.medal !== null)) this.askForLike();
       hunt.duel = config.duel?.points;
       hunt.card = this.session!.postcard(hunt);
       hunt.fresh = this.save.collect(hunt.saola ? [...hunt.finds, SAOLA_PAGE] : hunt.finds);
@@ -621,6 +753,14 @@ export class Game {
     host.note('race_finish', { mode: config.mode, track: config.trackId, seconds: Math.round(run.time), ...(hunt && { points: hunt.points, saola: hunt.saola ? 1 : 0, avalanche: hunt.avalanche }) });
     this.ui.hideHUD();
     this.ui.showResults(results);
+  }
+
+  /** Not over the numbers that somebody has just waited for, and not when they have gone on already. */
+  private askForLike(): void {
+    const { ticket } = this;
+    setTimeout(() => {
+      if (this.stage === 'results' && ticket === this.ticket) this.firstRun.askForLike();
+    }, LIKE_DELAY);
   }
 
   /** From the results: the race once more, while the physics rests. */
@@ -734,7 +874,8 @@ export class Game {
     if (this.stage === 'menu') {
       this.garage.update(dt);
       this.garage.render(renderer, dt, motion.reduced);
-      renderer.endFrame(dt, true);
+      // The work for a road that is built meanwhile says nothing about the menu.
+      renderer.endFrame(dt, !this.ahead?.working);
       return;
     }
     const session = this.session!;

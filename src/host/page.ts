@@ -85,4 +85,6 @@ export const onPage = (home: () => string): Host => ({
   buzz: (touch) => shake(KNOCKS[touch]),
   hush: () => shake(0),
   note: () => undefined,
+  step: () => undefined,
+  like: null,
 });

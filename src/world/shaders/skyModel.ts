@@ -5,6 +5,8 @@
  * series (Hillaire 2020). The sun has irradiance 1 above the atmosphere, so every result is a ratio to it.
  * Because it runs on the CPU, the same numbers feed the sky texture, the lights and the haze in every material.
  */
+import type { Steps } from '../../core/pace';
+
 export type RGB = [number, number, number];
 
 export interface SkyModel {
@@ -52,7 +54,7 @@ export function phaseAerosol(nu: number): number {
 }
 
 /** `aerosol` is the optical depth at 550 nm: 0.05 just washed by rain, 0.15 humid, 0.4 murky. */
-export function computeSky(o: { elevation: number; aerosol: number; width?: number; height?: number }): SkyModel {
+export function* computeSky(o: { elevation: number; aerosol: number; width?: number; height?: number }): Steps<SkyModel> {
   const width = o.width ?? 48;
   const height = o.height ?? 64;
   const mie = o.aerosol / AEROSOL_HEIGHT;
@@ -66,6 +68,7 @@ export function computeSky(o: { elevation: number; aerosol: number; width?: numb
   // Transmittance to the top of the atmosphere, by height and cosine of the zenith angle.
   const table = new Float32Array(T_HEIGHTS * T_ANGLES * 3);
   for (let i = 0; i < T_HEIGHTS; i++) {
+    if (i % 8 === 7) yield;
     const h = 100 * (i / (T_HEIGHTS - 1)) ** 2;
     const r = GROUND + h;
     for (let j = 0; j < T_ANGLES; j++) {
@@ -109,6 +112,7 @@ export function computeSky(o: { elevation: number; aerosol: number; width?: numb
   const multi = new Float32Array(levels * 3);
   const sun: RGB = [0, 0, 0];
   for (let i = 0; i < levels; i++) {
+    if (i % 4 === 0) yield;
     const r0 = GROUND + 0.05 + 40 * (i / (levels - 1)) ** 2;
     const second: RGB = [0, 0, 0];
     const again: RGB = [0, 0, 0];
@@ -166,6 +170,7 @@ export function computeSky(o: { elevation: number; aerosol: number; width?: numb
   const r0 = GROUND + 0.15;
   let weights = 0;
   for (let y = 0; y < height; y++) {
+    if (y % 6 === 0) yield;
     const e = (Math.PI / 2) * (y / (height - 1)) ** 2;
     const mu = Math.sin(e);
     const flat = Math.cos(e);

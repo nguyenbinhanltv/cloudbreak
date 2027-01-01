@@ -16,6 +16,7 @@ import {
   type Texture,
 } from 'three';
 import type { AssetManager } from '../../core/AssetManager';
+import { breathe } from '../../core/pace';
 import { getNoiseTexture } from '../road/noise';
 import { COMMON, type Surface, type SurfaceTable } from './surfaces';
 
@@ -102,12 +103,18 @@ export async function loadSurfaceArrays(assets: AssetManager, anisotropy: number
   const color = new Uint8Array(count * layers * 4);
   const shape = new Uint8Array(count * layers * 4);
   let first = 0;
-  sets.forEach(({ surfaces }, set) => {
+  for (const [set, { surfaces }] of sets.entries()) {
     const pictures = loaded[set];
     const o0 = first * count * 4;
     if (pictures) {
-      const [a, n, m] = pictures.map((t) => pixels(t, size, size * surfaces.length));
+      const read: Uint8ClampedArray[] = [];
+      for (const t of pictures) {
+        await breathe();
+        read.push(pixels(t, size, size * surfaces.length));
+      }
+      const [a, n, m] = read;
       for (let i = 0, o = o0; i < a.length; i += 4, o += 4) {
+        if ((i & 0xfffff) === 0) await breathe();
         color[o] = a[i];
         color[o + 1] = a[i + 1];
         color[o + 2] = a[i + 2];
@@ -134,7 +141,7 @@ export async function loadSurfaceArrays(assets: AssetManager, anisotropy: number
       });
     }
     first += surfaces.length;
-  });
+  }
   return { layers: table.layers, color: arrayTexture(color, size, layers, true, anisotropy), shape: arrayTexture(shape, size, layers, false, anisotropy) };
 }
 

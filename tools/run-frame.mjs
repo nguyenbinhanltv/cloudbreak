@@ -81,6 +81,10 @@ function around(cdn, stamps, slow) {
       return { rank: mine?.rank ?? null, score: mine?.score ?? null, totalPlayers: list().length };
     },
     note: () => undefined,
+    funnel: () => undefined,
+    canLike: () => ({ available: true }),
+    likeState: () => ({ isLiked: false, likesCount: 3 }),
+    like: () => ({ shown: true, dismissed: true, liked: false }),
     haptic: () => undefined,
     getPermissionStatus: () => 'askable',
     requestPermission: () => ({ outcome: 'granted', status: 'granted' }),
@@ -236,6 +240,9 @@ else {
     if (day !== new Date().toISOString().slice(0, 10)) console.log('     the day changed during the run: run this again for the list');
     else check('enters the run on the list', calls('submitScore').length === 1 && names.some((n) => /You/.test(n)), names);
     check('feels the heaps', calls('haptic').length > 0, `${calls('haptic').length} times`);
+    const steps = calls('funnel').map(([, number, name]) => `${number} ${name}`);
+    check('tells RUN how far a newcomer gets', steps.join() === '1 menu,2 race_pressed,3 driving,4 first_heap,5 avalanche,6 finish', steps);
+    check('asks nobody for a like after the first run', !calls('like').length);
     check('leaves no message before it was asked for', !calls('requestPermission').length && !calls('submitMessage').length);
     const reminded = await frame.evaluate(async () => {
       const ask = [...document.querySelectorAll('.page-results .btn')].find((b) => /tomorrow|ngày mai/.test(b.textContent));
@@ -267,6 +274,20 @@ else {
     check('makes a link for a friend', /^\d+-/.test(invited?.shareParams.duel) && /points/.test(invited.metadata.description), `${invited?.shareParams.duel}: "${invited?.metadata.description}"`);
     await view.waitForTimeout(1800);
     const saves = await view.evaluate(() => window.log.filter(([call]) => call === 'setItem'));
+    // The last metres of a second run, with the points of a medal.
+    await frame.evaluate(async () => {
+      const v = window.vetnang;
+      await v.game.restart();
+      v.skip();
+      v.step(3.6);
+      v.place(4150, 0, 100);
+      v.auto();
+      v.game.session.race.hunt.snapshot.points = 12_000;
+      for (let i = 0; i < 100 && v.stage() !== 'results'; i++) v.step(0.2);
+    });
+    await view.waitForTimeout(5000);
+    const second = await view.evaluate(() => window.log.filter(([call]) => call === 'funnel' || call === 'like').slice(6).map(([call, number]) => `${call} ${number ?? ''}`.trim()));
+    check('asks once for a like after the second run, with a medal', second.join() === 'funnel 7,like', second);
     check('sends the save to the account', saves.length > 0, saves.map(([, key, size]) => `${key} ${size}`).join(', '));
     const before = await frame.evaluate(() => Object.keys(window.vetnang.game.save.finds).length);
     // The browser itself keeps nothing for a frame like this: what is there after a new start came from the account.

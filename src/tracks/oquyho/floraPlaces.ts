@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { breathe } from '../../core/pace';
 import type { FloraKit, Ground2, KeepClear, Random, Sight, Stretch } from '../../world/plans/flora';
 import type { Side } from '../types';
 import type { Plant } from './flora';
@@ -308,7 +309,7 @@ export async function windswept(kit: Kit): Promise<void> {
         else if (from < 74 && pick > 0.3) put('sedge', (0.7 + 0.75 * vary) * (from ? 1.5 : 1), 0.9);
         else if (from >= 74 && pick > 0.62) put('truc_low', (0.6 + 0.4 * vary) * size, 0.7);
       }
-      if ((tile & 31) === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+      await breathe();
     }
   }
 }

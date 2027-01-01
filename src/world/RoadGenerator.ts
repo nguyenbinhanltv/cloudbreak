@@ -17,6 +17,7 @@ import {
   type Material,
   type Texture,
 } from 'three';
+import { breathe, spent } from '../core/pace';
 import type { BarrierKind, BridgeDef, RampDef } from '../tracks/types';
 import type { RoadLook } from './plans/road';
 import type { RoadPath } from './RoadPath';
@@ -103,10 +104,8 @@ export class RoadGenerator implements WorldSystem {
         this.group.add(far);
         this.copies.push({ near, far, box: new Box3().setFromObject(near) });
       }
-      if ((c + 1) % (6 * CHUNK / length) === 0) {
-        onProgress?.((c + 1) / total);
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      }
+      if (spent()) onProgress?.((c + 1) / total);
+      await breathe();
     }
     for (const ramp of this.path.def.ramps) this.group.add(this.buildRamp(ramp));
     if (this.look.studs !== false && !this.plain) this.buildStuds();

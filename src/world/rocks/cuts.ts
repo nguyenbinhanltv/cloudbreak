@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Mesh, Vector3, type Group, type MeshStandardMaterial } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { breathe, spent } from '../../core/pace';
 import type { CutModels } from '../plans/rocks';
 import type { RoadPath } from '../RoadPath';
 import { CUT_ROWS, cutDepth } from '../road/cutStrip';
@@ -200,18 +201,14 @@ export class RockCuts {
         }
       }
     }
-    let slice = performance.now();
     for (const [r, run] of runs.entries()) {
       const frame = new RunFrame(path, run.side, run.from, run.to, 20);
       const backing = new Backing(path, run.side, stations.filter((s) => s >= run.from && s <= run.to));
       const list = this.arrange(modules, frame.length, createRandom(Math.round(run.from) * 7 + run.side));
       for (let i = 0; i < list.length; i += 2) {
         this.addCliff(ctx, list.slice(i, i + 2), shapes, frame, backing, material);
-        if (performance.now() - slice > 14) {
-          onProgress((r + i / list.length) / runs.length);
-          await new Promise((resolve) => setTimeout(resolve, 0));
-          slice = performance.now();
-        }
+        if (spent()) onProgress((r + i / list.length) / runs.length);
+        await breathe();
       }
     }
   }

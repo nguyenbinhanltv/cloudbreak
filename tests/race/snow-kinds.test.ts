@@ -80,6 +80,18 @@ describe('the kind of a day', () => {
   });
 });
 
+describe('the opening for somebody in haste', () => {
+  it('is over within two and a half seconds', () => {
+    const cinematic = new CinematicCamera(new PerspectiveCamera(), path);
+    const car = { quaternion: new Quaternion(), position: new Vector3(), spec: VEHICLES[0], s: 0 } as unknown as VehicleTelemetry;
+    cinematic.playIntro(undefined, true);
+    let t = 0;
+    while (cinematic.update(0.05, car)) t += 0.05;
+    expect(t).toBeGreaterThan(1);
+    expect(t).toBeLessThan(2.5);
+  });
+});
+
 describe('a storm', () => {
   it('leaves out the shots of the opening that would only show white', () => {
     const { intro } = TRACKS.find((t) => t.id === 'oquyho')!;

@@ -287,6 +287,11 @@ export class SaveData {
     return { day, done: [], streak: Math.max(0, (log?.streak ?? 0) - missed) };
   }
 
+  /** The day of the last run on the snow that was driven to its end. */
+  get lastDay(): string | null {
+    return this.log?.day ?? null;
+  }
+
   /** A run on the snow of a day is over, with these tasks done. */
   playDay(day: string, done: readonly string[]): DayLog {
     this.adopt();

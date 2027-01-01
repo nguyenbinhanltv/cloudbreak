@@ -2,6 +2,7 @@ import { say, t } from '../i18n';
 import { MeshDepthMaterial, type BatchedMesh, type InstancedMesh, type Material, type Mesh, type PerspectiveCamera, type Scene, type Vector3, type WebGLRenderer } from 'three';
 import type { GraphicsPreset } from '../config/GraphicsConfig';
 import type { AssetManager } from '../core/AssetManager';
+import { breathe } from '../core/pace';
 import type { LoadingPart, TrackWorld } from '../tracks/world';
 import { ChunkManager } from './ChunkManager';
 import { Landmarks } from './Landmarks';
@@ -85,12 +86,12 @@ export class EnvironmentManager {
       if (left()) throw new Error('left');
       const weight = share / total;
       // Parts report little while their files are on the way, and on a slow line that is most of the time: the bytes
-      // that have arrived since the part began fill what it has not reported yet.
-      const { asked, settled } = assets.traffic;
+      // that have arrived since the part began fill what it has not reported yet. Some may have been on the way before.
+      const { settled } = assets.traffic;
       let reported = 0;
       let shown = 0;
       const tell = (): void => {
-        const arrived = (assets.traffic.settled - settled) / Math.max(LEAST_BYTES, assets.traffic.asked - asked);
+        const arrived = (assets.traffic.settled - settled) / Math.max(LEAST_BYTES, assets.traffic.asked - settled);
         shown = Math.max(shown, reported + (1 - reported) * 0.9 * arrived);
         onProgress(done + weight * shown, label);
       };
@@ -106,8 +107,7 @@ export class EnvironmentManager {
       }
       done += weight;
       onProgress(done, label);
-      // Give the page a frame between the big steps.
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await breathe();
     };
     const line = (part: LoadingPart): string => (world.loading?.[part] ? say(world.loading[part]) : t.loading[part]);
     await stage(WEIGHTS.weather, line('weather'), () => this.weather.load(weatherId));

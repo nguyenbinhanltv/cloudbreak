@@ -1,5 +1,6 @@
 import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Matrix4, Vector3, type Mesh, type Object3D } from 'three';
 import type { AssetManager } from '../../core/AssetManager';
+import { breathe } from '../../core/pace';
 import { Prints } from './prints';
 import { COMMON, type SurfaceTable } from './surfaces';
 
@@ -134,12 +135,13 @@ export class Library {
     // Files that name their pictures need to know where these lie. The older ones carry positions on the common sheet.
     const named = files.some((f) => f?.scene.children.some((n) => n.userData.pictures));
     if (named || folder) this.prints = await Prints.load(manager, folder);
-    for (const f of files) if (f) this.take(f.scene);
+    for (const f of files) if (f) await this.take(f.scene);
   }
 
-  private take(scene: Object3D): void {
+  private async take(scene: Object3D): Promise<void> {
     scene.updateMatrixWorld(true);
     for (const node of [...scene.children]) {
+      await breathe();
       const match = /^(.*?)(?:_lod(\d))?$/.exec(node.name)!;
       const name = match[1];
       const piece: Piece = { solid: null, print: null };
