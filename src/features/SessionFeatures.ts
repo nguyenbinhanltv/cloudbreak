@@ -1,6 +1,7 @@
 import type { PerspectiveCamera, Scene } from 'three';
 import type { ChaseCamera } from '../camera/ChaseCamera';
-import type { GameEventMap, GameEventName, Settings } from '../core/types';
+import type { GraphicsPreset } from '../config/GraphicsConfig';
+import type { EventSink, GameEventMap, GameEventName, Settings } from '../core/types';
 import type { EffectsFrame, EffectsSystem } from '../effects/EffectsSystem';
 import type { GhostRun } from '../racing/Ghost';
 import type { RaceManager } from '../racing/RaceManager';
@@ -11,6 +12,13 @@ import { FEATURE_FLAGS } from './flags';
 import { TimeTrial } from './ghost/TimeTrial';
 import { LineRibbon } from './racing-line/LineRibbon';
 import { TowLook } from './slipstream/TowLook';
+import { FinishPaper } from './spectacle/FinishPaper';
+import { LightShafts } from './spectacle/LightShafts';
+import { LimitBreak } from './spectacle/LimitBreak';
+import { NearMiss } from './spectacle/NearMiss';
+import { SkidPlate } from './spectacle/SkidPlate';
+import { TornClouds } from './spectacle/TornClouds';
+import { Vapour } from './spectacle/Vapour';
 import { TyreSmoke } from './tyres/TyreSmoke';
 
 /** What a feature finds in a loaded track. */
@@ -20,6 +28,11 @@ export interface Place {
   path: RoadPath;
   effects: EffectsSystem;
   chase: ChaseCamera;
+  quality: GraphicsPreset;
+  /** Strength of a car's headlights at a station, 0 when they are off. */
+  beams(s: number): number;
+  /** For what only the picture knows and the ears should hear. */
+  events: EventSink;
 }
 
 /** The part of a feature that is seen. It is built once with the track and stays for all races on it. */
@@ -53,6 +66,15 @@ export class SessionFeatures {
       this.add(() => new RoadFeel(place));
       this.add(() => new BackfireFlames(place));
     }
+    // The great moments cost a little each, and the lowest quality is for those who have nothing to spare.
+    if (place.quality.level === 'low') return;
+    if (FEATURE_FLAGS.F13_TEAR_CLOUDS) this.add(() => new TornClouds(place));
+    if (FEATURE_FLAGS.F14_LIMIT_BREAK) this.add(() => new LimitBreak(place));
+    if (FEATURE_FLAGS.F16_VAPOUR) this.add(() => new Vapour(place));
+    if (FEATURE_FLAGS.F17_LIGHT_SHAFTS) this.add(() => new LightShafts(place));
+    if (FEATURE_FLAGS.F18_SKID_PLATE) this.add(() => new SkidPlate(place));
+    if (FEATURE_FLAGS.F19_FINISH) this.add(() => new FinishPaper(place));
+    if (FEATURE_FLAGS.F20_NEAR_MISS) this.add(() => new NearMiss(place));
   }
 
   start(race: RaceManager, soak: number, run: GhostRun | null): void {

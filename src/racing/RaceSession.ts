@@ -117,7 +117,7 @@ export class RaceSession {
     this.cinematic = new CinematicCamera(this.camera, path);
     this.effects = new EffectsSystem({ scene: this.scene, path, quality, wind: world.wind });
     this.scene.add(this.camera);
-    this.features = new SessionFeatures({ scene: this.scene, camera: this.camera, path, effects: this.effects, chase: this.chase }, settings);
+    this.features = new SessionFeatures({ scene: this.scene, camera: this.camera, path, effects: this.effects, chase: this.chase, quality, events, beams: (s) => this.environment.weather.beamsAt(s) }, settings);
     this.effectsFrame = {
       camera: this.camera, vehicles: this.vehicles, player: null as unknown as VehicleTelemetry, exhausts: this.exhausts,
       taillights: this.taillights, sunDirection: this.environment.weather.sunDirection, rain: 0, snow: 0, gale: 0, canopy: 0, reducedMotion: false, mirror: null,

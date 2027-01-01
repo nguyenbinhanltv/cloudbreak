@@ -17,11 +17,11 @@ import { WEATHERS, weatherOf, type WeatherPreset } from '../config/WeatherPreset
 import { slimShadowMap } from '../core/shadowMap';
 import { changeOf, type Forecast } from '../features/dynamic-weather/changes';
 import { blend, firstOf, laterOf, throwBack, type Look } from '../features/dynamic-weather/looks';
-import { AIR_BANKS } from './shaders/air';
+import { cloudGates } from '../features/spectacle/gates';
 import { Air, installAtmosphere, type StandingMist } from './atmosphere';
 import { CloudSea } from './CloudSea';
 import { LandLight, type LitArea, type ShadingLand } from './LandLight';
-import { alongAt, type AlongPlan, type HorizonPlan, type WeatherPlan } from './plans/weather';
+import { alongAt, type AlongPlan, type HorizonPlan, type MistBank, type WeatherPlan } from './plans/weather';
 import type { RoadPath } from './RoadPath';
 import { computeSky, type RGB } from './shaders/skyModel';
 import { SkyDome } from './SkyDome';
@@ -39,6 +39,8 @@ const CANOPY = 10;
 const LIT_MARGIN = 260;
 /** Mist banks further away than this from the camera cannot be told from haze. */
 const BANK_REACH = 1500;
+/** The same for clouds across the road: they are smaller, and every pixel has to ask for each that is there. */
+const GATE_REACH = 420;
 
 /** The coast the common weathers suit: a wooded slope in the west, the sea in the east. */
 const COAST: HorizonPlan = {
@@ -48,6 +50,7 @@ const COAST: HorizonPlan = {
   near: [0.075, 0.08, 0.07],
   bounce: [0.1, 0.13, 0.09],
 };
+const nearer = (a: { far: number }, b: { far: number }): number => a.far - b.far;
 /** Light from a sea of clouds comes back from below almost as strongly as it fell in. */
 const CLOUD_BOUNCE: RGB = [0.42, 0.43, 0.44];
 /** The same from a land under snow, with the dark woods in it. */
@@ -88,7 +91,9 @@ export class WeatherSystem {
   private sunlight: RGB = [0, 0, 0];
   private hazeDensity = 0;
   private along: AlongPlan = {};
-  private banks: StandingMist[] = [];
+  /** Clouds across the road, whatever the weather. */
+  private gates: readonly MistBank[] = [];
+  private banks: (StandingMist & { far: number })[] = [];
   /** Factors on exposure and haze where the player is, and light of the street lamps, null = as the hour wants it. */
   private eyes = 1;
   private dust = 1;
@@ -106,6 +111,7 @@ export class WeatherSystem {
     private readonly quality: GraphicsPreset,
     /** What the place changes about the common weathers. */
     private readonly plan: WeatherPlan = {},
+    private readonly trackId = '',
   ) {
     installAtmosphere();
     renderer.shadowMap.enabled = true;
@@ -171,6 +177,11 @@ export class WeatherSystem {
     return alongAt(this.along.headlights, s, 1) * this.beams;
   }
 
+  /** Strength of the headlights of a car there, 0 when they are off. */
+  beamsAt(s: number): number {
+    return this.preset.headlights * this.headlightsAt(s);
+  }
+
   async load(presetId: string): Promise<void> {
     const change = changeOf(presetId);
     const now = weatherOf(presetId, this.plan);
@@ -192,10 +203,10 @@ export class WeatherSystem {
     this.eyes = this.dust = 1;
     this.flakes = preset.snow?.fall ?? 0;
     this.lamps = null;
-    const { banks } = this.along;
-    this.air.banks = Boolean(banks?.length);
+    this.gates = this.along.banks?.length === 0 ? [] : cloudGates(this.trackId, this.quality);
+    this.air.banks = Boolean(this.along.banks?.length);
     this.air.sight = this.shade || preset.along ? 150 : Infinity;
-    this.air.setBanks([]);
+    this.air.clearBanks();
     this.mistBase = NaN;
     this.time = 0;
 
@@ -333,11 +344,11 @@ export class WeatherSystem {
     const [x0, x1] = range(path.x);
     const [z0, z1] = range(path.z);
     this.place = { land, path, area: { x: x0, z: z0, width: x1 - x0, depth: z1 - z0 } };
-    this.banks = (this.along.banks ?? []).map((bank) => {
+    this.banks = [...(this.along.banks ?? []), ...this.gates].map((bank) => {
       const at = new Vector3();
       path.toWorld(bank.s, bank.d ?? 0, at);
       const heading = -path.lookup(path.heading, bank.s) + (bank.turn ?? 0) * RAD;
-      return { x: at.x, y: land.heightAt(at.x, at.z), z: at.z, heading, length: bank.length / 2, width: bank.width / 2, height: bank.height, density: bank.density };
+      return { x: at.x, y: land.heightAt(at.x, at.z), z: at.z, heading, length: bank.length / 2, width: bank.width / 2, height: bank.height, density: bank.density, billows: bank.billows, far: 0 };
     });
     if (!this.shade) return;
     await this.shade.cast(land, this.place.area, this.sunDirection, this.sunlight, this.preset.snow ? SNOW_BOUNCE : ((this.plan.horizon ?? COAST).bounce as RGB));
@@ -403,8 +414,8 @@ export class WeatherSystem {
       this.lamps = along.lamps ? alongAt(along.lamps, s, 0) : null;
       this.renderer.toneMappingExposure = this.exposure;
       air.haze = this.hazeDensity * this.dust;
-      if (this.banks.length) this.showBanks(camera.position);
     }
+    if (this.banks.length) this.showBanks(camera.position);
     this.mist += (Math.max(preset.air.mistFloor, localMist) - this.mist) * follow;
     this.mistBase = jump ? focus.y : this.mistBase + (focus.y - this.mistBase) * follow;
     // Small values are a hint of mist, large ones a wall of it.
@@ -421,10 +432,16 @@ export class WeatherSystem {
 
   /** Only a few banks can be drawn at a time: the nearest ones, the last of them fading in from afar. */
   private showBanks(eye: Vector3): void {
-    const far = (b: StandingMist): number => Math.max(0, Math.hypot(b.x - eye.x, b.z - eye.z) - b.length);
-    const order = this.banks.length > 1 ? [...this.banks].sort((a, b) => far(a) - far(b)) : this.banks;
-    const last = order[AIR_BANKS] ? Math.min(BANK_REACH, far(order[AIR_BANKS])) : BANK_REACH;
-    this.air.setBanks(order.slice(0, AIR_BANKS).map((b) => ({ ...b, density: b.density * (1 - MathUtils.smoothstep(far(b), last * 0.7, last)) })));
+    const { banks, air } = this;
+    for (const b of banks) b.far = Math.max(0, Math.hypot(b.x - eye.x, b.z - eye.z) - b.length);
+    banks.sort(nearer);
+    const room = air.standing.banks;
+    const last = banks.length > room ? Math.min(BANK_REACH, banks[room].far) : BANK_REACH;
+    for (let i = 0; i < room; i++) {
+      const b = banks[i] ?? null;
+      const reach = b?.billows ? Math.min(last, GATE_REACH) : last;
+      air.setBank(i, b, b ? b.density * (1 - MathUtils.smoothstep(b.far, reach * 0.7, reach)) : 0);
+    }
   }
 
   /** 0 with a free view of the sun, 1 with a mountain before it. */

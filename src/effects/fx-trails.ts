@@ -111,8 +111,8 @@ export class LightTrails {
     this.mesh = this.layer.mesh;
   }
 
-  /** Draws the last `length` metres behind one lamp. `r, g, b` is radiance at the lamp; it fades to nothing. */
-  add(history: TrailHistory, anchor: number, length: number, width: number, r: number, g: number, b: number): void {
+  /** Draws the last `length` metres behind one lamp. `r, g, b` is radiance at the lamp; it fades to nothing. `spread`: how much wider it gets on the way. */
+  add(history: TrailHistory, anchor: number, length: number, width: number, r: number, g: number, b: number, spread = -0.6): void {
     if (length < 0.05 || r + g + b < 0.004) return;
     const { points, gap, count } = history;
     const d = this.layer.data;
@@ -129,11 +129,11 @@ export class LightTrails {
       d[w] = points[a];
       d[w + 1] = points[a + 1];
       d[w + 2] = points[a + 2];
-      d[w + 3] = width * (1 - 0.6 * u0);
+      d[w + 3] = width * (1 + spread * u0);
       d[w + 4] = points[a] + (points[c] - points[a]) * share;
       d[w + 5] = points[a + 1] + (points[c + 1] - points[a + 1]) * share;
       d[w + 6] = points[a + 2] + (points[c + 2] - points[a + 2]) * share;
-      d[w + 7] = width * (1 - 0.6 * u1);
+      d[w + 7] = width * (1 + spread * u1);
       this.tangent(points, i, count, anchor, w + 8);
       d[w + 11] = (1 - u0) * (1 - u0);
       this.tangent(points, i + 1, count, anchor, w + 12);

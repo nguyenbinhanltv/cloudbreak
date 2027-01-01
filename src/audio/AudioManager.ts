@@ -1,5 +1,6 @@
 import type { PerspectiveCamera, Vector3 } from 'three';
 import type { GameEventMap, GameEventName, RewardKind, Settings, VehicleId, VehicleTelemetry } from '../core/types';
+import { FEATURE_FLAGS } from '../features/flags';
 import type { EngineKind } from './dsp/engineProfiles';
 import type { SoundName } from './dsp/oneshots';
 import { silentPlace, type PlaceControls } from './dsp/places';
@@ -505,6 +506,19 @@ export class AudioManager {
     return true;
   }
 
+  /** Where the nearest rival is, if one is near. */
+  private beside(): Vector3 | null {
+    let best: Vector3 | null = null;
+    let least = 15;
+    for (const { position } of this.rivals) {
+      const far = this.player ? position.distanceTo(this.player.position) : least;
+      if (far >= least) continue;
+      best = position;
+      least = far;
+    }
+    return best;
+  }
+
   private rival(id: VehicleId): VehicleTelemetry | null {
     for (const car of this.rivals) if (car.id === id) return car;
     return null;
@@ -586,7 +600,8 @@ export class AudioManager {
           const { level } = payload as GameEventMap['boost:level'];
           this.hit('surge', -9 + level, null, level >= 3 ? 1.335 : 1);
           mixer.road.dip(3, 0.3, 0.3);
-        }
+          if (level >= 3 && FEATURE_FLAGS.F14_LIMIT_BREAK) this.hit('limitBreak', -4, null);
+        } else if (FEATURE_FLAGS.F14_LIMIT_BREAK && (payload as GameEventMap['boost:level']).level >= 3) this.hit('limitBreak', -7, place);
         break;
       case 'boost:end':
         this.hit('boostEnd', mine ? -13 : -17, place);
@@ -595,7 +610,8 @@ export class AudioManager {
         if (mine) {
           const { kind } = payload as GameEventMap['reward'];
           this.cue(REWARDS[kind], kind === 'cleanLine' || kind === 'slipstream' ? -11 : -8, 3, 0.3);
-          if (kind === 'nearMiss' || kind === 'overtake' || kind === 'slipstream') this.hit('pass', -10, null);
+          // From the side on which the other car is.
+          if (kind === 'nearMiss' || kind === 'overtake' || kind === 'slipstream') this.hit('pass', -10, FEATURE_FLAGS.F20_NEAR_MISS && kind !== 'slipstream' ? this.beside() : null);
         }
         break;
       case 'collision':
@@ -609,6 +625,13 @@ export class AudioManager {
         const hard = !clean || impact > 6;
         this.hit(hard ? 'landHard' : 'landSoft', Math.min(0, (hard ? -9 : -8) + impact * 0.9) - (mine ? 0 : 5), place, 1.08 - Math.min(0.16, impact * 0.014));
         if (mine) mixer.engine.dip(3, 0.12, 0.15);
+        if (FEATURE_FLAGS.F18_SKID_PLATE && impact > 5) this.hit('skid', -17 + Math.min(6, impact * 0.5), place);
+        break;
+      }
+      case 'moment': {
+        const { kind, force } = payload as GameEventMap['moment'];
+        if (kind === 'paper') this.hit('paper', -12 + 3 * force, null);
+        else this.hit('tear', -14 + 7 * force, mine ? null : place, 0.9 + 0.2 * force);
         break;
       }
       case 'gear': {

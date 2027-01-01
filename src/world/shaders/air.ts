@@ -7,11 +7,16 @@ import { SNOW_PARS } from './snow';
  * `scene.fog.near` for each material it draws, so a new preset or a drifting mist needs no recompilation and no
  * bookkeeping per material. Layout: see `Air` in ../atmosphere.ts.
  */
-export const AIR_SIZE = 14;
+export const AIR_SIZE = 20;
 /** The same with everything a place may add: clouds with relief, shade of the land, mist that stands on the road. */
-export const AIR_FULL = 37;
-/** Mist banks near the camera that are drawn at a time. */
-export const AIR_BANKS = 4;
+export const AIR_FULL = 41;
+/** Cars at a time that leave a tunnel in mist that stands on the road. */
+export const AIR_TEARS = 2;
+/**
+ * Mist banks near the camera that are drawn at a time, the row their numbers begin in, and that of the tunnels. A place
+ * with nothing else of its own gets by with one bank in the small array: the large one costs every pixel a little.
+ */
+export const AIR_STANDING = { full: { banks: 4, row: 28, tears: 37 }, small: { banks: 1, row: 14, tears: 16 } } as const;
 
 /** Value noise, 0..1. Part of the air, and for whoever draws in a place without any. */
 export const AIR_NOISE = /* glsl */ `float airHash( vec2 p ) {
@@ -35,8 +40,14 @@ export const AIR_COMMON = /* glsl */ `
 #define AIR_COMMON
 #ifdef FOG_EXP2
 	uniform vec4 fogNear[ ${AIR_FULL} ];
+	#define AIR_BANKS ${AIR_STANDING.full.banks}
+	#define AIR_BANK ${AIR_STANDING.full.row}
+	#define AIR_TEAR ${AIR_STANDING.full.tears}
 #else
 	uniform vec4 fogNear[ ${AIR_SIZE} ];
+	#define AIR_BANKS ${AIR_STANDING.small.banks}
+	#define AIR_BANK ${AIR_STANDING.small.row}
+	#define AIR_TEAR ${AIR_STANDING.small.tears}
 #endif
 
 #define airSun fogNear[ 0 ].xyz
@@ -223,28 +234,41 @@ float airBank( float above, float rise, float inverseHeight ) {
 	return abs( rise ) > 0.05 ? ( b - a ) / rise : exp( - max( above, 0.0 ) * inverseHeight );
 }
 
-#ifdef FOG_EXP2
-/** Optical depth of the mist banks before the end of a ray. Each is half an egg on the ground, thin at its skin. */
+/** What a ray finds on its way through an egg that is dense in the middle and thin at its skin. */
+float airEgg( vec4 place, vec4 shape, vec3 dir, float dist ) {
+	vec3 from = cameraPosition - place.xyz;
+	vec3 o = vec3( dot( from.xz, shape.xy ), from.y * shape.w, ( from.x * shape.y - from.z * shape.x ) * shape.z );
+	vec3 v = vec3( dot( dir.xz, shape.xy ), dir.y * shape.w, ( dir.x * shape.y - dir.z * shape.x ) * shape.z );
+	float a = dot( v, v ), b = dot( o, v ), c = dot( o, o ) - 1.0;
+	float d = b * b - a * c;
+	if ( d <= 0.0 ) return 0.0;
+	d = sqrt( d );
+	float t0 = max( ( - b - d ) / a, 0.0 ), t1 = min( ( - b + d ) / a, dist );
+	if ( t1 <= t0 ) return 0.0;
+	float held = place.w * max( 0.0, - c * ( t1 - t0 ) - b * ( t1 * t1 - t0 * t0 ) - a * ( t1 * t1 * t1 - t0 * t0 * t0 ) / 3.0 );
+	if ( shape.z > 0.0 || held < 0.01 ) return held;
+	// A cloud, and not a bank of mist: it billows, which one look in the middle of the way tells well enough.
+	vec3 at = cameraPosition + dir * mix( t0, t1, 0.4 );
+	vec2 p = at.xz * 0.13 + at.y * vec2( 0.17, - 0.11 ) + airTime * vec2( 0.07, 0.03 );
+	float n = 0.62 * airNoise( p ) + 0.38 * airNoise( p * 2.9 + 5.3 );
+	return held * ( 0.12 + 2.3 * smoothstep( 0.22, 0.86, n ) );
+}
+
+/** Optical depth of the mist banks before the end of a ray, without what cars have torn out of them. */
 float airStanding( vec3 dir, float dist ) {
 	float tau = 0.0;
-	for ( int i = 0; i < ${AIR_BANKS}; i ++ ) {
-		vec4 place = fogNear[ 28 + 2 * i ];
+	for ( int i = 0; i < AIR_BANKS; i ++ ) {
+		vec4 place = fogNear[ AIR_BANK + 2 * i ];
 		if ( place.w <= 0.0 ) break;
-		vec4 shape = fogNear[ 29 + 2 * i ];
-		vec3 from = cameraPosition - place.xyz;
-		vec3 o = vec3( dot( from.xz, shape.xy ), from.y * shape.w, ( from.x * shape.y - from.z * shape.x ) * shape.z );
-		vec3 v = vec3( dot( dir.xz, shape.xy ), dir.y * shape.w, ( dir.x * shape.y - dir.z * shape.x ) * shape.z );
-		float a = dot( v, v ), b = dot( o, v ), c = dot( o, o ) - 1.0;
-		float d = b * b - a * c;
-		if ( d <= 0.0 ) continue;
-		d = sqrt( d );
-		float t0 = max( ( - b - d ) / a, 0.0 ), t1 = min( ( - b + d ) / a, dist );
-		if ( t1 <= t0 ) continue;
-		tau += place.w * max( 0.0, - c * ( t1 - t0 ) - b * ( t1 * t1 - t0 * t0 ) - a * ( t1 * t1 * t1 - t0 * t0 * t0 ) / 3.0 );
+		tau += airEgg( place, fogNear[ AIR_BANK + 1 + 2 * i ], dir, dist );
 	}
-	return tau;
+	if ( tau <= 0.0 ) return 0.0;
+	for ( int i = 0; i < ${AIR_TEARS}; i ++ ) {
+		vec4 place = fogNear[ AIR_TEAR + 2 * i ];
+		if ( place.w > 0.0 ) tau -= airEgg( place, fogNear[ AIR_TEAR + 1 + 2 * i ], dir, dist );
+	}
+	return max( tau, 0.0 );
 }
-#endif
 
 /** Low mist and the flat white layer: everything that hides more than it tints. */
 vec3 airMist( vec3 color, vec3 dir, float dist, float glow ) {
@@ -276,25 +300,26 @@ vec3 airMist( vec3 color, vec3 dir, float dist, float glow ) {
 		color = mix( deck, color, exp( - tau ) );
 	}
 	density = fogNear[ 5 ].w;
-	#ifdef FOG_EXP2
-		float standing = fogNear[ 28 ].w > 0.0 ? airStanding( dir, dist ) : 0.0;
-		if ( density > 0.0 || standing > 0.0 ) {
-	#else
-	if ( density > 0.0 ) {
-	#endif
-		// The first stretch of road always stays clear; behind it the mist drifts past in banks. It ends after a
-		// kilometre: a thin veil over the road must not swallow the view.
-		float run = min( dist, 1000.0 );
-		float beyond = max( 0.0, run - fogNear[ 7 ].y );
-		vec3 at = cameraPosition + dir * min( dist, 190.0 );
-		float bank = airNoise( at.xz * 0.013 + vec2( airTime * 0.05, at.y * 0.03 ) );
-		bank = 0.5 * bank + 0.5 * airNoise( ( cameraPosition.xz + dir.xz * min( dist, 420.0 ) ) * 0.007 + vec2( at.y * 0.012, - airTime * 0.03 ) );
-		float tau = density * beyond * airBank( cameraPosition.y - fogNear[ 7 ].x, dir.y * run, fogNear[ 6 ].w ) * ( 0.25 + 1.5 * bank );
+	float standing = fogNear[ AIR_BANK ].w > 0.0 ? airStanding( dir, dist ) : 0.0;
+	if ( density > 0.0 || standing > 0.0 ) {
+		float tau = 0.0;
+		if ( density > 0.0 ) {
+			// The first stretch of road always stays clear; behind it the mist drifts past in banks. It ends after a
+			// kilometre: a thin veil over the road must not swallow the view.
+			float run = min( dist, 1000.0 );
+			float beyond = max( 0.0, run - fogNear[ 7 ].y );
+			vec3 at = cameraPosition + dir * min( dist, 190.0 );
+			float bank = airNoise( at.xz * 0.013 + vec2( airTime * 0.05, at.y * 0.03 ) );
+			bank = 0.5 * bank + 0.5 * airNoise( ( cameraPosition.xz + dir.xz * min( dist, 420.0 ) ) * 0.007 + vec2( at.y * 0.012, - airTime * 0.03 ) );
+			tau = density * beyond * airBank( cameraPosition.y - fogNear[ 7 ].x, dir.y * run, fogNear[ 6 ].w ) * ( 0.25 + 1.5 * bank );
+		}
 		vec3 mist = fogNear[ 5 ].rgb + fogNear[ 6 ].rgb * glow;
 		#ifdef FOG_EXP2
 			// In the shade of the land only the sky lights it. A limit keeps the road in sight.
 			mist += fogNear[ 27 ].rgb * ( 1.0 - fogNear[ 9 ].w );
 			tau = min( tau + standing, fogNear[ 26 ].w * dist );
+		#else
+			tau = max( tau, min( tau + standing, 0.02 * dist ) );
 		#endif
 		color = mix( mist, color, exp( - tau ) );
 	}

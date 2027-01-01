@@ -1,12 +1,15 @@
 import { AmbientLight, Color, DirectionalLight, Group, HemisphereLight, Vector3, type InstancedBufferGeometry, type Light, type Mesh, type PerspectiveCamera, type Scene } from 'three';
 import type { GraphicsPreset } from '../config/GraphicsConfig';
 import type { GameEventMap, GameEventName, VehicleId, VehicleTelemetry } from '../core/types';
+import { FEATURE_FLAGS } from '../features/flags';
 import type { RoadPath } from '../world/RoadPath';
 import { createFxTextures } from './fx-atlas';
 import { MAX_BODIES, createFxUniforms, mix, trackView, type FxUniforms } from './fx-common';
 import { FlameSystem } from './fx-flames';
+import type { DebrisSystem } from './fx-debris';
 import { GlintSystem } from './fx-glints';
 import { GroundDecals } from './fx-ground';
+import { ShellSystem } from './fx-shells';
 import { LightTrails } from './fx-trails';
 import { VehicleEffects, type FxStage } from './fx-vehicle';
 import { ParticleSystem } from './ParticleSystem';
@@ -41,8 +44,8 @@ const BODY = { width: 1.94, height: 1.21, length: 4.45 };
 const axis = new Vector3();
 
 /**
- * Everything that sells speed, grip and power. At most eight draw calls for any number of cars: skid marks, leaves,
- * ground decals, light trails, soft particles, flames, sparks and the air around the camera.
+ * Everything that sells speed, grip and power. At most nine draw calls for any number of cars: skid marks, leaves,
+ * ground decals, light trails, beams and vapour, soft particles, flames, sparks and the air around the camera.
  */
 export class EffectsSystem {
   private readonly group = new Group();
@@ -58,6 +61,9 @@ export class EffectsSystem {
   private readonly speedFrame: SpeedFrame;
   /** See SpeedFrame. */
   rush = 0;
+  gust = 0;
+  /** Beams of light and cones of vapour. Null where no feature makes any. */
+  private readonly shells: ShellSystem | null = null;
   private started = false;
   private sun: DirectionalLight | null = null;
   private readonly ambient: Light[] = [];
@@ -77,7 +83,7 @@ export class EffectsSystem {
       glints: new GlintSystem(180 + 720 * amount, u),
       flames: new FlameSystem(u),
       ground: new GroundDecals(path, u),
-      trails: new LightTrails(u, 520),
+      trails: new LightTrails(u, FEATURE_FLAGS.F16_VAPOUR ? 800 : 520),
       skids: new SkidMarks(path, (900 + 1500 * amount) * (path.snowy ? 4 : 1), u),
       debris: this.speed.debris,
       eye: new Vector3(),
@@ -86,7 +92,11 @@ export class EffectsSystem {
       time: 0,
     };
     const s = this.stage;
-    this.common = { puffs: s.puffs, glints: s.glints, flames: s.flames, uniforms: u, amount };
+    if (quality.level !== 'low' && (FEATURE_FLAGS.F14_LIMIT_BREAK || FEATURE_FLAGS.F17_LIGHT_SHAFTS)) {
+      this.shells = new ShellSystem(u, 22);
+      this.group.add(this.shells.mesh);
+    }
+    this.common = { puffs: s.puffs, glints: s.glints, flames: s.flames, trails: s.trails, debris: s.debris, shells: this.shells, uniforms: u, amount };
     this.group.add(s.skids.mesh, s.ground.mesh, s.trails.mesh, s.puffs.mesh, s.flames.mesh, s.glints.mesh);
     for (const layer of this.group.children) trackView(layer, u);
     s.puffs.windX = this.speed.windX = wind.x;
@@ -98,6 +108,7 @@ export class EffectsSystem {
       player: null as unknown as VehicleTelemetry,
       boost: 0,
       rush: 0,
+      gust: 0,
       rain: 0,
       snow: 0,
       gale: 0,
@@ -128,7 +139,7 @@ export class EffectsSystem {
   }
 
   /** For whoever adds something of his own to the race: particles, sparks, and the light they are seen in. */
-  get shared(): { puffs: ParticleSystem; glints: GlintSystem; flames: FlameSystem; uniforms: FxUniforms; amount: number } {
+  get shared(): { puffs: ParticleSystem; glints: GlintSystem; flames: FlameSystem; trails: LightTrails; debris: DebrisSystem; shells: ShellSystem | null; uniforms: FxUniforms; amount: number } {
     return this.common;
   }
 
@@ -187,6 +198,7 @@ export class EffectsSystem {
     s.player = frame.player;
     s.boost = this.cars.get(frame.player.id)?.boost ?? 0;
     s.rush = this.rush;
+    s.gust = this.gust;
     s.rain = frame.rain;
     s.snow = frame.snow;
     s.gale = frame.gale;
@@ -197,6 +209,7 @@ export class EffectsSystem {
     stage.skids.commit();
     stage.ground.commit();
     stage.trails.commit();
+    this.shells?.commit();
     stage.flames.commit();
     stage.puffs.update(dt, camera, frame.mirror);
     stage.glints.update(dt, camera, this.eyeVelocity);
@@ -289,6 +302,7 @@ export class EffectsSystem {
 
   dispose(): void {
     const s = this.stage;
+    this.shells?.dispose();
     for (const part of [s.skids, s.ground, s.trails, s.puffs, s.flames, s.glints, this.speed]) part.dispose();
     this.textures.dispose();
     this.group.removeFromParent();
