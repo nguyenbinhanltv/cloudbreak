@@ -75,6 +75,8 @@ describe('the cards in the garage', () => {
     for (const v of VEHICLES) {
       expect(v.tagline.en.length).toBeGreaterThan(20);
       expect(v.tagline.vi.length).toBeGreaterThan(20);
+      // Two lines on the car page. A third pushes the colours below the edge.
+      expect(Math.max(v.tagline.en.length, v.tagline.vi.length), v.name).toBeLessThanOrEqual(98);
     }
   });
 });
