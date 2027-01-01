@@ -42,6 +42,8 @@ export interface VehicleModelOptions {
   snowed?: boolean;
   /** It is out on a road, which shows on it, see `surface`. */
   outside?: boolean;
+  /** Comes without its finest model, a quarter of the bytes; `refine` brings that. */
+  plain?: boolean;
 }
 
 /** The player's headlights: a wide one that lights the road ahead and a narrow one for the bend. */
@@ -108,6 +110,14 @@ const library = new Map<string, Shared>();
 
 function dispose(geometry: CarGeometry): void {
   for (const g of buffers(geometry)) g.dispose();
+}
+
+/** One car less of a kind. */
+function release(shared: Shared): void {
+  if (--shared.users > 0) return;
+  if (library.get(shared.key) === shared) library.delete(shared.key);
+  void Promise.all([shared.levels, shared.caster]).then(([levels, caster]) => new Set([...levels, caster]).forEach((g) => g && dispose(g)));
+  shared.shadow?.dispose();
 }
 
 function buffers(c: CarGeometry): BufferGeometry[] {
@@ -198,6 +208,8 @@ export class VehicleModel {
   private readonly mix: PaintMix = { color: new Color(), metalness: 0, roughness: 0, flake: 0, edge: new Color(), pearl: 0 };
   private readonly lamps = createLamps();
   private level = 0;
+  /** What `refine` brought. */
+  private fine: Shared | null = null;
   private headlights = false;
   private strength = 1;
   /** Share of the headlights that is on where the car is. */
@@ -213,6 +225,8 @@ export class VehicleModel {
   private brake = 0;
   private heat = 0;
   private readonly drives: Drives = { brake: 0, boost: 0, speed: 0, steer: 0 };
+  /** 0..1: holds the parts that move out for show, whatever the car does. */
+  show = 0;
   /** Where the parts that move are now, for the shaders. */
   readonly moves = { value: Array.from({ length: MOVE_COUNT }, () => new Matrix4()) };
   private readonly spin = [0, 0, 0, 0];
@@ -222,22 +236,27 @@ export class VehicleModel {
 
   static async load(assets: AssetManager, o: VehicleModelOptions): Promise<VehicleModel> {
     // On Low even the player drives the model that others use from 16 m on: a fifth of the triangles, much the same from behind.
-    const finest: Detail = o.quality.level === 'low' ? 1 : 0;
+    const finest: Detail = o.quality.level === 'low' || o.plain ? 1 : 0;
     const simplest: Detail = o.detail === 'opponent' || (finest === 1 && o.detail === 'player') ? 2 : finest;
-    const key = `${o.modelPath}|${finest}|${simplest}`;
-    let shared = library.get(key);
-    if (!shared) {
-      library.set(key, (shared = { key, users: 0, whole: true } as Shared));
-      shared.levels = loadLevels(shared, assets, o.modelPath, finest, simplest, movesOf(o.modelPath));
-    }
-    shared.users++;
+    const shared = VehicleModel.share(assets, o.modelPath, finest, simplest);
     // The tyre walls also carry Vietnamese letters that live in a font file of their own. The browser would wait for it without
     // end; the car takes another font when it is not there soon after the model.
     const letters = document.fonts.load(`800 40px ${FONT}`, `${PLATE_TEXT} Ả`).catch(() => []);
     if (o.quality.level !== 'ultra' && o.detail !== 'showroom') shared.caster ??= loadCaster(shared, assets, o.modelPath, simplest);
     const [levels, caster] = await Promise.all([shared.levels, o.detail === 'showroom' ? null : shared.caster]);
     await within(FONT_PATIENCE, letters).catch(() => []);
-    return new VehicleModel(levels, shared, o, caster?.parts ?? null);
+    return new VehicleModel([...levels], shared, o, caster?.parts ?? null);
+  }
+
+  private static share(assets: AssetManager, modelPath: string, finest: Detail, simplest: Detail): Shared {
+    const key = `${modelPath}|${finest}|${simplest}`;
+    let shared = library.get(key);
+    if (!shared) {
+      library.set(key, (shared = { key, users: 0, whole: true } as Shared));
+      shared.levels = loadLevels(shared, assets, modelPath, finest, simplest, movesOf(modelPath));
+    }
+    shared.users++;
+    return shared;
   }
 
   private readonly paint;
@@ -330,6 +349,21 @@ export class VehicleModel {
     return { root, body, hubs, spinners, veils };
   }
 
+  /** Brings the finest model to a car that came without it. From then on it is seen close to the camera. */
+  async refine(assets: AssetManager): Promise<void> {
+    if (!this.o.plain || this.fine || this.o.quality.level === 'low') return;
+    const fine = (this.fine = VehicleModel.share(assets, this.o.modelPath, 0, 0));
+    const [geometry] = await fine.levels;
+    // The car may have left in the meantime, or the file did not arrive.
+    if (this.fine !== fine || !fine.whole) return;
+    this.geometry.unshift(geometry);
+    const rig = this.build(geometry);
+    rig.root.visible = false;
+    this.rigs.unshift(rig);
+    this.level++;
+    this.root.add(rig.root);
+  }
+
   /** False while a file of the car is missing. */
   get whole(): boolean {
     return this.shared.whole;
@@ -395,9 +429,9 @@ export class VehicleModel {
     this.brake = approach(this.brake, t.brake > 0.05 ? 0.55 + 0.45 * t.brake : 0, t.brake > 0.05 ? 40 : 14, dt);
     this.heat = approach(this.heat, t.boostLevel / 3, t.boostLevel / 3 > this.heat ? 2.6 : 0.8, dt);
     const { drives } = this;
-    drives.brake = approach(drives.brake, t.aero, 18, dt);
-    drives.boost = approach(drives.boost, t.boostLevel / 3, 5, dt);
-    drives.speed = approach(drives.speed, Math.min(1, Math.max(0, (t.speed - OPENS[0]) / (OPENS[1] - OPENS[0]))), 2.5, dt);
+    drives.brake = approach(drives.brake, Math.max(t.aero, this.show), this.show ? 7 : 18, dt);
+    drives.boost = approach(drives.boost, Math.max(t.boostLevel / 3, this.show), 5, dt);
+    drives.speed = approach(drives.speed, Math.max(this.show, Math.min(1, (t.speed - OPENS[0]) / (OPENS[1] - OPENS[0]))), this.show ? 5 : 2.5, dt);
     drives.steer = approach(drives.steer, t.steerAngle / 0.55, 14, dt);
     moveParts(this.geometry[0].hinges, drives, this.moves.value);
     this.lamps.brake.value = this.brake;
@@ -472,12 +506,8 @@ export class VehicleModel {
     this.setHeadlights(false);
     this.root.clear();
     for (const m of [this.paint.material, this.parts.material, this.glass, this.lamps.material]) m.dispose();
-    const { shared } = this;
-    if (--shared.users === 0) {
-      if (library.get(shared.key) === shared) library.delete(shared.key);
-      for (const g of this.geometry) dispose(g);
-      void shared.caster?.then((g) => g && !this.geometry.includes(g) && dispose(g));
-      shared.shadow?.dispose();
-    }
+    release(this.shared);
+    if (this.fine) release(this.fine);
+    this.fine = null;
   }
 }

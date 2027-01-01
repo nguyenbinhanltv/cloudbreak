@@ -42,6 +42,10 @@ export { bakeFxAhead } from '../effects/fx-atlas';
 type Pair = [Vector3, Vector3];
 /** What falls on the car that is being looked at. */
 const overhead = { rain: 0, canopy: 0 };
+/** So many kinds of cars, the player's and those that stand nearest, are waited for in full. */
+const FINE_KINDS = 4;
+/** Seconds the others get for their finest models before the race goes on without them. */
+const FINE_PATIENCE = 1.5;
 interface Body {
   key: string;
   model: VehicleModel;
@@ -162,6 +166,8 @@ export class RaceSession {
       this.exhausts.delete(id);
       this.taillights.delete(id);
     }
+    // The player starts at the back. Kinds of cars that stand far ahead come without their finest model at first.
+    const near = new Set([...entries].reverse().map((e) => e.vehicle.spec.modelPath).filter((path, i, all) => all.indexOf(path) === i).slice(0, FINE_KINDS));
     await Promise.all(
       entries.map(async ({ vehicle, paintHex }) => {
         const detail = vehicle.isPlayer ? 'player' : 'opponent';
@@ -174,7 +180,7 @@ export class RaceSession {
         }
         if (!body) {
           const model = await VehicleModel.load(this.assets, {
-            modelPath: vehicle.spec.modelPath, paintHex, detail, quality: this.renderer.quality, snowed: vehicle.isPlayer && this.path.snowy, outside: true,
+            modelPath: vehicle.spec.modelPath, paintHex, detail, quality: this.renderer.quality, snowed: vehicle.isPlayer && this.path.snowy, outside: true, plain: !near.has(vehicle.spec.modelPath),
           });
           body = { key, model, skin: new CarSkin(model, this.roadsides) };
           this.bodies.set(vehicle.id, body);
@@ -190,6 +196,9 @@ export class RaceSession {
         this.taillights.set(vehicle.id, [new Vector3(), new Vector3()]);
       }),
     );
+    // From the second race on they are there at once. On a slow connection nobody waits for them: they come when they come.
+    const finer = Promise.all([...this.bodies.values()].map(({ model }) => model.refine(this.assets)));
+    await Promise.race([finer, new Promise((resolve) => setTimeout(resolve, FINE_PATIENCE * 1000))]);
     const daily = config.mode === 'snow' && config.daily !== undefined;
     const run = await this.prepareGhost(config.mode === 'timeTrial' || daily, daily ? rival : best);
     if (this.race.hunt) this.race.hunt.rival = config.duel ? config.duel.marks : rival?.marks ?? null;

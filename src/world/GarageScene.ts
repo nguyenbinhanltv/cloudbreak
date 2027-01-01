@@ -63,6 +63,8 @@ const DUSK = 0.17;
 const DAWN = 0.62;
 const ROLL = 1.05;
 const RUN_UP = 1.7;
+/** Once it stands it shows what moves on it: from when to when, seconds after the light began to go. */
+const SHOWS = [1.75, 3.5];
 /** What is left of the light when the cars trade places. */
 const DARK = 0.015;
 
@@ -133,6 +135,8 @@ export class GarageScene {
    */
   private last: VehicleModel | null = null;
   private change = Infinity;
+  /** Seconds since the last change began. */
+  private since = Infinity;
   private readonly lights: { light: Light; power: number }[] = [];
   /** Shadow under the car: half width, half length and setback of the body, half track and wheelbase, metres; and how far from its place it is. */
   private readonly under = { uUnder: { value: new Vector3() }, uTyres: { value: new Vector2() }, uRoll: { value: 0 } };
@@ -239,6 +243,7 @@ export class GarageScene {
       this.swap();
       this.change = Infinity;
     } else if (this.change > DUSK) this.change = DUSK * (1 - this.light);
+    this.since = this.change;
   }
 
   /** `lands`: the player has just chosen it. */
@@ -579,6 +584,7 @@ outgoingLight *= 1.0 - shade;
 
   update(dt: number): void {
     this.time += dt;
+    this.since += dt;
     this.roll(dt);
     const p = POSES[this.pose];
     const { dims } = this.telemetry.spec;
@@ -603,7 +609,11 @@ outgoingLight *= 1.0 - shade;
     this.carries.update(CARRIES[this.pose], dt);
     if (this.model && this.winter) this.model.snow.value = this.carries.value;
     this.winter?.update(this.time);
-    this.model?.update(dt, this.telemetry, this.camera.position);
+    if (this.model) {
+      const shows = (this.pose === 'cars' || this.pose === 'garage') && !this.fx.reducedMotion && this.since > SHOWS[0] && this.since < SHOWS[1];
+      this.model.show = shows ? 1 : 0;
+      this.model.update(dt, this.telemetry, this.camera.position);
+    }
     if (this.hat?.mesh.parent) this.hat.update(dt, this.telemetry);
     this.motes.position.x = Math.sin(this.time * 0.07) * 0.4;
     this.motes.position.y = Math.sin(this.time * 0.05) * 0.08;
