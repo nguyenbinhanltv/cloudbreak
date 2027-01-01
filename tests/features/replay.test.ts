@@ -148,6 +148,7 @@ describe('the recording of a race', () => {
     const { recording, race, cars, seen } = drive('khaupha', 20, 14);
     const steps = seen.map(([me]) => me);
     let slid = 0;
+    let leaps = 0;
     let before = new Vector3();
     recording.show(13, cars);
     before = race.player.telemetry.position.clone();
@@ -155,11 +156,12 @@ describe('the recording of a race', () => {
       recording.show(time, cars);
       const moved = race.player.telemetry.position.distanceTo(before);
       before.copy(race.player.telemetry.position);
-      const jump = moved > 5;
-      if (!jump) slid = Math.max(slid, moved);
+      if (moved > 2) leaps++;
+      else slid = Math.max(slid, moved);
     }
-    // Between two pictures it either drives or has leapt; it never flies from one place to the other.
+    // Between two pictures it either drives or has leapt, once; it never flies from one place to the other.
     expect(slid).toBeLessThan(0.6);
+    expect(leaps).toBe(1);
     expect(steps.length).toBeGreaterThan(0);
     expect(recording.moments.some((m) => m.name === 'respawn')).toBe(true);
   });
