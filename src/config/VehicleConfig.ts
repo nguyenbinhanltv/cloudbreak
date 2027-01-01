@@ -491,7 +491,7 @@ export const VEHICLES: readonly VehicleSpec[] = [
     id: 'catlon',
     name: 'CẮT LỚN',
     tagline: {
-      en: 'Named after the peregrine falcon, the fastest animal alive in a dive: the quicker the bend, the harder it holds',
+      en: 'Named after the peregrine falcon, fastest in a dive: the quicker the bend, the harder it holds',
       vi: 'Loài chim lao nhanh nhất thế giới: cua càng nhanh, móng càng bám chặt',
     },
     stats: { speed: 88, acceleration: 73, handling: 81, boost: 76 },
@@ -508,7 +508,7 @@ export const VEHICLES: readonly VehicleSpec[] = [
     id: 'homang',
     name: 'HỔ MANG CHÚA',
     tagline: {
-      en: 'Named after the king cobra: it spreads its hood before it strikes, and here the strike is a long one',
+      en: 'Named after the king cobra: it spreads its hood before it strikes, and strikes for long',
       vi: 'Rắn chúa bạnh mang trước khi lao tới, mà đã lao là lao thật dài hơi',
     },
     stats: { speed: 86, acceleration: 76, handling: 74, boost: 98 },
@@ -532,7 +532,7 @@ export const VEHICLES: readonly VehicleSpec[] = [
     id: 'cabuom',
     name: 'CÁ BUỒM',
     tagline: {
-      en: 'Named after the sailfish: one of the fastest in the sea, and the wetter the road, the more it feels at home',
+      en: 'Named after the sailfish, among the fastest in the sea: the wetter the road, the more at home',
       vi: 'Một trong những loài bơi nhanh nhất biển Đông: đường càng ướt, càng như về nhà',
     },
     stats: { speed: 90, acceleration: 72, handling: 64, boost: 79 },
@@ -552,7 +552,7 @@ export const VEHICLES: readonly VehicleSpec[] = [
     id: 'tete',
     name: 'TÊ TÊ',
     tagline: {
-      en: 'Named after the pangolin: when it gets tight it raises its scales, and brakes later than anyone dares',
+      en: 'Named after the pangolin: in tight bends it raises its scales and brakes later than anyone',
       vi: 'Nhỏ mà lì: gặp cua gắt là dựng vảy, phanh muộn hơn tất cả',
     },
     stats: { speed: 74, acceleration: 84, handling: 85, boost: 87 },
