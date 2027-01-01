@@ -7,6 +7,9 @@ import config, { hostOf } from '../../vite.config';
 const run = vi.hoisted(() => ({
   account: {} as Record<string, string>,
   offline: false,
+  device: 'app' as 'app' | 'phone' | 'computer',
+  /** Refusals in a row that say that the player changed. */
+  unsure: 0,
   sent: [] as [string, string][],
   asked: [] as string[][],
   scores: [] as object[],
@@ -14,7 +17,7 @@ const run = vi.hoisted(() => ({
   intents: [] as { kind: string; params?: Record<string, string> }[],
   links: [] as object[],
   shared: [] as { filename: string; mimeType: string; title: string; text: string }[],
-  mine: { rank: null as number | null, score: null as number | null, totalPlayers: 6 },
+  mine: { rank: null as number | null, score: null as number | null | undefined, totalPlayers: 6 },
   hooks: {} as Record<string, (value?: unknown) => void>,
 }));
 
@@ -25,9 +28,9 @@ vi.mock('@series-inc/rundot-game-sdk/api', () => {
     default: {
       initializeAsync: () => Promise.resolve(),
       getProfile: () => ({ id: 'me', username: 'visitor' }),
-      system: { getSafeArea: () => ({ top: 30, right: 0, bottom: 12, left: 44 }) },
+      system: { getSafeArea: () => ({ top: 30, right: 0, bottom: 12, left: 44 }), isWeb: () => run.device !== 'app', isMobile: () => run.device !== 'computer' },
       appStorage: {
-        getAllData: () => answer(() => ({ ...run.account })),
+        getAllData: () => (run.unsure-- > 0 ? Promise.reject(new Error('[H5Storage] request aborted: identity changed before send')) : answer(() => ({ ...run.account }))),
         setItem: (key: string, value: string) => answer(() => { run.sent.push([key, value]); run.account[key] = value; }),
       },
       cdn: {
@@ -35,10 +38,10 @@ vi.mock('@series-inc/rundot-game-sdk/api', () => {
       },
       leaderboard: {
         submitScore: (score: object) => answer(() => { run.scores.push(score); return { accepted: true, rank: 6 }; }),
-        getPagedScores: ({ limit }: { limit: number }) => answer(() => ({ entries: ['a', 'b', 'c', 'd', 'e'].slice(0, limit).map((id, i) => ({ profileId: id, username: id, score: 9000 - i, rank: i + 1 })), totalEntries: 6, playerRank: null })),
+        getPagedScores: ({ limit }: { limit: number }) => answer(() => ({ entries: ['a', 'b', 'c', 'd', 'e'].slice(0, limit).map((id, i) => ({ profileId: id, username: id === 'e' ? 'anonymous_vz4Rgek4cwSaL6dCUF58kFGFEyy1' : id, score: 9000 - i, rank: i + 1 })), totalEntries: 6, playerRank: null })),
         getMyRank: () => answer(() => run.mine),
       },
-      lifecycles: { onPause: hook('pause'), onResume: hook('resume'), onQuit: hook('quit'), onBackButton: hook('back'), onSafeAreaChanged: hook('edges') },
+      lifecycles: { onPause: hook('pause'), onResume: hook('resume'), onQuit: hook('quit'), onBackButton: hook('back'), onSafeAreaChanged: hook('edges'), onIdentityChanged: hook('player') },
       app: { resolveLaunchIntent: () => answer(() => run.intents.shift() ?? { kind: 'organic' }) },
       social: {
         shareLinkAsync: (link: object) => answer(() => { run.links.push(link); return { shareUrl: 'https://w.run/s/1', shareLinkId: '1' }; }),
@@ -61,7 +64,7 @@ const start = async (): Promise<Host> => {
 };
 
 beforeEach(() => {
-  Object.assign(run, { account: {}, offline: false, sent: [], asked: [], scores: [], shares: true, shared: [], intents: [], links: [], hooks: {}, mine: { rank: null, score: null, totalPlayers: 6 } });
+  Object.assign(run, { account: {}, offline: false, device: 'app', unsure: 0, sent: [], asked: [], scores: [], shares: true, shared: [], intents: [], links: [], hooks: {}, mine: { rank: null, score: null, totalPlayers: 6 } });
   vi.stubGlobal('document', { hidden: false, addEventListener: () => undefined, documentElement: { dataset: {}, style: { setProperty: (name: string, value: string) => style.set(name, value) } } });
   vi.stubGlobal('window', { dispatchEvent: () => true });
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -131,6 +134,57 @@ describe('the save in the account of the player', () => {
     expect(run.account['vetnang-save-v1']).toBe('an album of a year');
   });
 
+  it('is asked for once more when RUN finds out late who plays', async () => {
+    run.account['vetnang-save-v1'] = 'an album of a year';
+    run.unsure = 1;
+    const { store } = await start();
+    expect(store!.getItem('vetnang.save.v1')).toBe('an album of a year');
+    store!.setItem('vetnang.save.v1', 'and a day');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(run.sent).toEqual([['vetnang-save-v1', 'and a day']]);
+  });
+
+  it('stays closed when that happens twice', async () => {
+    run.account['vetnang-save-v1'] = 'an album of a year';
+    run.unsure = 2;
+    const { store } = await start();
+    expect(() => store!.setItem('vetnang.save.v1', 'empty')).toThrow();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(run.sent).toEqual([]);
+  });
+
+  it('of an account is not replaced by what a guest found before signing in', async () => {
+    const { store } = await start();
+    store!.setItem('vetnang.save.v1', 'of the guest');
+    run.account = { 'vetnang-save-v1': 'an album of a year' };
+    run.hooks.player({ idChanged: true, previousProfile: { id: 'guest', isAnonymous: true } });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(() => store!.setItem('vetnang.save.v1', 'more of the guest')).toThrow();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(run.sent).toEqual([]);
+    expect(run.account['vetnang-save-v1']).toBe('an album of a year');
+  });
+
+  it('of a guest goes into the new, empty account', async () => {
+    const { store } = await start();
+    store!.setItem('vetnang.save.v1', 'of the guest');
+    await vi.advanceTimersByTimeAsync(2000);
+    run.account = {};
+    run.hooks.player({ idChanged: true, previousProfile: { id: 'guest', isAnonymous: true } });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(run.account).toEqual({ 'vetnang-save-v1': 'of the guest' });
+  });
+
+  it('of somebody who signs out stays with them', async () => {
+    run.account['vetnang-save-v1'] = 'an album of a year';
+    const { store } = await start();
+    run.account = {};
+    run.hooks.player({ idChanged: true, previousProfile: { id: 'me', isAnonymous: false } });
+    expect(() => store!.setItem('vetnang.save.v1', 'more')).toThrow();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(run.account).toEqual({});
+  });
+
   it('refuses what is too long for the account, so that the ghosts can be left out', async () => {
     const { store } = await start();
     expect(() => store!.setItem('a', 'ế'.repeat(400_000))).toThrow('no room');
@@ -154,6 +208,11 @@ describe('files, the list of the day and the frame', () => {
   it('gives the first of the day, and the own place below them', async () => {
     const { board } = await start();
     expect(await board!.top(5)).toMatchObject({ rows: { length: 5 }, total: 6, mine: null });
+    // A visitor without an account has no name, instead of a long number.
+    expect((await board!.top(5))!.rows.map((r) => r.name)).toEqual(['a', 'b', 'c', 'd', '']);
+    // The SDK says that the score can be missing.
+    run.mine = { rank: 6, score: undefined, totalPlayers: 6 };
+    expect((await board!.top(5))!.mine).toBeNull();
     run.mine = { rank: 6, score: 5000, totalPlayers: 6 };
     await board!.submit(5000, 101.6, { heaps: 20 });
     expect(run.scores).toEqual([{ score: 5000, duration: 102, mode: 'snow', metadata: { heaps: 20 } }]);
@@ -261,6 +320,14 @@ describe('the link of a friend', () => {
     await expect(invitation()).resolves.toBe('1-d5-9ix-abcd');
     await expect(invitation()).resolves.toBeNull();
     await expect(invitation()).resolves.toBeNull();
+  });
+
+  it('says that it was copied on a computer, where RUN does so without a word', async () => {
+    const { invite } = await start();
+    run.device = 'phone';
+    await expect(invite('x', '', '')).resolves.toBe('sent');
+    run.device = 'computer';
+    await expect(invite('x', '', '')).resolves.toBe('copied');
   });
 
   it('asks once more when the phone did not know yet, and goes on without', async () => {

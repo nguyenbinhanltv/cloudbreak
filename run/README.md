@@ -6,6 +6,7 @@
 vite.config.ts                        the build: run/dist, and the big files in run/public/cdn-assets
 rundot/leaderboard.config.json        the list of the day
 public/thumbnail.jpg                  the picture in the catalogue, exactly 512 x 512
+src                                   a link to ../src: the checks of `rundot` read the game's code there
 ```
 
 ## Try it without an account
@@ -22,8 +23,10 @@ The game is then at http://127.0.0.1:5391. With `--test <folder>` it plays a rac
 ## Upload it
 
 1. Make an account on run.world and accept its terms.
-2. Install the command `rundot` as RUN describes it, then in this folder: `npm install`, `rundot login`, `rundot init`. `init` writes `game.config.prod.json`. It should name `./dist` as the folder of the build and `landscape` as the orientation; the documentation has two names for the first, `relativePathToBuildFolder` and `relativePathToDistFolder`, so keep the one that `init` writes.
-3. `npm run build`, then `rundot deploy --orientation landscape`. This gives a private link. Nobody else sees the game before `rundot deploy --public`.
+2. Install the command `rundot` as RUN describes it, then in this folder: `npm install --ignore-scripts`, `rundot login`.
+3. Once: `rundot init --name "…" --build-path ./dist --orientation Landscape`. It makes a game in the account and writes `game.config.prod.json`. Keep that file; without it the next upload is another game.
+4. `npm run build`, then `rundot predeploy`. It must find nothing critical. Without the link `src` it reads the packages in `node_modules` instead and stops at addresses in the SDK itself; do not go around that with `--force`. A method of our own called `confirm` counts as a dialog of the browser, so none has that name.
+5. `rundot deploy --orientation Landscape`. This gives a private link, and everybody who has it can play. The catalogue shows the game only after `rundot game set-public --version <number>` (it refuses the word `latest`) or `rundot deploy --public`. Both hand it to RUN for a review first; it becomes public by itself afterwards.
 
 `npm run build` stops when the SDK is missing. It puts the big files into `public/cdn-assets` (330 MB, 630 files), because the command uploads them from there, and leaves about 4 MB for the bundle.
 
@@ -35,6 +38,9 @@ The game is then at http://127.0.0.1:5391. With `--test <folder>` it plays a rac
 - A finished run on the snow of the day stands on the list. One run a minute counts; a lower score than the own best is refused, which the game does not mention.
 - The results of the snow of the day have a button for a message. On a phone it asks for the permission, and the message comes at ten the next morning with new snow. In a browser RUN puts it into its own bell.
 - The results of a run in the snow have a small postcard, "Send to a friend". It opens the card with two buttons. The first one sends the picture through the sheet of the phone. RUN takes one picture every three seconds. Where it does not open, the card says to hold the picture instead.
-- The second one, "Send a link", sends a link. Here it goes by itself and not with the picture, because `shareLinkAsync` opens a sheet of its own. RUN makes the link and shows the sheet of the phone, or copies the link in a browser. Open it as somebody else: the game should start with the points of the friend and a button to the same snow. If it starts with the menu, `resolveLaunchIntent` did not bring `duel`.
+- The second one, "Send a link", sends a link. Here it goes by itself and not with the picture, because `shareLinkAsync` opens a sheet of its own. RUN makes the link and shows the sheet of the phone, or copies the link in a browser. Open it as somebody else: the game should start with the points of the friend and a button to the same snow. If it starts with the menu, `resolveLaunchIntent` did not bring `duel`. These links lead to the public version. While there is none, try one by adding `&s=` and the letters from the link (`w.run/s/…`) to the address that the private link opens.
+- RUN starts the game before it knows who plays. When it finds out late, it refuses the first question for the save; `src/host/run.ts` asks once more then. Open the game a few times in a row: the album must be there every time.
+- Sign in while the game runs: the album of the account must still be there after the next start. So far only `tests/core/run-host.test.ts` has tried this.
 - The list starts empty at midnight UTC, together with the new snow.
-- If the list does not appear: the documentation shows the settings of the list both bare, as here, and inside `{"leaderboard": …}`.
+- On phones RUN draws at no more than 1.5 pixels for each point (`maxDpr` in `game.config.prod.json`).
+- On a Pixel 10 Pro with Android 17 games with shadows may lose their picture at the start, says `rundot predeploy`.

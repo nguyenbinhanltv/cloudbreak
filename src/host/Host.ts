@@ -53,6 +53,7 @@ export type Touch = 'light' | 'medium' | 'heavy' | 'success';
 
 export interface BoardRow {
   rank: number;
+  /** Empty for a visitor without a name. */
   name: string;
   points: number;
   me: boolean;

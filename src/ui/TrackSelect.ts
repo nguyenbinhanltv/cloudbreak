@@ -45,7 +45,7 @@ export class TracksScreen implements Screen {
       pointerdown: () => (this.armed = this.shown),
       // A finger's first tap only shows the track; with a mouse or keys it is already shown.
       click: (event: MouseEvent) => {
-        if (track.available && (event.detail === 0 || this.armed === i)) this.confirm(i);
+        if (track.available && (event.detail === 0 || this.armed === i)) this.take(i);
       },
     }, named('span', 'line-name', titleCase(track.name)), h('span', 'line-side', track.available ? formatDistance(track.length) : t.common.soon), h('i', 'ray')));
     const list = h('div', { class: 'lines', 'aria-label': t.tracks.list }, ...rows);
@@ -69,7 +69,7 @@ export class TracksScreen implements Screen {
     this.shell.back();
   }
 
-  private confirm(index: number): void {
+  private take(index: number): void {
     const { selection, weathers, catalog } = this.shell;
     const track = catalog.tracks[index];
     // The snow lies on one pass only: whoever takes another one wants to race there.
@@ -108,7 +108,7 @@ export class TracksScreen implements Screen {
               fact(t.tracks.difficulty, t.tracks.levels[track.difficulty], strokes(track.difficulty)),
               fact(t.tracks.record, record === null ? t.tracks.noRecord : formatTime(record), ...cars),
               fact(t.tracks.medals, medalTimes(track.medals, record))),
-            h('div', 'actions', button(t.tracks.choose, () => this.confirm(index), { kind: 'primary' })),
+            h('div', 'actions', button(t.tracks.choose, () => this.take(index), { kind: 'primary' })),
           ]
         : [h('div', 'soon', h('p', 'soon-label', t.common.soon), named('p', 'soon-region', track.region), h('p', 'soon-text', t.tracks.planned(t.tracks.levels[track.difficulty]), strokes(track.difficulty)))]),
     );
